@@ -315,10 +315,10 @@ and so the updates of this repository stop until someone resolves them."""
 fix = """Make the change beside these files: settings in
 `.github/repository.project.toml`, a check in `scripts/check-project.sh` with its
 explanation in `.github/checks.project.toml`, notes for coding agents in
-`.github/agents.project.md`, text about the releases of this project between the two
-marked lines of `CONTRIBUTING.md`, and a workflow in a file of its own. What every
-repository needs belongs in the blueprint: the report of the PR coach links a new issue there,
-filled in with these files. Then undo the change of each file:"""
+`.github/agents.project.md`, text about the checks or the releases of this project
+between the two marked lines of its part of `CONTRIBUTING.md`, and a workflow in a file
+of its own. What every repository needs belongs in the blueprint: the report of the PR
+coach links a new issue there, filled in with these files. Then undo the change of each file:"""
 commands = [
   "git fetch https://github.com/{repo}.git main",
   "git checkout FETCH_HEAD -- FILE",
@@ -916,16 +916,22 @@ autofix = """It passes once `variants plan` and every `variant (…)`, `update (
 title = "The update of the repositories that take the blueprint"
 problem = """The update of a repository of `tests/answers/` to the pull request, as its
 blueprint bot would run it after the release, failed, or leaves a conflict in a file
-that isn't a page of text, such as a workflow, a script or the configuration of a
-bot, which the pull request changes. The summary of the check names each repository
-with the files whose update the pull request changes and those with a conflict, and
-the log shows each conflict."""
-why = """The Rollout brings every release to these repositories within minutes. A
-workflow or a script with a conflict breaks their checks or their bots until someone
-resolves it by hand, in every repository."""
+whose update the pull request changes: a page such as `CONTRIBUTING.md` as much as a
+workflow, a script or the configuration of a bot. The summary of the check names each
+repository with the files whose update the pull request changes and those with a
+conflict, a conflict that `main` leaves already as `(base)`, which fails nothing, and
+the log shows each conflict. Its column *Checks* names the job `downstream (…)` that
+runs the checks of each repository whose update the pull request changes."""
+why = """The Rollout brings every release to these repositories within minutes, and
+each conflict stops the update pull request there: its `scripts/check.sh` fails on the
+markers, also in a page, and its blueprint bot turns auto-merge off. A workflow or a
+script with a conflict breaks the checks or the bots of the repository as well, until
+someone resolves it by hand on `blueprint/update`, in every repository."""
 fix = """Change the template so that the update keeps what the repository changed in
-the file, or bring that change into the template itself. Run the same update on your
-machine:"""
+the file, or bring that change into the template itself. When the conflict is the
+right change, say in the changelog how a repository resolves it: this check is not
+required, so the pull request can merge, and its errors name each repository that
+will need that commit. Run the same update on your machine:"""
 commands = ["python3 downstream.py --base origin/main"]
 docs = "CONTRIBUTING.md#tests"
 autofix = """How a template takes up a change that a repository made is the decision
@@ -935,6 +941,35 @@ them anew with `python3 downstream.py --answers` and keeps them for the fix bot,
 which brings them in its pull request of the fixes of `main`."""
 # The answers of each repository, kept as fixes-downstream.
 writes = ["tests/answers/*.yml"]
+
+[check."downstream (*)"]
+title = "The checks of a repository that takes the blueprint, on its update"
+problem = """The repository's own `scripts/check.sh` fails on its update to the pull
+request, also after the fixes of the fix bot, and passes on the tree to compare with:
+the update to the `main` that the pull request merges into, or the repository without
+the update in a run without a pull request. Or it fails a step there that the other
+tree passes. The error names the repository, the step and what failed, such as a
+conflict in a page, a test of the repository that reads a file of the blueprint, or a
+new file of the blueprint that a configuration of the repository doesn't know; the log
+shows the output of each run of the checks. When the step that failed comes before the
+checks, such as one that installs the tools, a download failed or hung: that usually
+passes when the job runs again. A failure that the other tree has as well only warns:
+it is the repository's."""
+why = """The Rollout brings every release to the repository within minutes, and its update
+pull request runs the same checks: they would fail there, after the release, and the
+update would wait for a commit by hand on `blueprint/update`."""
+fix = """Change the template so that the repository keeps passing, such as by keeping
+what it changed in a page, or say in the changelog what the repository changes with
+the update, such as its own test or configuration: this check is not required, so the
+pull request can merge, and the error names the repository that will need that commit.
+Clone the repository, and run its checks on its update on your machine with its tools:"""
+commands = [
+  "python3 downstream.py --only NAME --work ../downstream --base origin/main",
+  "python3 downstream.py --checks NAME --work ../downstream",
+]
+docs = "CONTRIBUTING.md#tests"
+autofix = """The fixes of the fix bot run before a failure counts; what the template or the
+repository must change after them is the decision of a person."""
 
 [check."mutation plan"]
 title = "The plan of the mutation tests"
@@ -949,6 +984,32 @@ fix = """Fix the configuration of mutmut, or set the repository variable
 docs = "CONTRIBUTING.md#tests"
 autofix = """A configuration of mutmut or a variable of the repository is the decision
 of a person."""
+
+[check."mutation mutants"]
+title = "The mutants of mutmut"
+problem = """mutmut wrote invalid Python for a mutant of the function that the
+annotation names, on the line of its `def`, and the summary of the check shows the
+generated lines, so the weekly run of the mutation tests would stop before any mutant.
+Or mutmut's generator could not be called, which the message of the job tells apart:
+then the check must follow a new version of mutmut, and the code is not at fault."""
+why = """mutmut stops a run at the first file whose mutants don't parse: a run that
+measures nothing hides every drop of the score until the code or mutmut changes, and
+every later pull request that updates the workflow or the pin of mutmut goes red for
+it."""
+fix = """Write the construct another way that means the same, such as `not (a <= b)` in
+place of a `not` whose condition a formatter wraps in parentheses of its own, or take
+the fix of mutmut once Renovate brings it. Taking the function out of the mutation
+tests only hides it from them. If the generator couldn't be called, `mutation mutants`
+in `blueprint/mutation.py` of the blueprint must follow the new version of mutmut. With
+the pin of mutmut installed, the check runs on your machine as well; the first command
+writes the configuration of mutmut into `setup.cfg` where the project has none:"""
+commands = [
+  "python3 .github/blueprint.py mutation configure",
+  "python3 .github/blueprint.py mutation mutants",
+]
+docs = "CONTRIBUTING.md#tests"
+autofix = """How the code is written, or how the check follows a new version of mutmut,
+is the decision of a person."""
 
 [check."mutation stats"]
 title = "The stats of the mutation tests"

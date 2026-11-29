@@ -17,19 +17,22 @@ name: Mutation
 # runs before opens one issue, which closes once a run is back. A pull request that
 # changes how the mutants run collects the stats and tries a sample of the mutants in
 # one part, Infection the mutants of a few files, and shows a defect as a red check.
-# That check isn't required: a pull request that merges itself, such as an update of
-# mutmut, doesn't wait for it.
+# Every pull request that changes what mutmut reads also generates the mutants of the
+# Python that it changes, of all of it after a change of the pin, the configuration
+# or this workflow, in the job mutation mutants: mutmut stops a run at the first file
+# whose mutants aren't valid Python, so the weekly run would measure nothing, and the
+# job names each such function in a minute, without the tools of the tests. Neither
+# check is required: a pull request that merges itself, such as an update of mutmut,
+# doesn't wait for them.
 # https://github.com/Dennis-Otto/repo-blueprint
 
 on:
   schedule:
     - cron: "47 1 * * 3"
   workflow_dispatch:
+  # Without a path filter: the job mutation mutants looks at every pull request, and
+  # the plan runs the stats only for one that changes how the mutants run.
   pull_request:
-    paths:
-      - .github/workflows/mutation.yml
-      - .github/mutation-requirements.txt
-      - stacks/mutation/requirements.txt
 
 permissions: {}
 
@@ -60,7 +63,31 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The merge of a pull request into main, and main as its first parent.
+          fetch-depth: 2
+      # A pull request runs the stats and a sample of the mutants only when it changes
+      # how they run: this workflow or the pin of mutmut. A checkout without the commit
+      # below the merge can't tell, and runs them rather than skip them.
+      - name: Look for a change of how the mutants run
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          plan=true
+          if [[ "$EVENT" == pull_request ]]; then
+            reads=(.github/workflows/mutation.yml .github/mutation-requirements.txt stacks/mutation/requirements.txt)
+            if ! changed="$(git -c core.quotePath=false diff --name-only HEAD^1 HEAD -- "${reads[@]}")"; then
+              echo "::warning title=No commit below the merge::The checkout has no main below the merge commit to compare with, so the pull request runs the stats and a sample of the mutants."
+            elif [[ -z "$changed" ]]; then
+              plan=false
+              reason="The pull request changes nothing of how the mutants run, so the stats and the sample of the mutants wait for the weekly run."
+              echo "$reason"
+              echo "$reason" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          echo "plan=$plan" >> "$GITHUB_OUTPUT"
       - name: Split the code into parts of about the same number of mutants
+        if: steps.changes.outputs.plan == 'true'
         id: plan
         env:
           # A number of parts in place of the estimate, from a variable of the repository.
@@ -79,6 +106,130 @@ jobs:
           if grep -qx 'kind=' <<< "$plan"; then
             echo "No mutation tool for this kind of project yet." >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  # Whether mutmut writes valid Python for the mutants of a pull request: mutmut stops
+  # a run at the first file whose mutants don't parse, so the weekly run would measure
+  # nothing. It calls mutmut's generator for each file that the pull request changes,
+  # or for every file after a change of what mutmut reads besides the code, on every
+  # CPU, and names the function and the mutant of each such file. It needs only the
+  # pin of mutmut, no tool of the tests, and no other job, so its check reports on its
+  # own; a pull request that changes nothing that mutmut reads passes in seconds, and
+  # the weekly run checks every file.
+  mutants:
+    name: mutation mutants
+    if: ${{ !github.event.repository.fork }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Record the network traffic of the job
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The merge of a pull request into main, and main as its first parent.
+          fetch-depth: 2
+      # What mutmut reads: the code of its source paths, pyproject.toml, setup.cfg,
+      # .python-version, its pin, this workflow and the code of the check. git diff
+      # sees every changed file, where the paths of GitHub look at the first 300 only;
+      # a checkout without the commit below the merge fails here rather than pass
+      # unchecked.
+      - name: Look for a change that mutmut reads
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          script=.github/blueprint.py
+          [[ -f "$script" ]] || script=blueprint.py
+          changed=()
+          if [[ "$EVENT" == pull_request ]]; then
+            git -c core.quotePath=false diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
+            changed=(--changed "$RUNNER_TEMP/changed.txt")
+          fi
+          what="$(python3 "$script" mutation changes "${changed[@]}" --out "$RUNNER_TEMP/files.txt")"
+          reason=""
+          case "$what" in
+            none) reason="The project has no mutation tests of mutmut." ;;
+            unchanged) reason="The pull request changes nothing that mutmut reads." ;;
+            files)
+              echo "::group::The changed files of the code that mutmut mutates"
+              cat "$RUNNER_TEMP/files.txt"
+              echo "::endgroup::"
+              ;;
+          esac
+          check=true
+          if [[ -n "$reason" ]]; then
+            check=false
+            echo "$reason"
+            echo "$reason" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          every=false
+          [[ "$what" != every ]] || every=true
+          echo "check=$check" >> "$GITHUB_OUTPUT"
+          echo "every=$every" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: steps.changes.outputs.check == 'true'
+        timeout-minutes: 5
+        with:
+          python-version-file: .python-version
+      # uv installs the hash-pinned mutmut in seconds and checks the hash of each
+      # package. Its cache keeps only the wheels that it built from source, under a
+      # key of the lock file: pre-built ones download faster than a cache restores
+      # them.
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        if: steps.changes.outputs.check == 'true'
+        timeout-minutes: 5
+        with:
+          # renovate: datasource=pypi depName=uv
+          version: "0.13.8"
+          enable-cache: true
+          prune-cache: true
+          cache-dependency-glob: |
+            .github/mutation-requirements.txt
+            stacks/mutation/requirements.txt
+      # The generator needs neither pytest nor coverage, which the pin leaves out.
+      - name: Install mutmut
+        if: steps.changes.outputs.check == 'true'
+        timeout-minutes: 5
+        run: |
+          mutation=.github/mutation-requirements.txt
+          [[ -f "$mutation" ]] || mutation=stacks/mutation/requirements.txt
+          uv pip install --system --require-hashes --no-deps -r "$mutation"
+      # mutmut finds the code to mutate in its configuration, as in every part.
+      - name: Write the configuration of mutmut
+        if: steps.changes.outputs.check == 'true'
+        run: |
+          script=.github/blueprint.py
+          [[ -f "$script" ]] || script=blueprint.py
+          python "$script" mutation configure
+      - name: Generate the mutants and parse each
+        if: steps.changes.outputs.check == 'true'
+        env:
+          EVERY: ${{ steps.changes.outputs.every }}
+        run: |
+          script=.github/blueprint.py
+          [[ -f "$script" ]] || script=blueprint.py
+          files=()
+          if [[ "$EVERY" != true ]]; then
+            files=(--files "$RUNNER_TEMP/files.txt")
+          fi
+          # Each file whose mutants don't parse fails the step, with an annotation on
+          # the def of its function and the generated lines in the summary.
+          python "$script" mutation mutants "${files[@]}" >> "$GITHUB_STEP_SUMMARY"
+      # The PR coach: what failed, why it matters and how to fix it, in the summary
+      # of the check and as its annotation, from .github/checks.toml.
+      - name: Explain the failure
+        if: failure()
+        env:
+          CHECK: mutation mutants
+        run: |
+          script=.github/blueprint.py
+          [[ -f "$script" ]] || script=blueprint.py
+          [[ -f "$script" ]] || { echo "No blueprint.py: the checkout failed, so the PR coach has nothing to explain."; exit 0; }
+          python3 "$script" coach explain "$CHECK"
 
   # The stats of mutmut, once for every part: the whole suite with the trampolines
   # that record which tests reach each function. mutmut saves them in

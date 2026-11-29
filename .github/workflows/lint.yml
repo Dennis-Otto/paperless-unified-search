@@ -173,8 +173,8 @@ jobs:
       # belongs instead. A failure only with the repository variable BLUEPRINT_OWNERSHIP
       # set to fail. The old path of a rename counts too. The blueprint itself has no
       # list of its files, and a bot that brings them gets no notice. A change between
-      # the two marked lines of CONTRIBUTING.md belongs to the project, and an update
-      # keeps it, so the diff of that file goes along.
+      # the two marked lines of one of the parts of CONTRIBUTING.md belongs to the
+      # project, and an update keeps it, so the diff of that file goes along.
       - name: Find the changed files of the blueprint
         id: ownership
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && github.event_name == 'pull_request' }}

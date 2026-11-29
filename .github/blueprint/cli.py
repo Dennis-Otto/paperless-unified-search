@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import importlib.metadata
 import json
 import os
 import re
@@ -499,6 +501,46 @@ def infection_report(arguments: argparse.Namespace) -> int:
     return 0 if measured else 1
 
 
+def listed_files(path: str | None) -> list[str] | None:
+    """The paths of a file, one on each line, as git diff --name-only writes them; None
+    without a file."""
+    if path is None:
+        return None
+    text = Path(path).read_text(encoding="utf-8")
+    return [line.strip() for line in text.splitlines() if line.strip()]
+
+
+def mutation_changes(arguments: argparse.Namespace, root: Path) -> int:
+    """What the job mutation mutants checks: none, unchanged, every or files, whose
+    list goes into the file of --out."""
+    what, files = mutation.changes(root, listed_files(arguments.changed))
+    if arguments.out:
+        text = "".join(f"{path}\n" for path in files)
+        Path(arguments.out).write_text(text, encoding="utf-8", newline="\n")
+    print(what)
+    return 0
+
+
+def mutation_mutants(arguments: argparse.Namespace, root: Path) -> int:
+    """The files for which mutmut writes invalid Python, each with an annotation on
+    the def of its function; the summary goes to the output."""
+    try:
+        with contextlib.chdir(root):
+            files = mutation.mutated_files(listed_files(arguments.files))
+            invalid = mutation.mutants(files, os.cpu_count() or 1)
+    except mutation.Unusable as error:
+        try:
+            version = importlib.metadata.version("mutmut")
+        except importlib.metadata.PackageNotFoundError:
+            version = "(not installed)"
+        print(mutation.unusable_error(error, version), file=sys.stderr)
+        return 1
+    for each in invalid:
+        print(each.annotation(), file=sys.stderr)
+    print(mutation.mutants_summary(files, invalid), end="")
+    return 1 if invalid else 0
+
+
 def mutation_command(
     arguments: argparse.Namespace,
     root: Path,
@@ -523,6 +565,10 @@ def mutation_command(
                 file=sys.stderr,
             )
         return 0
+    if arguments.action == "changes":
+        return mutation_changes(arguments, root)
+    if arguments.action == "mutants":
+        return mutation_mutants(arguments, root)
     if arguments.action == "configure":
         section = mutation.configure(root)
         if section is None:
@@ -2500,7 +2546,7 @@ def add_ownership_parser(
         "--contributing-diff",
         type=Path,
         help="the file with the git diff of CONTRIBUTING.md: a change that stays "
-        "between its two marked lines belongs to the project",
+        "between the two marked lines of one of its parts belongs to the project",
     )
     parser.add_argument("--branch", default="", help="the head branch")
     parser.add_argument("--head-repo", default="", help="the repository of the branch")
@@ -2981,6 +3027,28 @@ def add_mutation_parsers(
         action="store_true",
         help="one part with a sample of the functions, or of the PHP files, as a pull "
         "request tries them",
+    )
+    changes_parser = mutation_actions.add_parser(
+        "changes",
+        help="what the check of the mutants takes of the changes of a pull request: "
+        "none, unchanged, every or files",
+    )
+    changes_parser.add_argument(
+        "--changed",
+        help="the changed files, one on each line; without it, every file",
+    )
+    changes_parser.add_argument(
+        "--out", help="the file for the changed files of the code, one on each line"
+    )
+    mutants_parser = mutation_actions.add_parser(
+        "mutants",
+        help="generate the mutants of mutmut and name each file for which they are "
+        "no valid Python, with its function and its mutant",
+    )
+    mutants_parser.add_argument(
+        "--files",
+        help="the files to check, one on each line; without it, every file that "
+        "mutmut mutates",
     )
     mutation_actions.add_parser(
         "configure",
