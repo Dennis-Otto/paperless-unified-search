@@ -25,7 +25,7 @@ A test that makes a Git repository of its own first clears the variables that po
 
 ## Coding standards
 
-- **PHP** follows the [Nextcloud coding standard](https://github.com/nextcloud/coding-standard), which builds on PSR-1 and PSR-2 and indents with tabs, as php-cs-fixer checks it in every file that Git doesn't ignore, and passes Psalm at its strictest level, 1. It runs on the oldest PHP that `appinfo/info.xml` names, while the tools run on the PHP of `config.platform.php` in `composer.json`, which may be newer: Psalm checks the code for PHP 8.2, as `phpVersion` of `psalm.xml` says, and the step *Oldest PHP* of `scripts/check.sh` parses `appinfo/`, `lib/` and `templates/` with it and checks that the packages that the app ships install on it, where it is installed as `php8.2` or the like, as in the CI.
+- **PHP** follows the [Nextcloud coding standard](https://github.com/nextcloud/coding-standard), which builds on PSR-1 and PSR-2 and indents with tabs, as php-cs-fixer checks it in every file that Git doesn't ignore, and passes Psalm at its strictest level, 1. It runs on the oldest PHP that `appinfo/info.xml` names, while the tools run on the PHP of `config.platform.php` in `composer.json`, which may be newer: Psalm checks the code for PHP 8.2, as `phpVersion` of `psalm.xml` says, and the step *Oldest PHP* of `scripts/check.sh` parses `appinfo/`, `lib/` and `templates/` with the PHP of `min-version` in `appinfo/info.xml` and checks that the packages that the app ships install on it, where it is installed by its version, such as `php8.2`, as in the CI.
 - **Shell scripts** pass [ShellCheck](https://www.shellcheck.net/), which the CI never skips, **workflows** pass actionlint and zizmor's audit of their security, and **Markdown** follows the rules of markdownlint in `.markdownlint.jsonc`, which the step *Markdown* of `scripts/check.sh` lints with the version of the check *lint*, with Node 22 or newer or with Docker; `bash scripts/markdownlint.sh --fix` fixes what it can.
 - **A new action or reusable workflow** needs its pattern `owner/repo@*` in `[actions.selected]` of `.github/repository.project.toml`, also for what it runs in turn: GitHub starts only the listed ones. The step *Check that the allowed actions let every action start* of the check *lint* fails while the list lacks one, and `python3 .github/blueprint.py settings actions` runs it on your machine, with the GitHub CLI. Its jobs start once a maintainer has run `python3 .github/blueprint.py settings apply`. A step with `uses: docker://…` is an action as well, which GitHub refuses whatever the list names, and `settings check` names it too: run the image in a `run:` step instead, pinned by its digest, as `docker run --rm --volume "$PWD:/github/workspace" --workdir /github/workspace <image>` with the step's `with: args` after it and its `entrypoint` as `--entrypoint`, which is what GitHub does for such a step.
 - **Every text file** has LF line endings, no trailing whitespace, a line break at its end and no conflict markers that a merge left; `.editorconfig` sets up most editors for it.
@@ -83,7 +83,7 @@ composer install
 bash scripts/check.sh
 ```
 
-`composer.json` requires the PHP extensions that Nextcloud requires of every server, and `composer install` stops while one of them is missing. Linux and the dev container of `.devcontainer/`, below, have them. A PHP for Windows loads curl, fileinfo, mbstring and openssl only once its `php.ini` turns them on with a line `extension=<name>` each, or run the checks in the dev container.
+`composer install` stops while the PHP lacks an extension that `composer.json` or a package in `composer.lock` requires, those of the dev packages included, and `composer check-platform-reqs --lock` lists each of them and whether it is there. Linux and the dev container of `.devcontainer/`, below, have the extensions of Nextcloud. A PHP for Windows loads curl, fileinfo, mbstring and openssl only once its `php.ini` turns them on, with a line `extension=<name>` for each of them that the list names, or run the checks in the dev container.
 
 The end-to-end tests run the app in Docker against every supported Nextcloud version at the same time and a mock of Paperless-ngx; `bash tests/e2e/run.sh` runs them against one version:
 
@@ -105,6 +105,9 @@ git config core.hooksPath .githooks
 ```
 
 Git runs the hook only when its file is executable. Windows has no such mode and adds the file as a plain one, which `scripts/check.sh` reports; `git update-index --chmod=+x .githooks/pre-push` and a commit make it executable.
+
+<!-- The text of this project about its checks starts below this line, and every update of the blueprint keeps it. -->
+<!-- The text of this project about its checks ends above this line. -->
 
 The dev container in `.devcontainer/` has all of this set up, ShellCheck for the step *Shell scripts* as well, for VS Code and for GitHub Codespaces: open the repository in it, and `bash scripts/check.sh` runs.
 

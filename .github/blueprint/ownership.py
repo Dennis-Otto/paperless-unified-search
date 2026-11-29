@@ -16,8 +16,10 @@ project alone. reference.py of the blueprint writes the template of the list. Th
 blueprint itself has no list, so it gets no notice. The bots that bring these files
 get none either: the blueprint bot's update and the pull requests of the other bots.
 
-One file of the list has lines of the project: an update keeps the text between the two
-marked lines of CONTRIBUTING.md, so a change that stays between them gets no notice.
+One file of the list has lines of the project: an update keeps the text between each
+pair of marked lines of CONTRIBUTING.md, in ## Checks before the paragraph about the dev
+container, and in ## Releases, so a change that stays between the lines of a pair gets no
+notice.
 """
 
 from __future__ import annotations
@@ -35,14 +37,24 @@ from blueprint.update import BRANCH as UPDATE_BRANCH
 from blueprint.update import SOURCE
 
 LIST = Path(".github/blueprint/owned.txt")
-# The file of the blueprint with a part of the project, and the two lines around that
-# part, as template/CONTRIBUTING.md.jinja writes them.
+# The file of the blueprint with parts of the project, and the two lines around each
+# part, as template/CONTRIBUTING.md.jinja writes them: the text of the project about its
+# checks, in ## Checks before the paragraph about the dev container, and about its
+# releases, in ## Releases.
 PART_FILE = "CONTRIBUTING.md"
-PART_START = (
+CHECKS_START = (
+    "<!-- The text of this project about its checks starts below this line, "
+    "and every update of the blueprint keeps it. -->"
+)
+CHECKS_END = "<!-- The text of this project about its checks ends above this line. -->"
+RELEASES_START = (
     "<!-- The text of this project about its releases starts below this line, "
     "and every update of the blueprint keeps it. -->"
 )
-PART_END = "<!-- The text of this project about its releases ends above this line. -->"
+RELEASES_END = (
+    "<!-- The text of this project about its releases ends above this line. -->"
+)
+PARTS = ((CHECKS_START, CHECKS_END), (RELEASES_START, RELEASES_END))
 # The line of a diff that starts a hunk, with the number of its first line in the new
 # file.
 HUNK = re.compile(r"@@ -\S+ \+(\d+)")
@@ -76,8 +88,9 @@ INSTEAD = (
     "`.github/bestpractices.project.toml`, not into `.bestpractices.json`.",
     "**Hosts and files of the issue assistant** go into "
     "`.github/issue-assistant/config.project.toml`.",
-    f"**Text about the releases of this project** goes between the two marked lines "
-    f"of `## Releases` in `{PART_FILE}`, which an update keeps.",
+    f"**Text about the checks or the releases of this project** goes between the two "
+    f"marked lines of `## Checks` or of `## Releases` in `{PART_FILE}`, "
+    "which an update keeps.",
     "**A workflow** of this project alone goes into a file of its own in "
     "`.github/workflows/`.",
 )
@@ -129,19 +142,31 @@ def changed_lines(diff: str) -> Iterator[tuple[str, int]]:
             place += 1
 
 
-def stays_in_the_part(text: str, diff: str) -> bool:
-    """Whether all that a diff of CONTRIBUTING.md adds or removes lies between its two
-    marked lines, in text, the file as the diff leaves it. A marked line that the diff
-    changes counts as outside, and so does a diff without a line, such as one that
-    GitHub finds too long to show."""
+def places_of_the_parts(text: str) -> list[tuple[int, int]]:
+    """The numbers of the two marked lines of each part in text, counted from 1, for
+    each part whose two lines are both there."""
     lines = [line.rstrip("\r") for line in text.split("\n")]
-    if PART_START not in lines or PART_END not in lines:
-        return False
-    start = lines.index(PART_START) + 1
-    end = lines.index(PART_END) + 1
+    return [
+        (lines.index(start) + 1, lines.index(end) + 1)
+        for start, end in PARTS
+        if start in lines and end in lines
+    ]
+
+
+def stays_in_the_part(text: str, diff: str) -> bool:
+    """Whether each line that a diff of CONTRIBUTING.md adds or removes lies between
+    the two marked lines of one part, in text, the file as the diff leaves it. A diff
+    may change both parts, but a line of the blueprint between them counts as outside,
+    and so does a marked line that the diff changes, and a diff without a line, such as
+    one that GitHub finds too long to show."""
+    parts = places_of_the_parts(text)
     changes = list(changed_lines(diff))
     return bool(changes) and all(
-        start < place < end or (sign == "-" and place == end) for sign, place in changes
+        any(
+            start < place < end or (sign == "-" and place == end)
+            for start, end in parts
+        )
+        for sign, place in changes
     )
 
 

@@ -18,6 +18,12 @@ only its mutants, and a test that fails without any mutant stops the run there.
 A pull request that changes how the mutants run tries a sample in one part: for
 mutmut a few of the functions, for Infection, which changes the PHP of a Nextcloud
 app in one part, a few of the files.
+
+Every pull request also checks that mutmut writes valid Python for the mutants of the
+files that it changes, of every file after a change of what mutmut reads besides the
+code: mutmut stops a run at the first file whose mutants don't parse, so the weekly run
+would measure nothing. The check calls mutmut's generator as `mutmut run` does, without
+the tools of the tests, and names every such file, its function and its mutant.
 """
 
 from __future__ import annotations
@@ -27,19 +33,22 @@ import configparser
 import difflib
 import fnmatch
 import hashlib
+import importlib
+import inspect
 import json
 import math
 import re
+import sys
 import tomllib
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Executor, ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from blueprint.coach import code, escape_data, fence, html_code
+from blueprint.coach import code, escape_data, escape_property, fence, html_code
 from blueprint.github import Api
 
 # A part of the run gets about so many mutants: at the half a mutant a second of a slow
@@ -1732,3 +1741,286 @@ def survivors_text(report: Report) -> str:
                 "",
             ]
     return "\n".join(lines).rstrip("\n") + "\n"
+
+
+# ---------------------------------------------------------------- the mutants of a pull request
+
+# What mutmut reads besides the code: a change of one of them checks every file, as
+# does a change of how the check itself runs, whose commands are in cli.py.
+EVERY_FILE = frozenset(
+    {
+        ".github/mutation-requirements.txt",
+        "stacks/mutation/requirements.txt",
+        "pyproject.toml",
+        "setup.cfg",
+        ".python-version",
+        ".github/workflows/mutation.yml",
+        ".github/blueprint/mutation.py",
+        "blueprint/mutation.py",
+        ".github/blueprint/cli.py",
+        "blueprint/cli.py",
+    }
+)
+# The most processes that ProcessPoolExecutor takes on Windows, where it raises a
+# ValueError above it.
+WINDOWS_WORKERS = 61
+# The generated lines before and after the error that the summary shows.
+AROUND = 3
+# mutmut's own generator, which `mutmut run` calls for each file. mutmut has no
+# command that only generates the mutants: `mutmut run` collects its stats as well,
+# which needs the tools of the tests, so the check calls the generator itself.
+GENERATOR = "mutmut.mutation.file_mutation"
+# A function whose first mutant the probe knows by its name.
+PROBE = "def probe(a):\n    return a + 1\n"
+PROBE_MUTANT = "x_probe__mutmut_1"
+
+
+class Unusable(Exception):
+    """mutmut's generator can't be called the way this check calls it: an update of
+    mutmut moved or changed what isn't its public interface."""
+
+
+@dataclass(frozen=True)
+class Generator:
+    """mutmut's generator of the mutants of a file, and the error of libcst for a file
+    whose syntax it can't read, which mutmut copies without any mutant."""
+
+    mutate: Callable[..., Any]
+    rejected: type[Exception]
+
+    @classmethod
+    def load(cls) -> Generator:
+        """The generator of the installed mutmut, which the check calls as `mutmut
+        run` does, or Unusable. It never imports mutmut.__main__, which mutmut 3.8
+        refuses to load on Windows."""
+        try:
+            mutate = importlib.import_module(GENERATOR).mutate_file_contents
+            rejected = importlib.import_module("libcst").ParserSyntaxError
+            inspect.signature(mutate).bind("probe.py", PROBE, None, set())
+        except (ImportError, AttributeError, TypeError, ValueError) as error:
+            raise Unusable(f"{type(error).__name__}: {error}") from error
+        return cls(mutate, rejected)
+
+    def generate(
+        self, path: str, source: str
+    ) -> tuple[str, dict[str, tuple[int, int]]]:
+        """The code with every mutant of a file and the lines of each generated
+        function, 1-based and inclusive; no code for a file that libcst can't read.
+        No line is covered or excluded, as mutmut has them without
+        mutate_only_covered_lines."""
+        try:
+            mutated = self.mutate(path, source, None, set())
+        except self.rejected:
+            return "", {}
+        try:
+            spans = {
+                str(name): (int(span.start), int(span.end))
+                for name, span in mutated.line_span_by_function_name.items()
+            }
+            return str(mutated.code), spans
+        except (AttributeError, TypeError, ValueError) as error:
+            raise Unusable(f"{type(error).__name__}: {error}") from error
+
+    def probe(self) -> None:
+        """Makes sure that the generator still answers as this check reads it: the
+        first mutant of a known function on the lines that its span names. An update
+        of mutmut that changes it fails here, rather than name the wrong function."""
+        code, spans = self.generate("probe.py", PROBE)
+        lines = code.splitlines()
+        start = spans.get(PROBE_MUTANT, (0, 0))[0]
+        found = lines[start - 1] if 0 < start <= len(lines) else ""
+        if not found.lstrip().startswith(f"def {PROBE_MUTANT}("):
+            raise Unusable(
+                f"the generated function {PROBE_MUTANT} is not on the lines that "
+                f"line_span_by_function_name names, {sorted(spans)[:3]}"
+            )
+
+
+@dataclass(frozen=True)
+class Invalid:
+    """A file for which mutmut writes code that isn't Python: the first mutant that
+    the parser stops at, and the line of the def of its function."""
+
+    path: str
+    line: int
+    module: str
+    function: str
+    mutant: str
+    message: str
+    excerpt: tuple[str, ...]
+
+    @classmethod
+    def of(
+        cls,
+        path: str,
+        source: str,
+        code: str,
+        spans: Mapping[str, tuple[int, int]],
+        error: SyntaxError,
+    ) -> Invalid:
+        """The mutant whose generated lines hold the error of the parser."""
+        at = error.lineno or 1
+        name = next(
+            (name for name, (start, end) in spans.items() if start <= at <= end), ""
+        )
+        module = module_name(path)
+        mutant = f"{module}.{name}" if name else ""
+        function = function_of(mutant).removeprefix(f"{module}.") if name else ""
+        defs = dict(functions(ast.parse(source)))
+        mangled = name.partition("__mutmut_")[0]
+        line = defs[mangled].lineno if mangled in defs else 1
+        lines = code.splitlines()
+        last = min(len(lines), at + AROUND)
+        width = len(str(last))
+        excerpt = tuple(
+            f"{'>' if number == at else ' '} {number:>{width}} | {lines[number - 1]}".rstrip()
+            for number in range(max(1, at - AROUND), last + 1)
+        )
+        return cls(path, line, module, function, mutant, error.msg, excerpt)
+
+    def annotation(self) -> str:
+        """The error on the line of the def of the function, which GitHub shows in
+        the files of the pull request."""
+        where = f"{self.function} of {self.module}" if self.function else self.module
+        mutant = f"its mutant {self.mutant}" if self.mutant else "its code with mutants"
+        message = (
+            f"mutmut writes invalid Python for {where}: {mutant} doesn't parse "
+            f"({self.message}), so the weekly run of the mutation tests would stop "
+            "before any mutant. Write the construct another way that means the same; "
+            "the summary of the job shows the generated lines."
+        )
+        place = f"file={escape_property(self.path)},line={self.line}"
+        title = "title=mutmut writes invalid Python"
+        return f"::error {place},{title}::{escape_data(message)}"
+
+    def summary(self) -> list[str]:
+        """The file, the function, the mutant, the message and the generated lines."""
+        where = code(self.path)
+        if self.function:
+            where = f"{code(self.function)} in {where}"
+        mutant = (
+            f"the mutant {code(self.mutant)}"
+            if self.mutant
+            else "the code with mutants"
+        )
+        return [
+            f"- {where}: {mutant} doesn't parse, {code(self.message)}.",
+            "",
+            fence("text", self.excerpt),
+            "",
+        ]
+
+
+def source_paths(root: Path) -> list[str]:
+    """The paths that mutmut mutates: those of the project's own configuration, or
+    those that the workflow writes into setup.cfg. Empty when the configuration names
+    none, as mutmut then guesses them."""
+    configured = configuration(root)
+    if configured is not None:
+        return [path.removeprefix("./").strip("/") for path in configured[0]]
+    return default_paths(root)
+
+
+def changes(root: Path, changed: Sequence[str] | None) -> tuple[str, list[str]]:
+    """What the job mutation mutants checks: none in a project without mutmut; every
+    file without a list of the changes, as on a schedule, or after a change of what
+    mutmut reads besides the code; else the changed files of the code that are still
+    there, or none of them, unchanged: a file that the pull request deletes, or
+    renames away, has no mutants left to check."""
+    if kind_of(root) != "python":
+        return "none", []
+    if changed is None or EVERY_FILE & set(changed):
+        return "every", []
+    paths = source_paths(root)
+    files = sorted(
+        path
+        for path in set(changed)
+        if path.endswith(".py")
+        and (root / path).is_file()
+        and (
+            not paths
+            or any(path == each or path.startswith(f"{each}/") for each in paths)
+        )
+    )
+    return ("files", files) if files else ("unchanged", [])
+
+
+def mutated_files(only: Sequence[str] | None) -> list[str]:
+    """The files that `mutmut run` mutates, from the folder that mutmut runs in: those
+    of its source paths that its should_mutate() takes, by only_mutate and
+    do_not_mutate; of them only those in the list, if there is one."""
+    try:
+        settings = importlib.import_module("mutmut.configuration").config()
+        walk = importlib.import_module("mutmut.utils.file_utils").walk_source_files
+        found = [
+            Path(path).as_posix() for path in walk() if settings.should_mutate(path)
+        ]
+    except (ImportError, AttributeError, TypeError) as error:
+        raise Unusable(f"{type(error).__name__}: {error}") from error
+    wanted = None if only is None else set(only)
+    return sorted(path for path in found if wanted is None or path in wanted)
+
+
+def invalid_in(path: str) -> Invalid | None:
+    """The first invalid mutant of one file, in a process of its own: what
+    create_mutants_for_file of mutmut checks before it stops a run."""
+    source = Path(path).read_text(encoding="utf-8")
+    code, spans = Generator.load().generate(path, source)
+    try:
+        ast.parse(code)
+    except SyntaxError as error:
+        return Invalid.of(path, source, code, spans, error)
+    return None
+
+
+def pool(workers: int) -> Executor:
+    """One process for each CPU: the mutants of a large project take minutes of CPU."""
+    if sys.platform == "win32":
+        workers = min(workers, WINDOWS_WORKERS)
+    return ProcessPoolExecutor(max_workers=workers)
+
+
+def mutants(files: Sequence[str], workers: int) -> list[Invalid]:
+    """Every file for which mutmut writes invalid Python: unlike `mutmut run`, which
+    stops at the first one, the check goes on, so that one run names all of them."""
+    Generator.load().probe()
+    if not files:
+        return []
+    with pool(max(1, min(workers, len(files)))) as running:
+        found = list(running.map(invalid_in, files))
+    return [invalid for invalid in found if invalid is not None]
+
+
+def mutants_summary(checked: Sequence[str], invalid: Sequence[Invalid]) -> str:
+    """The summary of the job: the files whose mutants don't parse, or how many do."""
+    if not invalid:
+        if not checked:
+            return "mutmut mutates none of the files that the pull request changes.\n"
+        files = "1 file" if len(checked) == 1 else f"{len(checked)} files"
+        return f"mutmut writes valid Python for every mutant of {files}.\n"
+    lines = [
+        "### mutmut writes invalid Python",
+        "",
+        "The weekly run of the mutation tests would stop before any mutant, as mutmut "
+        "stops at the first file whose mutants don't parse. Write each construct "
+        "another way that means the same, such as `not (a <= b)` in place of a `not` "
+        "whose condition a formatter wraps in parentheses of its own, or take the fix "
+        "of mutmut once Renovate brings it; never take the function out of the "
+        "mutation tests.",
+        "",
+    ]
+    for each in invalid:
+        lines += each.summary()
+    return "\n".join(lines)
+
+
+def unusable_error(error: Unusable, version: str) -> str:
+    """The annotation of a generator that can't be called, which is no fault of the
+    code."""
+    message = (
+        f"The check calls the generator of mutmut {version}, mutate_file_contents of "
+        f"{GENERATOR}, which isn't mutmut's public interface, and can't call it as it "
+        f"did: {error}. That is no fault of the code: mutation mutants in "
+        "blueprint/mutation.py of the blueprint must follow the new version of mutmut."
+    )
+    return f"::error title=mutmut's generator can't be called::{escape_data(message)}"
