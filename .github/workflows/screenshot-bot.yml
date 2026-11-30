@@ -80,7 +80,7 @@ jobs:
       contents: read
     steps:
       - name: Block every host that the job doesn't need
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: block
           disable-sudo-and-containers: true
@@ -244,7 +244,7 @@ jobs:
       failure_folder: ${{ steps.start.outputs.failure_folder }}
     steps:
       - name: Record the network traffic of the job
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
       # The newest commit of the branch, not that of the event: a run that waited for
@@ -299,7 +299,7 @@ jobs:
       # the hosts of the steps of the job, for the code, uv, the packages of Python
       # and the artifacts.
       - name: Block the hosts that the project doesn't name
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: ${{ needs.start.outputs.policy }}
           allowed-endpoints: >-
@@ -443,7 +443,7 @@ jobs:
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]
           git merge-base --is-ancestor "$COMMIT" HEAD
           git checkout --quiet --detach "$COMMIT"
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         timeout-minutes: 5
         with:
           # renovate: datasource=pypi depName=uv
@@ -534,7 +534,7 @@ jobs:
       stale: ${{ steps.collect.outputs.stale }}
     steps:
       - name: Record the network traffic of the job
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
       # blueprint.py, which checks what each shard kept, and the settings, which name
@@ -630,7 +630,7 @@ jobs:
       contents: read
     steps:
       - name: Block every host that the job doesn't need
-        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: block
           disable-sudo-and-containers: true
@@ -799,7 +799,7 @@ jobs:
       - name: Create a token of the release app
         id: app
         if: steps.release-app.outputs.ready == 'true'
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.RELEASE_AUTOMATION_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_AUTOMATION_PRIVATE_KEY }}
