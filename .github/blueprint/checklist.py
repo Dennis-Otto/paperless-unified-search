@@ -680,6 +680,12 @@ def checklist(
             f"https://github.com/{repo}/blob/main/docs/releases.md"
             "#set-up-cloudflare-once",
         ),
+        "installers": (
+            "After the first release: an installer tried by hand on each system that"
+            " the app is for, unsigned until the secrets of a signature are set",
+            f"https://github.com/{repo}/blob/main/docs/releases.md"
+            "#try-the-installers-once",
+        ),
     }
     if target == "hacs":
         steps.append(listing(settings, drift))

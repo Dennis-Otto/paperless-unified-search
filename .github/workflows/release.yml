@@ -17,7 +17,8 @@ name: Release
 # repository variable PUBLISH_TO says: pypi, npm, ghcr, hacs, nextcloud-appstore,
 # github-action, chrome-web-store, which publish-store.yml takes over once this
 # workflow has passed, cloudflare-workers, which Workers Builds deploys outside
-# GitHub, or none. Then verify-release.yml checks the release as its users can, and
+# GitHub, installers, the installers of an Electron app that the release itself
+# carries and from which an installed app updates, or none. Then verify-release.yml checks the release as its users can, and
 # once the run passed, it starts the bots that follow a release, Issue lifecycle and
 # Screenshots. A release that only updates dependencies merges itself once its checks
 # pass, once a day, or at once with a fix of a vulnerability; where the variable

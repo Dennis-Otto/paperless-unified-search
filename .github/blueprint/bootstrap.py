@@ -59,6 +59,7 @@ EXECUTABLES = (
     ".github/lychee.sh",
     ".github/sign-tag.sh",
     "app/entrypoint.sh",
+    "scripts/build-installers.sh",
     "scripts/check.sh",
     "scripts/chrome-for-testing.sh",
     "scripts/deploy-worker.sh",

@@ -1121,6 +1121,53 @@ docs = "CONTRIBUTING.md#releases"
 autofix = """What the script builds is for the project to decide, and the build runs at
 a tag that doesn't change, so no command of a pull request repairs this release."""
 
+[check."installers (*)"]
+title = "The installers of one system"
+problem = """`scripts/build-installers.sh` couldn't build the installers of the app on this
+system, Windows, macOS or Linux, or the installed app didn't start and greet through its
+window in `scripts/e2e-app.mjs --installed`. The log of the job names the step."""
+why = """The release builds its installers the same way on each system: an installer
+that fails here would leave the next release a draft that nobody gets."""
+fix = """Read the log of electron-builder: a file of `electron-builder.yml` that is
+missing, an `artifactName` with characters that GitHub changes, or a package that the
+installed app needs but `devDependencies` holds, which belongs in `dependencies`. Build
+them on your machine, which builds those of its own system, and start the installed
+app:"""
+commands = ["bash scripts/build-installers.sh", "node scripts/e2e-app.mjs --installed"]
+docs = "CONTRIBUTING.md#checks"
+autofix = """What the installers hold is for the project to decide; no command can repair it."""
+
+[check.installers]
+title = "The installers"
+problem = """The installers of one system or more failed: this check only sums up the
+jobs `installers (windows)`, `installers (macos)` and `installers (linux)`, and the one
+that failed says why."""
+why = """The release builds its installers the same way on each system: an installer
+that fails here would leave the next release a draft that nobody gets."""
+fix = """Open the job of the system that failed and do what its explanation says; then
+this check passes with it. Build the installers of your own system and start the
+installed app:"""
+commands = ["bash scripts/build-installers.sh", "node scripts/e2e-app.mjs --installed"]
+docs = "CONTRIBUTING.md#checks"
+autofix = """What the installers hold is for the project to decide; no command can repair it."""
+
+[check."installers of the release (*)"]
+title = "The installers of the release"
+problem = """`scripts/build-installers.sh` failed in the build of the release on Windows,
+macOS or Linux, or the installed app didn't start there. The log of the job says which
+system and which step."""
+why = """The release stays a draft with its signed tag until each of its installers is
+built and attested, so nobody gets this version, and no installed app updates to it."""
+fix = """When the log shows a hiccup of GitHub or npm, re-run the failed jobs of this run,
+which finishes the draft. Otherwise fix the build in a pull request with a `fix:` title,
+whose check `installers` builds them on every system first; the fix ships with the next
+release. Once that is out, delete the old draft by hand with
+`gh release delete vX.Y.Z --yes`, which keeps the signed tag:"""
+commands = ["bash scripts/build-installers.sh", "node scripts/e2e-app.mjs --installed"]
+docs = "CONTRIBUTING.md#releases"
+autofix = """The build runs at a tag that doesn't change, so no command of a pull request
+repairs this release."""
+
 # ---------------------------------------------------------------- the steps of scripts/check.sh
 
 [step."Text files"]
@@ -1803,6 +1850,30 @@ every listing, or remove it from the manifest; then check again:"""
 commands = ["node scripts/check-manifest.mjs", "bash scripts/package-extension.sh"]
 docs = "CONTRIBUTING.md#checks"
 autofix = """A permission and its reason need a person, who knows why the extension asks for it."""
+
+[step.App]
+rerun = true
+problem = """The app doesn't build, or `scripts/e2e-app.mjs` failed: Electron didn't start
+it, its window didn't greet through `window.app.greet`, or its page reaches more than
+`window.app`, such as `require` or `process`, which the sandbox and the context isolation
+of `src/main/app.ts` keep from it. On Linux without a screen it needs `xvfb-run`, and on
+Ubuntu 24.04 Electron's sandbox needs the namespaces that AppArmor keeps from a user: an
+error that the SUID sandbox helper is not configured correctly means that one."""
+why = """The unit tests run the main process, the preload script and the page one by one,
+with fakes of Electron; only this step shows that they work together in Electron, as the
+installers ship them, and that a page with a flaw can't reach the files of its user."""
+fix = """Read the error of the log: a page that reaches Node lost `sandbox: true` or
+`contextIsolation: true` of the window, or got more from the preload script than
+`window.app`; a window that never greets lost its preload script or its page. Start it
+yourself, with a window to watch, and check again; on Ubuntu 24.04, let the sandbox
+have its namespaces first, as the CI does:"""
+commands = [
+  "sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0",
+  "npm start",
+  "npm run --silent build && node scripts/e2e-app.mjs",
+]
+docs = "CONTRIBUTING.md#checks"
+autofix = """What the app should do needs a person; no command can repair it."""
 
 [step.Worker]
 rerun = true
