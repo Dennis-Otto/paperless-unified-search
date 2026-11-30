@@ -37,6 +37,7 @@
 .github/blueprint/decisions.py
 .github/blueprint/dependabot.py
 .github/blueprint/dependency_release.py
+.github/blueprint/dependency_review.py
 .github/blueprint/diagrams.py
 .github/blueprint/ending.py
 .github/blueprint/fixes.py

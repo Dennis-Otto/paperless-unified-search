@@ -78,6 +78,7 @@ from blueprint.coach import report as coach_report
 from blueprint.coverage_comment import Coverage, coverage_comment
 from blueprint.dependency_release import DAILY, dependency_release, schedule_time
 from blueprint.dependency_release import notice as release_notice
+from blueprint.dependency_review import dependency_review_command
 from blueprint.diagrams import (
     SOURCES,
     commit_request,
@@ -3277,6 +3278,17 @@ def add_pages_parsers(
         "compiled code, archives and every other one but pictures, videos, sounds, "
         "fonts, documents and the inputs of the fuzz tests",
     )
+    review_parser = commands.add_parser(
+        "dependency-review",
+        help="the packages whose license the dependency review doesn't check: those "
+        "of allow-dependencies-licenses in .github/dependency-review.yml, and the "
+        "blueprint's own action and reusable workflows",
+    )
+    review_parser.add_argument(
+        "--output",
+        help="the file of the outputs of the step, $GITHUB_OUTPUT: the packages as "
+        "allow-dependencies-licenses, separated by commas, the input of the review",
+    )
     decisions_parser = commands.add_parser(
         "decisions",
         help="the records of docs/decisions/: a number of its own for each, in the CI "
@@ -3519,6 +3531,7 @@ def files_command(arguments: argparse.Namespace, root: Path) -> int | None:
     commands: dict[str, Callable[[], int]] = {
         "binaries": lambda: binaries_command(root),
         "decisions": lambda: decisions_command(arguments, root),
+        "dependency-review": lambda: dependency_review_command(root, arguments.output),
         "migrate": lambda: migrate_command(arguments, root),
         "npm-overrides": lambda: npm_overrides_command(arguments, root),
         "pages": lambda: pages_command(arguments, root),

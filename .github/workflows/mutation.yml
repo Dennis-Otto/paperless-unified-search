@@ -184,7 +184,7 @@ jobs:
         timeout-minutes: 5
         with:
           # renovate: datasource=pypi depName=uv
-          version: "0.13.8"
+          version: "0.13.9"
           enable-cache: true
           prune-cache: true
           cache-dependency-glob: |
@@ -268,7 +268,7 @@ jobs:
         timeout-minutes: 5
         with:
           # renovate: datasource=pypi depName=uv
-          version: "0.13.8"
+          version: "0.13.9"
           enable-cache: true
           prune-cache: true
           cache-dependency-glob: |
@@ -337,8 +337,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.parts) }}
     env:
       # renovate: datasource=github-releases depName=infection/infection
-      INFECTION_VERSION: 0.35.11
-      INFECTION_SHA256: 92cf2d4ac6ee5361a53137a919429c0da80da8074888e422c6c975194e261a52
+      INFECTION_VERSION: 0.35.12
+      INFECTION_SHA256: b7e9a28e23daf8178c80bb768bc3fd12047e92ef16ea5724af432314a4c01964
       # The time of mutmut, which keeps the mutants it reached: a pull request tries
       # its sample for 12 minutes, after the stats.
       MUTMUT_LIMIT: ${{ github.event_name == 'pull_request' && '12m' || '320m' }}
@@ -368,7 +368,7 @@ jobs:
         timeout-minutes: 5
         with:
           # renovate: datasource=pypi depName=uv
-          version: "0.13.8"
+          version: "0.13.9"
           enable-cache: true
           prune-cache: true
           cache-dependency-glob: |
