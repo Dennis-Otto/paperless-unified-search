@@ -154,7 +154,7 @@ jobs:
         timeout-minutes: 5
         with:
           # renovate: datasource=pypi depName=uv
-          version: "0.13.8"
+          version: "0.13.9"
       - name: Run the checks
         run: bash scripts/check.sh
       # GitHub's artifact service fails now and then, and the client of the action tries

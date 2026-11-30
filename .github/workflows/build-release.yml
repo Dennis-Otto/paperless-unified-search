@@ -321,7 +321,8 @@ jobs:
           # electron-builder fetches its tools from GitHub, and no token of its job.
           GH_TOKEN: ""
         run: bash scripts/build-installers.sh "$RUNNER_TEMP/installers" "$VERSION"
-      # The installed app, as a user starts it, greets through its window; Linux gives
+      # The installed app, as a user starts it, opens its window and passes the
+      # end-to-end test of the project, test/e2e.mjs; Linux gives
       # it the virtual screen of xvfb and the sandbox that AppArmor otherwise keeps.
       - name: Start the installed app
         timeout-minutes: 5

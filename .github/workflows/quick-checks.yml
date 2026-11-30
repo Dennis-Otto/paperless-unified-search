@@ -12,10 +12,12 @@ name: Quick checks
 #
 # dependency-review reviews the dependencies that a pull request adds or changes: one
 # with a known vulnerability of moderate severity or more, or with a license outside
-# the list of .github/dependency-review.yml, fails it. An advisory that the repository
-# accepts goes into allow-ghsas there, with its reason. A private repository without
-# GitHub Code Security has no dependency review: there the settings bot sets the
-# variable DEPENDENCY_REVIEW to off, and the check leaves the vulnerabilities of the
+# the list of .github/dependency-review.yml, fails it; the blueprint's own action and
+# reusable workflows pass the license check by their names (decision 1201). An
+# advisory that the repository accepts goes into allow-ghsas there, with its reason.
+# A private repository without GitHub Code Security has no dependency review: there
+# the settings bot sets the variable DEPENDENCY_REVIEW to off, and the check leaves the
+# vulnerabilities of the
 # lock files to OSV-Scanner. In a pull request of Renovate's weekly refresh of the
 # lock files, which merges by itself only from versions at least a week old, it fails
 # on a younger one as well (decision 0137).
@@ -115,6 +117,23 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+        # Below its lines, which an update then leaves as they are.
+        id: checkout
+      # The blueprint's own action and reusable workflows pass the license check by
+      # their names, beside the entries of the project under allow-dependencies-licenses:
+      # GitHub gives an action no license, so the review takes the license of the
+      # default branch of its repository, whatever commit the pin names (decision
+      # 1201). The list comes from blueprint.py, which every update brings.
+      - name: Allow the blueprint's own action and reusable workflows
+        # Its failure fails the check, and the review then waits for the next push. The
+        # line of the review below stays as it is, so that an update merges without a
+        # conflict where a repository moved the pin of the review itself.
+        id: exceptions
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && vars.DEPENDENCY_REVIEW != 'off' }}
+        run: |
+          script=.github/blueprint.py
+          [[ -f "$script" ]] || script=blueprint.py
+          python3 "$script" dependency-review --output "$GITHUB_OUTPUT"
       - name: Check dependency changes for known vulnerabilities
         id: review
         if: vars.DEPENDENCY_REVIEW != 'off'
@@ -124,6 +143,8 @@ jobs:
           head-ref: ${{ inputs.head_ref || github.event.pull_request.head.sha }}
           # The rules and the accepted advisories of this repository.
           config-file: ./.github/dependency-review.yml
+          # In place of that key of the file: its entries and those of the blueprint.
+          allow-dependencies-licenses: ${{ steps.exceptions.outputs.allow-dependencies-licenses }}
       # The check osv-scanner (pull request) compares the lock files that a pull
       # request changes with those of its base, against the advisories of OSV, which
       # include those of GitHub, and fails on a vulnerability that the pull request adds.
@@ -161,6 +182,7 @@ jobs:
           CHECK: dependency-review
           FAILED: |
             ${{ steps.review.outcome == 'failure' && 'dependency-review' || '' }}
+            ${{ steps.exceptions.outcome == 'failure' && 'exceptions of the review' || '' }}
             ${{ steps.age.outcome == 'failure' && 'age of the refresh' || '' }}
         run: |
           script=.github/blueprint.py

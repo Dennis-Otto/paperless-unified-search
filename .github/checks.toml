@@ -535,6 +535,23 @@ docs = "https://docs.github.com/en/code-security/supply-chain-security/understan
 autofix = """Which version or which other dependency fits the project is the decision
 of a person."""
 
+[check."exceptions of the review"]
+title = "The packages whose license the dependency review doesn't check"
+problem = """`blueprint.py dependency-review` couldn't read the entries under
+`allow-dependencies-licenses` of `.github/dependency-review.yml`, or couldn't write them,
+with the blueprint's own action and reusable workflows, as the input of the review; the
+log of the step names the error."""
+why = """GitHub gives an action no license, so the review takes the license of the default
+branch of its repository, whatever commit the pin names. Without this list, a new license
+of the issue assistant stops every update of the blueprint wherever the project doesn't
+allow it; the review waits for this list and runs again with the next push (decision
+1201)."""
+fix = """Make `.github/dependency-review.yml` a file of UTF-8 that `python3
+.github/blueprint.py dependency-review` reads, which prints the packages, and push."""
+docs = "https://github.com/Dennis-Otto/repo-blueprint/blob/main/docs/decisions/1201-the-blueprints-own-action-passes-the-license-check-by-its-name.md"
+autofix = """The file decides which licenses pass the review, and no bot commits it
+unread (decision 0143)."""
+
 [check."age of the refresh"]
 title = "The age of what the refresh of the lock files brings"
 problem = """Renovate's weekly refresh of the lock files adds a version released less than
@@ -1124,8 +1141,8 @@ a tag that doesn't change, so no command of a pull request repairs this release.
 [check."installers (*)"]
 title = "The installers of one system"
 problem = """`scripts/build-installers.sh` couldn't build the installers of the app on this
-system, Windows, macOS or Linux, or the installed app didn't start and greet through its
-window in `scripts/e2e-app.mjs --installed`. The log of the job names the step."""
+system, Windows, macOS or Linux, or the installed app didn't start, or failed the
+end-to-end test of the project, `test/e2e.mjs`, in `scripts/e2e-app.mjs --installed`. The log of the job names the step."""
 why = """The release builds its installers the same way on each system: an installer
 that fails here would leave the next release a draft that nobody gets."""
 fix = """Read the log of electron-builder: a file of `electron-builder.yml` that is
@@ -1854,18 +1871,19 @@ autofix = """A permission and its reason need a person, who knows why the extens
 [step.App]
 rerun = true
 problem = """The app doesn't build, or `scripts/e2e-app.mjs` failed: Electron didn't start
-it, its window didn't greet through `window.app.greet`, or its page reaches more than
-`window.app`, such as `require` or `process`, which the sandbox and the context isolation
-of `src/main/app.ts` keep from it. On Linux without a screen it needs `xvfb-run`, and on
-Ubuntu 24.04 Electron's sandbox needs the namespaces that AppArmor keeps from a user: an
-error that the SUID sandbox helper is not configured correctly means that one."""
+it, its window didn't open, its page reaches anything of Node, such as `require` or
+`process`, which the sandbox and the context isolation of `src/main/app.ts` keep from it,
+or the end-to-end test of the project, `test/e2e.mjs`, failed. On Linux without a screen
+it needs `xvfb-run`, and on Ubuntu 24.04 Electron's sandbox needs the namespaces that
+AppArmor keeps from a user: an error that the SUID sandbox helper is not configured
+correctly means that one."""
 why = """The unit tests run the main process, the preload script and the page one by one,
 with fakes of Electron; only this step shows that they work together in Electron, as the
 installers ship them, and that a page with a flaw can't reach the files of its user."""
 fix = """Read the error of the log: a page that reaches Node lost `sandbox: true` or
-`contextIsolation: true` of the window, or got more from the preload script than
-`window.app`; a window that never greets lost its preload script or its page. Start it
-yourself, with a window to watch, and check again; on Ubuntu 24.04, let the sandbox
+`contextIsolation: true` of the window; a window that never opens lost its preload
+script or its page; an error of `test/e2e.mjs` is one of the test of the project. Start
+it yourself, with a window to watch, and check again; on Ubuntu 24.04, let the sandbox
 have its namespaces first, as the CI does:"""
 commands = [
   "sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0",
