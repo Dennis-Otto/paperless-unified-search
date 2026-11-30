@@ -94,10 +94,10 @@ final class Search extends Command {
 	}
 
 	protected function execute(InputInterface $input, OutputInterface $output): int {
-		$uid = (string)$input->getArgument('user');
-		$term = trim((string)$input->getArgument('term'));
+		$uid = $input->getArgument('user');
+		$term = trim($input->getArgument('term'));
 		$limit = $input->getOption('limit');
-		if (!is_string($limit) || !ctype_digit($limit) || (int)$limit < 1 || (int)$limit > self::MAX_LIMIT) {
+		if (!ctype_digit($limit) || (int)$limit < 1 || (int)$limit > self::MAX_LIMIT) {
 			self::error($output, sprintf('The limit is a number from 1 to %d.', self::MAX_LIMIT));
 
 			return self::INVALID;

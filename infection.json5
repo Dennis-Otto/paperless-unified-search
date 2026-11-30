@@ -41,7 +41,7 @@
         // A count from the cache is numeric there, and compares with 0 as a number either way.
         "if \\(\\$cache === null \\|\\| !is_numeric\\(\\$count\\) \\|\\| \\(int\\)\\$count <= 0\\) \\{",
         // A limit of digits alone compares with a number as the number that it spells.
-        "if \\(!is_string\\(\\$limit\\) \\|\\| !ctype_digit\\(\\$limit\\) \\|\\| \\(int\\)\\$limit < 1 \\|\\| \\(int\\)\\$limit > self::MAX_LIMIT\\) \\{"
+        "if \\(!ctype_digit\\(\\$limit\\) \\|\\| \\(int\\)\\$limit < 1 \\|\\| \\(int\\)\\$limit > self::MAX_LIMIT\\) \\{"
       ]
     },
     "CastString": {
@@ -51,8 +51,6 @@
         "\\$owner = \\$archiveOwner !== null \\? \\(string\\)\\$node->getOwner\\(\\)\\?->getUID\\(\\) : '';",
         // The status goes into the translated text as %s, which writes a number the same way.
         "\\$status = \\(string\\)\\$exception->status;",
-        // occ hands every argument over as text.
-        "\\$uid = \\(string\\)\\$input->getArgument\\('user'\\);",
         // array_map() calls escape() in the loose mode of PHP's own functions, which turns
         // the number into the same text.
         "\\(string\\)\\$explanation->documentId,",
