@@ -26,6 +26,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Exception\RuntimeException as MissingArguments;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Tester\CommandTester;
 use Throwable;
@@ -291,6 +292,10 @@ final class SearchTest extends TestCase {
 			'a limit above a page' => [['--limit' => '51'], Command::INVALID, 'The limit is a number from 1 to 50.'],
 			'a limit that is no number' => [['--limit' => 'ten'], Command::INVALID, 'The limit is a number from 1 to 50.'],
 			'a limit that is no whole number' => [['--limit' => '2.5'], Command::INVALID, 'The limit is a number from 1 to 50.'],
+			'an empty limit' => [['--limit' => ''], Command::INVALID, 'The limit is a number from 1 to 50.'],
+			'a negative limit' => [['--limit' => '-1'], Command::INVALID, 'The limit is a number from 1 to 50.'],
+			'a limit with a sign' => [['--limit' => '+5'], Command::INVALID, 'The limit is a number from 1 to 50.'],
+			'an empty term' => [['term' => ''], Command::INVALID, 'Name a term to search for.'],
 			'a blank term' => [['term' => ' '], Command::INVALID, 'Name a term to search for.'],
 			'an account that does not exist' => [['user' => 'nobody'], Command::FAILURE, 'There is no account "nobody".'],
 		];
@@ -306,6 +311,38 @@ final class SearchTest extends TestCase {
 		self::assertSame($status, $tester->execute([...['user' => 'jamie', 'term' => 'invoice'], ...$call], ['capture_stderr_separately' => true]));
 
 		self::assertSame($message . "\n", $tester->getErrorOutput());
+		self::assertSame([], $this->requests);
+	}
+
+	/**
+	 * @return array<string, array{array<string, string>, string}>
+	 */
+	public static function callsWithoutAnArgument(): array {
+		return [
+			'no account' => [['term' => 'invoice'], 'Not enough arguments (missing: "user").'],
+			'no term' => [['user' => 'jamie'], 'Not enough arguments (missing: "term").'],
+			'neither' => [[], 'Not enough arguments (missing: "user, term").'],
+		];
+	}
+
+	/**
+	 * Symfony refuses a call without the account or the term before the command reads them,
+	 * so the command takes both as the text that occ hands over.
+	 *
+	 * @param array<string, string> $call
+	 */
+	#[DataProvider('callsWithoutAnArgument')]
+	public function testRefusesACallWithoutAnArgument(array $call, string $message): void {
+		$tester = $this->tester();
+		$refusal = null;
+
+		try {
+			$tester->execute($call);
+		} catch (MissingArguments $exception) {
+			$refusal = $exception->getMessage();
+		}
+
+		self::assertSame($message, $refusal);
 		self::assertSame([], $this->requests);
 	}
 
