@@ -88,6 +88,7 @@ LINK_HOSTS: Mapping[str, tuple[str, ...]] = {
     "python-package": ("docs.python.org", "pypi.org"),
     "node-package": ("nodejs.org", "www.npmjs.com"),
     "chrome-extension": ("developer.chrome.com", "chromewebstore.google.com"),
+    "electron-app": ("www.electronjs.org", "www.electron.build"),
     "cloudflare-worker": ("developers.cloudflare.com",),
     "container": ("docs.docker.com",),
     "generic": (),

@@ -257,9 +257,108 @@ jobs:
           done
           echo "::warning::Harden-Runner still removes Docker after two minutes; the job may hang until its timeout."
 
+  # The installers of an Electron app, each built on the system that runs it, as
+  # electron-builder needs: an .exe on Windows, a .dmg and the zip of the updates on
+  # macOS, an AppImage on Linux, each with the latest*.yml from which an installed app
+  # learns of the release. Like project-assets, with a token that may only read and no
+  # secret; the job assets attests the installers with the rest of the release and
+  # attaches them to the draft. Harden-Runner only records here: it blocks nothing on
+  # Windows and macOS.
+  installers:
+    name: installers of the release (${{ matrix.system }})
+    if: vars.PUBLISH_TO == 'installers'
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - system: windows
+            runner: windows-2025
+          - system: macos
+            runner: macos-15
+          - system: linux
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Record the network traffic of the job
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      # The release by its tag, which must stand at the commit of the release.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+      - name: Check that the tag stands at the commit of the release
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          commit="$(git rev-parse HEAD)"
+          if [[ "$commit" != "$SHA" ]]; then
+            echo "::error::The tag stands at $commit, not at the commit of the release, $SHA."
+            exit 1
+          fi
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        timeout-minutes: 5
+        with:
+          node-version-file: .nvmrc
+          # No cache in a job whose files the release attests: a poisoned cache could
+          # change them.
+          package-manager-cache: false
+      - name: Install the locked packages
+        timeout-minutes: 10
+        run: npm ci --ignore-scripts
+      - name: Build the installers
+        id: build-installers
+        timeout-minutes: 20
+        env:
+          VERSION: ${{ inputs.version }}
+          # electron-builder fetches its tools from GitHub, and no token of its job.
+          GH_TOKEN: ""
+        run: bash scripts/build-installers.sh "$RUNNER_TEMP/installers" "$VERSION"
+      # The installed app, as a user starts it, greets through its window; Linux gives
+      # it the virtual screen of xvfb and the sandbox that AppArmor otherwise keeps.
+      - name: Start the installed app
+        timeout-minutes: 5
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
+            command -v xvfb-run >/dev/null || sudo apt-get install --yes --no-install-recommends xvfb
+            xvfb-run --auto-servernum node scripts/e2e-app.mjs --installed
+          else
+            node scripts/e2e-app.mjs --installed
+          fi
+      - name: Keep the installers for the job assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        timeout-minutes: 10
+        with:
+          name: installers-${{ matrix.system }}
+          path: ${{ runner.temp }}/installers
+          if-no-files-found: error
+          retention-days: 7
+      # The PR coach: what failed, why it matters and how to fix it, in the summary
+      # of the check and as its annotation, from .github/checks.toml.
+      - name: Explain a failure of the build
+        if: failure() && steps.build-installers.outcome == 'failure'
+        env:
+          CHECK: installers of the release (${{ matrix.system }})
+        run: |
+          script=.github/blueprint.py
+          [[ -f "$script" ]] || script=blueprint.py
+          [[ -f "$script" ]] || { echo "No blueprint.py: the checkout failed, so the PR coach has nothing to explain."; exit 0; }
+          python3 "$script" coach explain "$CHECK"
+
   assets:
     name: release assets
-    needs: project-assets
+    # The installers only for an Electron app, whose job the others skip: it runs once
+    # no job that it needs failed, which a skipped one doesn't.
+    needs: [project-assets, installers]
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # The key that signs a Nextcloud app is the one secret of this environment, which
@@ -465,6 +564,15 @@ jobs:
         with:
           name: project-assets
           path: ${{ runner.temp }}/project-assets
+      # What the job installers built on each system, for the release to attest.
+      - name: Take the installers
+        if: env.PUBLISH_TO == 'installers'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 10
+        with:
+          pattern: installers-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/assets
 
       - name: Package the integration for HACS
         if: env.PUBLISH_TO == 'hacs'
@@ -843,7 +951,7 @@ jobs:
             # or statement, and those that the registry jobs of release.yml download by
             # pattern and publish, whether or not this release has such a file yet.
             case "${PUBLISH_TO:-none}:$name" in
-              *:*.intoto.jsonl | *:*.spdx.json | *:*.cdx.json | *:*.openvex.json | *:THIRD_PARTY_NOTICES.md |                 pypi:*.whl | pypi:*.tar.gz | npm:*.tgz | nextcloud-appstore:*.tar.gz* | chrome-web-store:*.zip)
+              *:*.intoto.jsonl | *:*.spdx.json | *:*.cdx.json | *:*.openvex.json | *:THIRD_PARTY_NOTICES.md |                 pypi:*.whl | pypi:*.tar.gz | npm:*.tgz | nextcloud-appstore:*.tar.gz* | chrome-web-store:*.zip | installers:*.exe | installers:*.dmg | installers:*.zip | installers:*.AppImage | installers:*.blockmap | installers:latest*.yml)
                 echo "::error::The asset $name of scripts/release-assets.sh has a name that the release keeps for its own files or its registry; the script names it otherwise."
                 exit 1
                 ;;

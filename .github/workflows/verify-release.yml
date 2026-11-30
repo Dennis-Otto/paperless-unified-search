@@ -476,6 +476,38 @@ jobs:
                 fi
               fi
               ;;
+            installers)
+              # An Electron app: an installer for each system, and the latest*.yml from
+              # which an installed app learns of the release, each naming its installer
+              # by a file of the release and the version of the tag.
+              for pattern in '*-win-*.exe' '*-mac-*.dmg' '*-mac-*.zip' '*.AppImage'; do
+                found="$(compgen -G "$pattern" | tr '\n' ' ' || true)"
+                if [[ -n "$found" ]]; then
+                  pass "The release has ${found% }."
+                else
+                  fail "The release has no installer $pattern."
+                fi
+              done
+              for feed in latest.yml latest-mac.yml latest-linux.yml; do
+                if [[ ! -f "$feed" ]]; then
+                  fail "The release has no $feed, so an installed app doesn't learn of it."
+                  continue
+                fi
+                named="$(grep -oE '^ *(- )?url: *[^ ]+' "$feed" | sed -E 's/^ *(- )?url: *//' | sort -u)"
+                missing=""
+                while IFS= read -r file; do
+                  [[ -n "$file" && ! -f "$file" ]] && missing+=" $file"
+                done <<<"$named"
+                fed="$(sed -nE "s/^version: *['\"]?([^'\"]*)['\"]? *$/\\1/p" "$feed" | head -n 1)"
+                if [[ "$fed" != "$version" ]]; then
+                  fail "$feed names another version than $version."
+                elif [[ -z "$named" || -n "$missing" ]]; then
+                  fail "$feed names an installer that the release lacks:${missing:- none at all}."
+                else
+                  pass "$feed names the version $version and installers of the release."
+                fi
+              done
+              ;;
             nextcloud-appstore)
               app_id="$(gh api --header "$API_VERSION_HEADER" -H "Accept: application/vnd.github.raw+json" \
                 "repos/$GH_REPO/contents/appinfo/info.xml?ref=$TAG" |
