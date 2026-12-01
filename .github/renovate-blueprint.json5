@@ -124,6 +124,13 @@
       automerge: true,
     },
     {
+      // A constraint names the PHP, Python or Node that Renovate filters the updates by,
+      // the version that the tools run on: no update of its own from renovate-config.
+      matchManagers: ["renovate-config"],
+      matchDepTypes: ["tool-constraint"],
+      enabled: false,
+    },
+    {
       // The weekly refresh of the lock files brings the newest version of every
       // indirect dependency. That of a package manager that no rule below names
       // waits for the maintainer, on a branch of its own whose name begins with
@@ -379,9 +386,11 @@
     {
       // Only releases that run on the PHP of the tools, config.platform.php of
       // composer.json: a tool that needs a newer one waits until the app raises it.
-      // A project with a newer PHP sets it in .github/renovate.json5. Each major
-      // version in a pull request of its own, so that one that needs a newer PHP
-      // holds back none that the app can take.
+      // A project with a newer PHP sets it in .github/renovate.json5. Renovate never
+      // raises such a constraint (the rule of renovate-config above): it moves by
+      // hand, together with config.platform.php. Each major version in a pull
+      // request of its own, so that one that needs a newer PHP holds back none that
+      // the app can take.
       matchManagers: ["composer"],
       constraints: { php: "8.3.*" },
       constraintsFiltering: "strict",
@@ -392,7 +401,8 @@
       // (Dennis-Otto/paperless-sync#80), whose checks could never pass: PHPUnit 12
       // is the newest that runs on PHP 8.3. A project whose tools run on PHP 8.4
       // lifts this limit in .github/renovate.json5 with its own allowedVersions for
-      // phpunit/phpunit, beside its newer PHP.
+      // phpunit/phpunit, beside its newer PHP. Renovate raises neither of them: both
+      // move by hand, together with config.platform.php.
       matchManagers: ["composer"],
       matchDepNames: ["phpunit/phpunit"],
       allowedVersions: "<13",

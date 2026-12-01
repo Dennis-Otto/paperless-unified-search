@@ -40,6 +40,6 @@ jobs:
       contents: read
       issues: write
       pull-requests: read
-    uses: Dennis-Otto/issue-assistant/.github/workflows/reusable-issue-lifecycle.yml@7d1f26dd0645c0e91b52d3c4288002cc9aac47e6 # v1.19.0
+    uses: Dennis-Otto/issue-assistant/.github/workflows/reusable-issue-lifecycle.yml@c1e0142bb4f340658682f7cb62dc58fbec6550cb # v1.19.1
     with:
       dry_run: ${{ inputs.dry_run || false }}
