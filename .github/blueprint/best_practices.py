@@ -19,7 +19,11 @@ can give, such as its end-to-end tests or its security review, goes into
 .github/bestpractices.project.toml, a file of the project: a justification there
 replaces the file's own for the same criterion, and a criterion that only the project
 file answers is added. The command compares the entry with both, and --verify checks
-the project file without the network (decision 1088)."""
+the project file without the network (decision 1088).
+
+The entry's license comes from neither file: the command compares it with the
+SPDX-License-Identifier of the annotation `path = "**"` of REUSE.toml, which every
+repository of the blueprint has, and proposes that one on the edit page of passing."""
 
 from __future__ import annotations
 
@@ -44,6 +48,10 @@ BADGE = re.compile(r"bestpractices\.dev/projects/(\d+)/(badge|baseline)")
 # The button of each form of bestpractices.dev that reads .bestpractices.json anew.
 SAVE = "Save (and continue) 🤖"
 ANSWERS = ".bestpractices.json"
+# The file whose annotation of every file, `path = "**"`, names the license of the
+# repository, and the field of the entry that gives it.
+REUSE = "REUSE.toml"
+LICENSE = "license"
 # The answers of the repository alone, which an update of the blueprint never touches:
 # one table for each criterion, named as in .bestpractices.json, with its status and
 # justification, or only the justification of one that .bestpractices.json answers.
@@ -64,7 +72,7 @@ LIMIT = 8000
 # GitHub takes at most 65,536 characters in the text of an issue; above this, the
 # issue leaves out the texts to enter, which its links carry all the same.
 BODY_LIMIT = 60000
-TITLE = "The answers on bestpractices.dev differ from .bestpractices.json"
+TITLE = "The entry on bestpractices.dev differs from the answers of the repository"
 # The issue of the command, which it finds again by this mark in its text.
 MARKER = "<!-- blueprint: best practices entry -->"
 LABELS = ["documentation"]
@@ -227,7 +235,8 @@ def read_entry(
 
 @dataclass(frozen=True)
 class Difference:
-    """An answer of .bestpractices.json that the entry doesn't give."""
+    """An answer of the repository that the entry doesn't give: one of
+    .bestpractices.json, of the project file, or the license of REUSE.toml."""
 
     name: str
     level: str | None
@@ -269,9 +278,9 @@ def gone_files(text: str, repo: str, root: Path) -> tuple[str, ...]:
 
 
 def same(name: str, expected: str, found: str) -> bool:
-    """Whether the entry gives the answer: a status by its value, whatever its case,
-    and a justification by its text, as the site strips both."""
-    if name.endswith("_status"):
+    """Whether the entry gives the answer: a status and the license by their value,
+    whatever its case, and a justification by its text, as the site strips each."""
+    if name.endswith("_status") or name == LICENSE:
         return expected.strip().lower() == found.strip().lower()
     return expected.strip() == found.strip()
 
@@ -311,6 +320,36 @@ def differences(
             )
         )
     return found
+
+
+def repository_license(root: Path) -> str | None:
+    """The license of the repository: the SPDX-License-Identifier of the annotation
+    of every file, `path = "**"`, of REUSE.toml, or None without one. Other
+    annotations name the license of some files only."""
+    try:
+        reuse = tomllib.loads((root / REUSE).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return None
+    annotations = reuse.get("annotations")
+    for annotation in annotations if isinstance(annotations, list) else []:
+        if not isinstance(annotation, dict) or annotation.get("path") not in (
+            "**",
+            ["**"],
+        ):
+            continue
+        spdx = annotation.get("SPDX-License-Identifier")
+        return spdx.strip() if isinstance(spdx, str) and spdx.strip() else None
+    return None
+
+
+def license_difference(spdx: str, entry: dict[str, Json]) -> Difference | None:
+    """The license of the repository, when the entry gives another one, as an answer
+    of the edit page of passing, which takes `license` like every page of the site."""
+    given = entry.get(LICENSE)
+    found = given if isinstance(given, str) else ""
+    if same(LICENSE, spdx, found):
+        return None
+    return Difference(LICENSE, "passing", spdx, found)
 
 
 @dataclass(frozen=True)
@@ -374,6 +413,9 @@ def edit_links(number: str, found: list[Difference], limit: int = LIMIT) -> list
 
 def reason(item: Difference) -> str:
     """Why the answer is in the issue."""
+    if item.name == LICENSE:
+        given = f"`{item.found.strip()}`" if item.found.strip() else "empty"
+        return f"is {given} on the site, and `{REUSE}` gives `{item.expected}`"
     if item.gone:
         files = ", ".join(f"`{path}`" for path in item.gone)
         return f"links {files}, which the repository no longer has"
@@ -387,12 +429,21 @@ def reason(item: Difference) -> str:
 def listed(item: Difference) -> str:
     """The line of an answer in the issue and in the summary of the job."""
     own = f", the project's own in `{PROJECT_ANSWERS}`" if item.own else ""
+    if item.name == LICENSE:
+        own = f", from `{REUSE}`"
     return f"- `{item.name}` ({item.level or 'no level'}{own}) {reason(item)}"
 
 
-def sources(own: bool) -> str:
-    """The files whose answers the entry should give, as code of Markdown."""
-    return f"`{ANSWERS}` and `{PROJECT_ANSWERS}`" if own else f"`{ANSWERS}`"
+def sources(own: bool, licensed: bool = False) -> str:
+    """The files whose answers the entry should give, as code of Markdown: with own,
+    the project file too, and with licensed, REUSE.toml, which gives the license."""
+    files = [
+        ANSWERS,
+        *([PROJECT_ANSWERS] if own else []),
+        *([REUSE] if licensed else []),
+    ]
+    named = [f"`{name}`" for name in files]
+    return " and ".join([", ".join(named[:-1]), named[-1]] if len(named) > 1 else named)
 
 
 def quoted(text: str) -> str:
@@ -401,24 +452,29 @@ def quoted(text: str) -> str:
 
 
 def body(
-    number: str, found: list[Difference], links: list[Link], own: bool = False
+    number: str,
+    found: list[Difference],
+    links: list[Link],
+    own: bool = False,
+    licensed: bool = False,
 ) -> str:
     """The text of the issue: the links to open, the answers that differ and why, and
     the texts to enter; with own, the repository has answers of its own in the
-    project file. When the issue would pass the limit of GitHub, it leaves out the
+    project file, and with licensed, REUSE.toml gives its license. When the issue would pass the limit of GitHub, it leaves out the
     texts, which the links carry, and then the last links, which the next weekly run
     gives once the others are saved."""
     page = f"{SITE}/projects/{number}"
     intro = [
         MARKER,
         f"The public entry of this project on bestpractices.dev, [project {number}]"
-        f"({page}), differs from {sources(own)} in {len(found)} answer(s). The site "
-        f"proposes the answers of the file only where its entry has none: '{SAVE}' "
-        "never replaces an answer that the entry gives, and so a changed answer of the "
-        "file, such as a link to a file that moved, doesn't reach the entry by itself.",
+        f"({page}), differs from {sources(own, licensed)} in {len(found)} answer(s). The "
+        f"site proposes the answers of `{ANSWERS}` only where its entry has none: "
+        f"'{SAVE}' never replaces an answer that the entry gives, and so a changed "
+        "answer of the file, such as a link to a file that moved, doesn't reach the "
+        "entry by itself.",
         "",
         "Open each link while you are signed in as a maintainer of the entry. It "
-        "proposes the answers of the file and forces exactly those that the entry "
+        "proposes the answers of the files and forces exactly those that the entry "
         "answers otherwise, which the form highlights. Check them, then save:",
         "",
     ]
@@ -438,6 +494,13 @@ def body(
         *[listed(item) for item in found],
         "",
     ]
+    if any(item.name == LICENSE for item in found):
+        lines += [
+            f"The license comes from the annotation of every file in `{REUSE}`, "
+            '`path = "**"`, which the check of REUSE keeps true for the repository: '
+            "change it there, not on the site.",
+            "",
+        ]
     if any(item.own for item in found):
         lines += [
             f"The answers marked as the project's own come from `{PROJECT_ANSWERS}`, "
@@ -447,7 +510,7 @@ def body(
             "",
         ]
     texts = [
-        "<details><summary>The answers of the file, to enter by hand</summary>",
+        "<details><summary>The answers of the files, to enter by hand</summary>",
         "",
         *[f"`{item.name}`:\n\n{quoted(item.expected)}\n" for item in found],
         "</details>",
@@ -456,21 +519,18 @@ def body(
         "The texts to enter are left out, as the issue would be too long: the links "
         "carry them."
     ]
+    left = {
+        1: "that the file doesn't give, which are the project's own",
+        2: "that neither file gives, which stay as the site has them",
+        3: "that none of these files gives, which stay as the site has them",
+    }[1 + own + licensed]
     tail = [
         "",
         "The weekly run of the workflow *Links* reads the public entry once, keeps "
-        "this issue current and closes it once the entry gives every answer of the "
-        "file. It never writes the entry, and it leaves out the answers that the file "
-        "doesn't give, which are the project's own.",
+        "this issue current and closes it once the entry gives every answer of "
+        f"{sources(own, licensed)}. It never writes the entry, and it leaves out the "
+        f"answers {left}.",
     ]
-    if own:
-        tail = [
-            "",
-            "The weekly run of the workflow *Links* reads the public entry once, keeps "
-            "this issue current and closes it once the entry gives every answer of "
-            f"{sources(own)}. It never writes the entry, and it leaves out the answers "
-            "that neither file gives, which stay as the site has them.",
-        ]
 
     def text(shown: int, details: list[str]) -> str:
         more = len(links) - shown
@@ -528,9 +588,9 @@ def keep_issue(
     opener: Callable[..., Any] | None = None,
     dry_run: bool = False,
 ) -> Outcome:
-    """Opens the one issue while the entry differs from .bestpractices.json, keeps its
-    text current and closes it once the entry gives every answer; with dry_run, only
-    says so. A repository without a badge in its README asks nothing, and a site that
+    """Opens the one issue while the entry differs from the answers of the repository
+    or from the license of its REUSE.toml, keeps its text current and closes it once
+    the entry gives every answer; with dry_run, only says so. A repository without a badge in its README asks nothing, and a site that
     doesn't answer leaves the issue as it is."""
     readme = root / "README.md"
     number = project_number(
@@ -563,7 +623,10 @@ def keep_issue(
             [message], [f"::warning title=bestpractices.dev didn't answer::{message}"]
         )
     found = differences(given, entry, repo, root, criteria_levels(), own)
-    named = sources(bool(own)).replace("`", "")
+    spdx = repository_license(root)
+    if spdx is not None and (other := license_difference(spdx, entry)):
+        found.append(other)
+    named = sources(bool(own), spdx is not None).replace("`", "")
     summary = [listed(item) for item in found] or [
         f"The entry of project {number} gives every answer of {named}."
     ]
@@ -581,7 +644,7 @@ def keep_issue(
             )
         return Outcome(summary)
     links = edit_links(number, found)
-    text = body(number, found, links, bool(own))
+    text = body(number, found, links, bool(own), spdx is not None)
     warnings = [
         f"::warning title=The entry on bestpractices.dev is stale::{len(found)} "
         f"answer(s) of {named} differ from the entry of project {number}."

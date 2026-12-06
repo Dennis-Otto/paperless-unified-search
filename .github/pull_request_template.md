@@ -1,6 +1,6 @@
 ## Summary
 
-<!-- What changes for users, and why? Name the issues this fixes with "Fixes #123": they stay open until the next release and then close with a link to it. -->
+<!-- What changes for users, and why? Name the issues this fixes with "Fixes #123": they stay open until the next release and then close with a link to it, or at once when the type of the title makes no release, such as docs or chore, outside a template. -->
 
 ## Checklist
 

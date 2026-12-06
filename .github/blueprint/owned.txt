@@ -61,6 +61,7 @@
 .github/blueprint/social_preview.py
 .github/blueprint/stale_runs.py
 .github/blueprint/translations.py
+.github/blueprint/unreleased.py
 .github/blueprint/update.py
 .github/blueprint/versions.py
 .github/blueprint/vex.py
@@ -136,6 +137,7 @@
 .github/workflows/scorecard.yml
 .github/workflows/screenshot-bot.yml
 .github/workflows/settings.yml
+.github/workflows/unreleased-fixes.yml
 .github/workflows/update-branches.yml
 .github/workflows/upstream.yml
 .github/workflows/verify-release.yml

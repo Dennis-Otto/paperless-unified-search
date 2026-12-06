@@ -8,8 +8,9 @@ changes a lock file, and in the alerts that the Dependabot alert bot opens again
 a date passes quietly, as the Pillow that Home Assistant pins for the tests showed: its
 acceptance would have ended before the update that ends it was out. The command
 advisories --ending of blueprint.py warns of each acceptance that ends within WINDOW,
-in the weekly run of the workflow OSV-Scanner on main, and keeps one issue that names
-the package, the version and the date, which it closes once none ends that soon."""
+in the job dependabot alerts of the workflow Release, which runs on every push to main
+and every day, and keeps one issue that names the package, the version and the date,
+which it closes once none ends that soon."""
 
 from __future__ import annotations
 
@@ -22,8 +23,10 @@ from blueprint import dependabot
 from blueprint.dependabot import Acceptance, acceptances
 from blueprint.github import Json
 
-# How long before its end an acceptance is named: two weekly runs, so that the next
-# one still comes before the date.
+# How long before its end an acceptance is named: two weeks, the time to take the
+# update that moves the version or to look at the advisories again. The job that warns
+# runs on every push to main and every day, so it names an acceptance on the first day
+# of that time.
 WINDOW = datetime.timedelta(days=14)
 TITLE = "An acceptance of advisories in osv-scanner.toml ends soon"
 # The issue of the command, which it finds again by this mark in its text.
@@ -117,7 +120,8 @@ def body(soon: list[Acceptance]) -> str:
             "- Otherwise look at the advisories again, and move `effectiveUntil` (or "
             "`ignoreUntil`) with a reason that still holds.",
             "",
-            f"The weekly run of *OSV-Scanner* keeps this issue current and closes it once "
+            "The job *dependabot alerts* of the workflow *Release*, which runs on every "
+            "push to `main` and every day, keeps this issue current and closes it once "
             f"no acceptance ends within {days} days.",
         ]
     )
