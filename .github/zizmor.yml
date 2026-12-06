@@ -77,6 +77,11 @@ rules:
       - commands.yml
       - findings.yml
       - issue-lifecycle.yml
+      # The bot of the fixes without a release starts after a run of Issue lifecycle; it
+      # checks out only the default branch, whose blueprint.py reads the labeled issues
+      # and the pull requests that fix them from the API, and closes an issue with one
+      # comment.
+      - unreleased-fixes.yml
   self-repository:
     ignore:
       # The test run of the action uses it the way its documentation shows, ./

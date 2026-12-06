@@ -575,8 +575,10 @@ fix = """Nothing to do. For a young version that the refresh adds: run the check
 once each version is a week old. A refresh that takes back a version of `main` holds
 however old that version is: Renovate builds it anew in its next weekly window, the
 next Monday, from the versions a week old by then, which keep the version of `main`.
-The fix of a vulnerability comes at once anyway, in a pull request of its own. A
-lock file whose versions the check can't date, such as a `yarn.lock`, gets a rule in
+The fix of a vulnerability of a package that a manifest such as `package.json`
+names comes at once anyway, in a pull request of its own; that of an indirect one
+comes with the refresh, or with an override while the packages that ask for it allow
+no fix. A lock file whose versions the check can't date, such as a `yarn.lock`, gets a rule in
 `.github/renovate.json5` with `matchFileNames` for its name, `matchUpdateTypes:
 ["lockFileMaintenance"]`, `additionalBranchPrefix: "review-"` and `automerge: false`, so
 that its refresh waits for you on a branch of its own."""

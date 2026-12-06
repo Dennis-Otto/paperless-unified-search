@@ -2,13 +2,15 @@
 // Renovate keeps the actions, the dependencies, the images and the pins of the
 // workflows current; the Renovate workflow of the blueprint runs it for every
 // repository with a .github/renovate.json5, as the release app. An update waits a
-// week after its release; one that fixes a vulnerability comes at once, and so does
-// the new commit of a branch that an action follows. Every update, a major one too,
-// and the weekly refresh of the lock files from versions a week old, merge on their
-// own once every check passes; the refresh of a package manager that can't keep to
-// that age waits for the maintainer. Updates of what the users run are
-// committed as fix(deps) and lead to a patch release, updates of the tools as
-// chore(deps).
+// week after its release; one that fixes a vulnerability comes at once when a
+// manifest such as package.json names the package, and so does the new commit of a
+// branch that an action follows. An indirect package comes with the weekly refresh
+// of the lock files, or with an override while the packages that ask for it allow
+// no fix. Every update, a major one too, and the weekly refresh of the lock files
+// from versions a week old, merge on their own once every check passes; the
+// refresh of a package manager that can't keep to that age waits for the
+// maintainer. Updates of what the users run are committed as fix(deps) and lead to
+// a patch release, updates of the tools as chore(deps).
 // Renovate keeps no issue open: what waits for the maintainer is a pull request,
 // and its warnings and errors reach the issue "Renovate logs problems".
 // https://github.com/Dennis-Otto/repo-blueprint
@@ -149,9 +151,11 @@
       // gives npm --before= a week ago, for this rule alone; the refresh has no
       // release date, so the age check of Renovate keeps no status, which would wait
       // for ever. The rule below compiles the lock files of pip-compile again. The
-      // fix of a vulnerability still comes at once, as neither applies to it. The
-      // check dependency-review holds the refresh when a younger version comes
-      // anyway, and the branch bot keeps it up to date with main.
+      // fix of a vulnerability of a package that a manifest names still comes at
+      // once, as neither applies to it; that of an indirect one comes with this
+      // refresh, or with an override while the packages that ask for it allow no
+      // fix. The check dependency-review holds the refresh when a younger version
+      // comes anyway, and the branch bot keeps it up to date with main.
       matchManagers: ["npm", "pip-compile"],
       matchUpdateTypes: ["lockFileMaintenance"],
       minimumReleaseAge: "7 days",

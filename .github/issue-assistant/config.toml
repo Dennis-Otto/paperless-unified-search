@@ -32,7 +32,9 @@ files = ["SUPPORT.md"]
 
 [releases]
 # A merged pull request that fixes an issue labels it fixed-in-next-release; the
-# issue closes with a link to the first release that ships the fix.
+# issue closes with a link to the first release that ships the fix. An issue whose
+# every fix makes no release, such as a docs or chore change, closes at once by the
+# workflow Unreleased fixes, except in a template (decision 1234 of the blueprint).
 close_with_release = true
 # The last job of Release starts the sweep that closes them once a run published a
 # release, so Issue lifecycle doesn't follow the end of every run of Release, most
