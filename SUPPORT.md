@@ -20,9 +20,4 @@ Within a few minutes, the issue assistant labels a new issue and posts a first a
 
 - **Questions** mark the issue as waiting for you. Answer in a comment or by editing the issue. Without an answer, a reminder follows after 15 days and the issue closes after 30 days; answering reopens it.
 - **A likely duplicate** of an open issue that the maintainer opened or has already triaged gets a notice and closes 3 days later, so the conversation stays in one place; any other likely duplicate is left to the maintainer. If it's something different, write a comment or react to the notice with 👎, and it stays open.
-<<<<<<< before updating
-- **A fix** on `main` marks the issue `fixed-in-next-release`. It stays open until a release ships the fix to the Nextcloud App Store, and then closes with a link to the release. If the problem persists after the update, write a comment within 30 days and the issue reopens.
-=======
-- **A fix** on `main` marks the issue `fixed-in-next-release`. It stays open until a release ships the fix, and then closes with a link to the release. A fix that makes no release, a pull request of the type `docs`, `chore`, `build`, `test`, `ci`, `refactor` or `style`, closes it at once, unless the repository is a template whose changes reach others only with a release. If the problem persists after the update, write a comment within 30 days and the issue reopens.
-
->>>>>>> after updating
+- **A fix** on `main` marks the issue `fixed-in-next-release`. It stays open until a release ships the fix to the Nextcloud App Store, and then closes with a link to the release. A fix that makes no release, a pull request of the type `docs`, `chore`, `build`, `test`, `ci`, `refactor` or `style`, closes it at once, unless the repository is a template whose changes reach others only with a release. If the problem persists after the update, write a comment within 30 days and the issue reopens.
