@@ -19,6 +19,7 @@ Coding agents find these rules in short in [AGENTS.md](AGENTS.md), with the file
 - Do not include real credentials, production endpoints, private documents, personal metadata, or screenshots containing personal data. Use reserved example domains and clearly synthetic values in tests and documentation.
 =======
 - Name the issue that a pull request fixes with `Fixes #123` in its description. The issue stays open until a release ships the fix and then closes with a link to the release; a fix whose type makes no release, such as `docs`, `ci` or `chore`, closes it at once with a line that says so.
+
 >>>>>>> after updating
 
 ## Tests
