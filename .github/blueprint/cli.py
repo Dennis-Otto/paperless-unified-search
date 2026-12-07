@@ -275,8 +275,8 @@ def ownership_command(arguments: argparse.Namespace, root: Path) -> int:
     try:
         listing = arguments.changed.read_bytes()
         part_diff = (
-            arguments.contributing_diff.read_text(encoding="utf-8", errors="replace")
-            if arguments.contributing_diff
+            arguments.parts_diff.read_text(encoding="utf-8", errors="replace")
+            if arguments.parts_diff
             else ""
         )
     except OSError as error:
@@ -2556,10 +2556,11 @@ def add_ownership_parser(
         "changed", type=Path, help="the file with the output of git diff -z --name-only"
     )
     parser.add_argument(
-        "--contributing-diff",
+        "--parts-diff",
         type=Path,
-        help="the file with the git diff of CONTRIBUTING.md: a change that stays "
-        "between the two marked lines of one of its parts belongs to the project",
+        help="the file with the git diff of the files with parts of the project, "
+        "CONTRIBUTING.md and SUPPORT.md: a change that stays between the two marked "
+        "lines of one of their parts belongs to the project",
     )
     parser.add_argument("--branch", default="", help="the head branch")
     parser.add_argument("--head-repo", default="", help="the repository of the branch")

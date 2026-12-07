@@ -40,6 +40,6 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    uses: Dennis-Otto/issue-assistant/.github/workflows/reusable-findings.yml@2a9d6c73df36bb4597f11dd3d89ffeaa98d88dc6 # v1.19.2
+    uses: Dennis-Otto/issue-assistant/.github/workflows/reusable-findings.yml@849ee5a08bf1329995aa0b9103e2e18e05f4a021 # v1.19.3
     with:
       dry_run: ${{ inputs.dry_run || false }}
