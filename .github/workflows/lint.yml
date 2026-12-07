@@ -131,7 +131,7 @@ jobs:
       - name: Check the issue assistant's set-up
         id: issue-assistant
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
-        uses: Dennis-Otto/issue-assistant@2a9d6c73df36bb4597f11dd3d89ffeaa98d88dc6 # v1.19.2
+        uses: Dennis-Otto/issue-assistant@849ee5a08bf1329995aa0b9103e2e18e05f4a021 # v1.19.3
         with:
           command: check
       - name: Check the sign-off of every commit
@@ -173,8 +173,9 @@ jobs:
       # belongs instead. A failure only with the repository variable BLUEPRINT_OWNERSHIP
       # set to fail. The old path of a rename counts too. The blueprint itself has no
       # list of its files, and a bot that brings them gets no notice. A change between
-      # the two marked lines of one of the parts of CONTRIBUTING.md belongs to the
-      # project, and an update keeps it, so the diff of that file goes along.
+      # the two marked lines of one of the parts of CONTRIBUTING.md or SUPPORT.md
+      # belongs to the project, and an update keeps it, so the diff of those files goes
+      # along.
       - name: Find the changed files of the blueprint
         id: ownership
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && github.event_name == 'pull_request' }}
@@ -189,11 +190,11 @@ jobs:
         run: |
           # The changes since the merge base: those of the pull request alone.
           git diff -z --no-renames --name-only "origin/$BASE_REF...HEAD" > "$RUNNER_TEMP/changed"
-          git diff --no-renames "origin/$BASE_REF...HEAD" -- CONTRIBUTING.md > "$RUNNER_TEMP/contributing.diff"
+          git diff --no-renames "origin/$BASE_REF...HEAD" -- CONTRIBUTING.md SUPPORT.md > "$RUNNER_TEMP/parts.diff"
           script=.github/blueprint.py
           [[ -f "$script" ]] || script=blueprint.py
           python3 "$script" --repo "$GITHUB_REPOSITORY" ownership "$RUNNER_TEMP/changed" \
-            --contributing-diff="$RUNNER_TEMP/contributing.diff" \
+            --parts-diff="$RUNNER_TEMP/parts.diff" \
             --branch="$BRANCH" --head-repo="$HEAD_REPO" --author-type="$AUTHOR_TYPE" \
             --mode="$BLUEPRINT_OWNERSHIP"
       # Hints at the spelling (cspell, English and German) and the style of the English

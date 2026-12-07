@@ -16,10 +16,9 @@ project alone. reference.py of the blueprint writes the template of the list. Th
 blueprint itself has no list, so it gets no notice. The bots that bring these files
 get none either: the blueprint bot's update and the pull requests of the other bots.
 
-One file of the list has lines of the project: an update keeps the text between each
-pair of marked lines of CONTRIBUTING.md, in ## Checks before the paragraph about the dev
-container, and in ## Releases, so a change that stays between the lines of a pair gets no
-notice.
+Two files of the list have lines of the project: an update keeps the text between each
+pair of marked lines of CONTRIBUTING.md and of SUPPORT.md, so a change that stays between
+the lines of a pair gets no notice.
 """
 
 from __future__ import annotations
@@ -37,24 +36,43 @@ from blueprint.update import BRANCH as UPDATE_BRANCH
 from blueprint.update import SOURCE
 
 LIST = Path(".github/blueprint/owned.txt")
-# The file of the blueprint with parts of the project, and the two lines around each
-# part, as template/CONTRIBUTING.md.jinja writes them: the text of the project about its
-# checks, in ## Checks before the paragraph about the dev container, and about its
-# releases, in ## Releases.
-PART_FILE = "CONTRIBUTING.md"
-CHECKS_START = (
-    "<!-- The text of this project about its checks starts below this line, "
-    "and every update of the blueprint keeps it. -->"
-)
-CHECKS_END = "<!-- The text of this project about its checks ends above this line. -->"
-RELEASES_START = (
-    "<!-- The text of this project about its releases starts below this line, "
-    "and every update of the blueprint keeps it. -->"
-)
-RELEASES_END = (
-    "<!-- The text of this project about its releases ends above this line. -->"
-)
-PARTS = ((CHECKS_START, CHECKS_END), (RELEASES_START, RELEASES_END))
+
+
+def marks(about: str) -> tuple[str, str]:
+    """The two lines around the part of the project about something, as the template
+    writes them."""
+    return (
+        f"<!-- The text of this project about its {about} starts below this line, "
+        "and every update of the blueprint keeps it. -->",
+        f"<!-- The text of this project about its {about} ends above this line. -->",
+    )
+
+
+# The parts of the project in the files of the blueprint, each in its section, as
+# template/CONTRIBUTING.md.jinja and template/SUPPORT.md.jinja write them: about its
+# requirements for changes, at the end of their list; about its checks, in ## Checks
+# before the paragraph about the dev container; about its website, at the end of
+# ## Website; about its releases, in ## Releases; about its support, below the first
+# paragraphs of SUPPORT.md; and about its issues, above the list of what happens with an
+# issue.
+CONTRIBUTING = "CONTRIBUTING.md"
+SUPPORT = "SUPPORT.md"
+REQUIREMENTS_START, REQUIREMENTS_END = marks("requirements for changes")
+CHECKS_START, CHECKS_END = marks("checks")
+WEBSITE_START, WEBSITE_END = marks("website")
+RELEASES_START, RELEASES_END = marks("releases")
+SUPPORT_START, SUPPORT_END = marks("support")
+ISSUES_START, ISSUES_END = marks("issues")
+# The pairs of each file, in their order in it.
+PARTS: dict[str, tuple[tuple[str, str], ...]] = {
+    CONTRIBUTING: (
+        (REQUIREMENTS_START, REQUIREMENTS_END),
+        (CHECKS_START, CHECKS_END),
+        (WEBSITE_START, WEBSITE_END),
+        (RELEASES_START, RELEASES_END),
+    ),
+    SUPPORT: ((SUPPORT_START, SUPPORT_END), (ISSUES_START, ISSUES_END)),
+}
 # The line of a diff that starts a hunk, with the number of its first line in the new
 # file.
 HUNK = re.compile(r"@@ -\S+ \+(\d+)")
@@ -88,9 +106,12 @@ INSTEAD = (
     "`.github/bestpractices.project.toml`, not into `.bestpractices.json`.",
     "**Hosts and files of the issue assistant** go into "
     "`.github/issue-assistant/config.project.toml`.",
-    f"**Text about the checks or the releases of this project** goes between the two "
-    f"marked lines of `## Checks` or of `## Releases` in `{PART_FILE}`, "
-    "which an update keeps.",
+    "**Text about the requirements for changes, the checks, the website or the "
+    "releases of this project** goes between the two marked lines of its part: at "
+    "the end of `## Requirements for changes`, in `## Checks`, at the end of "
+    f"`## Website` or in `## Releases` of `{CONTRIBUTING}`. Text about its support "
+    "or its issues goes between those below the first paragraphs or above the list "
+    f"of `{SUPPORT}`. An update keeps them.",
     "**A workflow** of this project alone goes into a file of its own in "
     "`.github/workflows/`.",
 )
@@ -142,24 +163,35 @@ def changed_lines(diff: str) -> Iterator[tuple[str, int]]:
             place += 1
 
 
-def places_of_the_parts(text: str) -> list[tuple[int, int]]:
-    """The numbers of the two marked lines of each part in text, counted from 1, for
-    each part whose two lines are both there."""
+def diffs_by_file(diff: str) -> dict[str, str]:
+    """The diff of each file in a diff of several, as git diff writes it, by the path
+    of the file: each starts with a line diff --git a/<path> b/<path>, the same path
+    twice without renames."""
+    return {
+        chunk.split("\n", 1)[0].rpartition(" b/")[2]: chunk
+        for chunk in re.split(r"^(?=diff --git )", diff, flags=re.MULTILINE)
+        if chunk.startswith("diff --git ")
+    }
+
+
+def places_of_the_parts(name: str, text: str) -> list[tuple[int, int]]:
+    """The numbers of the two marked lines of each part in text, the file name,
+    counted from 1, for each part whose two lines are both there."""
     lines = [line.rstrip("\r") for line in text.split("\n")]
     return [
         (lines.index(start) + 1, lines.index(end) + 1)
-        for start, end in PARTS
+        for start, end in PARTS.get(name, ())
         if start in lines and end in lines
     ]
 
 
-def stays_in_the_part(text: str, diff: str) -> bool:
-    """Whether each line that a diff of CONTRIBUTING.md adds or removes lies between
-    the two marked lines of one part, in text, the file as the diff leaves it. A diff
-    may change both parts, but a line of the blueprint between them counts as outside,
-    and so does a marked line that the diff changes, and a diff without a line, such as
-    one that GitHub finds too long to show."""
-    parts = places_of_the_parts(text)
+def stays_in_the_part(name: str, text: str, diff: str) -> bool:
+    """Whether each line that a diff of the file name adds or removes lies between the
+    two marked lines of one of its parts, in text, the file as the diff leaves it. A
+    diff may change several parts, but a line of the blueprint between them counts as
+    outside, and so does a marked line that the diff changes, and a diff without a
+    line, such as one that GitHub finds too long to show."""
+    parts = places_of_the_parts(name, text)
     changes = list(changed_lines(diff))
     return bool(changes) and all(
         any(
@@ -171,17 +203,18 @@ def stays_in_the_part(text: str, diff: str) -> bool:
 
 
 def part_on_github(api: Api, repo: str, sha: str, item: Json) -> bool:
-    """Whether the change of a file of a pull request stays in the part of the project,
-    by the file at the head of the pull request. A file that GitHub doesn't give counts
-    as changed: the report then names one file too many."""
-    if item.get("filename") != PART_FILE or item.get("status") != "modified":
+    """Whether the change of a file of a pull request stays in the parts of the
+    project, by the file at the head of the pull request. A file that GitHub doesn't
+    give counts as changed: the report then names one file too many."""
+    name = str(item.get("filename") or "")
+    if name not in PARTS or item.get("status") != "modified":
         return False
     try:
-        answer = api.get(f"repos/{repo}/contents/{PART_FILE}?ref={sha}") or {}
+        answer = api.get(f"repos/{repo}/contents/{name}?ref={sha}") or {}
     except GitHubError:
         return False
     text = base64.b64decode(answer.get("content") or "").decode(errors="replace")
-    return stays_in_the_part(text, str(item.get("patch") or ""))
+    return stays_in_the_part(name, text, str(item.get("patch") or ""))
 
 
 def workflow_commands(changed: Sequence[str], fail: bool) -> list[str]:
@@ -195,14 +228,14 @@ def workflow_commands(changed: Sequence[str], fail: bool) -> list[str]:
     ]
 
 
-def part_stays(root: Path, diff: str) -> bool:
-    """Whether the diff of CONTRIBUTING.md stays in its part, in the checkout at root,
+def part_stays(root: Path, name: str, diff: str) -> bool:
+    """Whether the diff of the file name stays in its parts, in the checkout at root,
     where a pull request may have deleted the file."""
     try:
-        text = (root / PART_FILE).read_text(encoding="utf-8", errors="replace")
+        text = (root / name).read_text(encoding="utf-8", errors="replace")
     except FileNotFoundError:
         return False
-    return stays_in_the_part(text, diff)
+    return stays_in_the_part(name, text, diff)
 
 
 def check(
@@ -218,7 +251,8 @@ def check(
 ) -> int:
     """The step of the check lint: listing holds the paths that the pull request
     changes, each ending with a NUL byte, as git diff -z writes them, and part_diff
-    the diff of CONTRIBUTING.md. The exit code fails only in the mode fail."""
+    the diff of the files with parts of the project, as git diff writes it. The exit
+    code fails only in the mode fail."""
     owned = load(root)
     if owned is None:
         print(f"No {LIST.as_posix()} here, so no file belongs to a blueprint.")
@@ -227,9 +261,12 @@ def check(
         print("A bot brings this change, so no file needs a notice.")
         return 0
     paths = listing.decode(errors="replace").split("\0")
-    changed = of_the_blueprint(paths, owned)
-    if PART_FILE in changed and part_stays(root, part_diff):
-        changed.remove(PART_FILE)
+    diffs = diffs_by_file(part_diff)
+    changed = [
+        path
+        for path in of_the_blueprint(paths, owned)
+        if path not in PARTS or not part_stays(root, path, diffs.get(path, ""))
+    ]
     if not changed:
         print("This pull request changes no file of the blueprint.")
         return 0
