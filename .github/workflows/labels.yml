@@ -30,6 +30,6 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: Dennis-Otto/issue-assistant/.github/workflows/reusable-labels.yml@849ee5a08bf1329995aa0b9103e2e18e05f4a021 # v1.19.3
+    uses: Dennis-Otto/issue-assistant/.github/workflows/reusable-labels.yml@7dacaefb755391bb349858f4a510ffdab240484a # v1.19.4
     with:
       dry_run: ${{ inputs.dry_run || false }}
