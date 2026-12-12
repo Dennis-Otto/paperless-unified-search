@@ -15,9 +15,11 @@ Coding agents find these rules in short in [AGENTS.md](AGENTS.md), with the file
 - Every commit also has a signature that GitHub verifies, as the rules of `main` require; without one, GitHub blocks the merge, and the check *signed commits* and the PR coach name the commit and how to sign it again. `git commit -S` signs, while `git commit -s` only adds the sign-off, so a commit needs both. To sign every commit with an SSH key, run `git config gpg.format ssh`, `git config user.signingkey ~/.ssh/id_ed25519.pub` and `git config commit.gpgsign true`. The same key goes on your account on GitHub as a *signing key*, and the email of the commit must be verified on your account, as [GitHub's guide](https://docs.github.com/en/authentication/managing-commit-signature-verification) explains.
 - Keep *Allow edits by maintainers* on for a pull request from a fork. Without it the branch bot can't bring the pull request up to date, and a person has to.
 - Name the issue that a pull request fixes with `Fixes #123` in its description. The issue stays open until a release ships the fix and then closes with a link to the release; a fix whose type makes no release, such as `docs`, `ci` or `chore`, closes it at once with a line that says so.
-- Do not include real credentials, production endpoints, private documents, personal metadata, or screenshots containing personal data. Use reserved example domains and clearly synthetic values in tests and documentation.
 
 <!-- The text of this project about its requirements for changes starts below this line, and every update of the blueprint keeps it. -->
+
+- Do not include real credentials, production endpoints, private documents, personal metadata, or screenshots containing personal data. Use reserved example domains and clearly synthetic values in tests and documentation.
+
 <!-- The text of this project about its requirements for changes ends above this line. -->
 
 ## Tests
@@ -88,6 +90,16 @@ bash scripts/check.sh
 
 `composer install` stops while the PHP lacks an extension that `composer.json` or a package in `composer.lock` requires, those of the dev packages included, and `composer check-platform-reqs --lock` lists each of them and whether it is there. Linux and the dev container of `.devcontainer/`, below, have the extensions of Nextcloud. A PHP for Windows loads curl, fileinfo, mbstring and openssl only once its `php.ini` turns them on, with a line `extension=<name>` for each of them that the list names, or run the checks in the dev container.
 
+To run them before every push on its own, turn on the hook of the repository once:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+Git runs the hook only when its file is executable. Windows has no such mode and adds the file as a plain one, which `scripts/check.sh` reports; `git update-index --chmod=+x .githooks/pre-push` and a commit make it executable.
+
+<!-- The text of this project about its checks starts below this line, and every update of the blueprint keeps it. -->
+
 The end-to-end tests run the app in Docker against every supported Nextcloud version at the same time and a mock of Paperless-ngx; `bash tests/e2e/run.sh` runs them against one version:
 
 ```sh
@@ -101,15 +113,6 @@ PAPERLESS=3 bash tests/e2e/paperless-contract.sh
 PAPERLESS=2 bash tests/e2e/paperless-contract.sh
 ```
 
-To run them before every push on its own, turn on the hook of the repository once:
-
-```sh
-git config core.hooksPath .githooks
-```
-
-Git runs the hook only when its file is executable. Windows has no such mode and adds the file as a plain one, which `scripts/check.sh` reports; `git update-index --chmod=+x .githooks/pre-push` and a commit make it executable.
-
-<!-- The text of this project about its checks starts below this line, and every update of the blueprint keeps it. -->
 <!-- The text of this project about its checks ends above this line. -->
 
 The dev container in `.devcontainer/` has all of this set up, ShellCheck for the step *Shell scripts* as well, for VS Code and for GitHub Codespaces: open the repository in it, and `bash scripts/check.sh` runs.
