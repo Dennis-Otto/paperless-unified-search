@@ -424,9 +424,9 @@ JAVASCRIPT
 # The Markdown with a <picture> in place of each ```mermaid block, and its source.
 extract() {
   local python
-  python="$(command -v python3 || command -v python || true)"
+  python="$(python_here)"
   if [[ -z "$python" ]]; then
-    echo "Taking the diagrams out of the Markdown needs Python 3." >&2
+    echo "Taking the diagrams out of the Markdown needs Python 3.12 or newer." >&2
     return 1
   fi
   "$python" "$(tool)" diagrams extract
