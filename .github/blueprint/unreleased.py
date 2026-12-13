@@ -15,9 +15,11 @@ reopened, makes no release, while no open pull request names it as fixed. A fix 
 no release when the message that release-please reads, the override of its
 description that the release bot writes or else its merge commit, has a title that
 parses, of a type that the release hides, without `!` and without the lines
-BREAKING CHANGE or Release-As. A title that doesn't parse, and any doubt, leave the
-issue waiting as before. A Copier template, such as the blueprint itself, closes none
-this way: its files reach other repositories only with a release (decision 1234).
+BREAKING CHANGE or Release-As, while no line below it reads as a commit that
+release-please makes a release of, of a type that its notes show or with `!`. A
+title that doesn't parse, and any doubt, leave the issue waiting as before. A Copier
+template, such as the blueprint itself, closes none this way: its files reach other
+repositories only with a release (decision 1234).
 """
 
 from __future__ import annotations
@@ -158,13 +160,15 @@ def read_by_release(pull: dict[str, Any]) -> str | None:
 
 def unreleased_type(pull: dict[str, Any]) -> str | None:
     """The hidden type of the fix, when release-please makes no release of it. An
-    override may give several commits, each with a title on a line of its own: every
-    one of them must be hidden."""
+    override may give several commits, each with a title on a line of its own, and
+    release-please reads a line below the title of a merge commit the same way, such
+    as a wrapped line of its description that starts with a word and a colon. Such a
+    line keeps the fix only when release-please makes a release of it: a type that
+    its notes show, or a `!`. Any other type, known or not, makes none."""
     message = read_by_release(pull)
     if message is None:
         return None
-    titles = [line for line in message.splitlines()[1:] if TITLE.match(line)]
-    if any(hidden_type(title) is None for title in titles):
+    if any(matters(line) for line in message.splitlines()[1:]):
         return None
     return hidden_type(message)
 
