@@ -68,7 +68,12 @@ plugins:
   # which the hooks read from git at the build, so the reader's browser no longer
   # asks the API of GitHub for the numbers of the repository; the badges of a
   # README, which would show their state at the time of the build, stay on GitHub.
-  privacy: {}
+  # The script of Google's ads for videos, which the player Plyr in the theme of
+  # Zensical names, stays where it is: no page plays ads, so no reader's browser
+  # loads it, and the plugin couldn't download it, which failed a strict build.
+  privacy:
+    assets_exclude:
+      - imasdk.googleapis.com/*
   # A preview card of every page, which shows where a link to it is shared. The cards
   # are drawn with the Cairo library, which Windows doesn't have, so only the CI
   # makes them: GitHub's runners set CI to true. A preview on your computer, and
