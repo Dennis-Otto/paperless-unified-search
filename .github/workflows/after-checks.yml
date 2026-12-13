@@ -274,7 +274,7 @@ jobs:
       pull-requests: read # the head of a pull request
     steps:
       - name: Block every host that the job doesn't need
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           disable-sudo-and-containers: true
@@ -300,7 +300,9 @@ jobs:
           done
           status="$(cat /home/agent/agent.status 2>/dev/null || true)"
           # Before its firewall stands, the agent looks up each host that it allows, and
-          # takes itself away again when a single lookup fails; its log names the host.
+          # takes itself away again when a lookup fails at dns.google and then at
+          # cloudflare-dns.com, which it asks since Harden-Runner v2.24.0; its log names
+          # the host.
           lookup="$(grep -s -m 1 'Error resolving allowed domain' "$log" || true)"
           if [[ ! -d /home/agent/ ]]; then
             # Harden-Runner returns before it makes the folder of the agent when
@@ -309,15 +311,22 @@ jobs:
           elif [[ ! -e /home/agent/agent ]]; then
             why="couldn't download its agent, mostly in an outage of GitHub (https://www.githubstatus.com),"
           elif [[ -n "$lookup" ]]; then
-            # The host follows "resolve domain" when the resolver answered with an
-            # error, and "name=" when no resolver could be reached.
-            what="a host that it allows"
+            # The agent names the host that failed at both resolvers in a line of its
+            # own; a host that only dns.google failed may have resolved at the second.
+            # An older agent names it after "resolve domain" when the resolver answered
+            # with an error, and after "name=" when no resolver could be reached.
+            both="$(grep -s -m 1 -F 'cloudflare-dns.com failed to resolve ' "$log" || true)"
+            second='cloudflare-dns\.com failed to resolve ([^ :]+):'
             pattern='resolve domain ([^ ,]+)|name=([^&" ]+)'
-            if [[ "$lookup" =~ $pattern ]]; then
+            what="a single lookup of a host that it allows failed"
+            if [[ "$both" =~ $second ]]; then
+              host="${BASH_REMATCH[1]}"
+              what="the lookup of ${host%.}, a host that it allows, failed at both of its resolvers"
+            elif [[ "$lookup" =~ $pattern ]]; then
               host="${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}"
-              what="${host%.}, a host that it allows,"
+              what="a single lookup of ${host%.}, a host that it allows, failed"
             fi
-            why="has an agent that took itself away again because a single lookup of $what failed, which is no outage,"
+            why="has an agent that took itself away again because $what, which is no outage,"
           elif [[ "$status" != Initialized ]]; then
             why="has an agent that didn't start,"
           elif ! systemctl is-active --quiet agent; then
@@ -645,7 +654,7 @@ jobs:
       issues: write
     steps:
       - name: Block every host that the job doesn't need
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           disable-sudo-and-containers: true
@@ -670,7 +679,9 @@ jobs:
           done
           status="$(cat /home/agent/agent.status 2>/dev/null || true)"
           # Before its firewall stands, the agent looks up each host that it allows, and
-          # takes itself away again when a single lookup fails; its log names the host.
+          # takes itself away again when a lookup fails at dns.google and then at
+          # cloudflare-dns.com, which it asks since Harden-Runner v2.24.0; its log names
+          # the host.
           lookup="$(grep -s -m 1 'Error resolving allowed domain' "$log" || true)"
           if [[ ! -d /home/agent/ ]]; then
             # Harden-Runner returns before it makes the folder of the agent when
@@ -679,15 +690,22 @@ jobs:
           elif [[ ! -e /home/agent/agent ]]; then
             why="couldn't download its agent, mostly in an outage of GitHub (https://www.githubstatus.com),"
           elif [[ -n "$lookup" ]]; then
-            # The host follows "resolve domain" when the resolver answered with an
-            # error, and "name=" when no resolver could be reached.
-            what="a host that it allows"
+            # The agent names the host that failed at both resolvers in a line of its
+            # own; a host that only dns.google failed may have resolved at the second.
+            # An older agent names it after "resolve domain" when the resolver answered
+            # with an error, and after "name=" when no resolver could be reached.
+            both="$(grep -s -m 1 -F 'cloudflare-dns.com failed to resolve ' "$log" || true)"
+            second='cloudflare-dns\.com failed to resolve ([^ :]+):'
             pattern='resolve domain ([^ ,]+)|name=([^&" ]+)'
-            if [[ "$lookup" =~ $pattern ]]; then
+            what="a single lookup of a host that it allows failed"
+            if [[ "$both" =~ $second ]]; then
+              host="${BASH_REMATCH[1]}"
+              what="the lookup of ${host%.}, a host that it allows, failed at both of its resolvers"
+            elif [[ "$lookup" =~ $pattern ]]; then
               host="${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}"
-              what="${host%.}, a host that it allows,"
+              what="a single lookup of ${host%.}, a host that it allows, failed"
             fi
-            why="has an agent that took itself away again because a single lookup of $what failed, which is no outage,"
+            why="has an agent that took itself away again because $what, which is no outage,"
           elif [[ "$status" != Initialized ]]; then
             why="has an agent that didn't start,"
           elif ! systemctl is-active --quiet agent; then
@@ -1490,7 +1508,7 @@ jobs:
       actions: write
     steps:
       - name: Block every host that the job doesn't need
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           disable-sudo-and-containers: true
@@ -1515,7 +1533,9 @@ jobs:
           done
           status="$(cat /home/agent/agent.status 2>/dev/null || true)"
           # Before its firewall stands, the agent looks up each host that it allows, and
-          # takes itself away again when a single lookup fails; its log names the host.
+          # takes itself away again when a lookup fails at dns.google and then at
+          # cloudflare-dns.com, which it asks since Harden-Runner v2.24.0; its log names
+          # the host.
           lookup="$(grep -s -m 1 'Error resolving allowed domain' "$log" || true)"
           if [[ ! -d /home/agent/ ]]; then
             # Harden-Runner returns before it makes the folder of the agent when
@@ -1524,15 +1544,22 @@ jobs:
           elif [[ ! -e /home/agent/agent ]]; then
             why="couldn't download its agent, mostly in an outage of GitHub (https://www.githubstatus.com),"
           elif [[ -n "$lookup" ]]; then
-            # The host follows "resolve domain" when the resolver answered with an
-            # error, and "name=" when no resolver could be reached.
-            what="a host that it allows"
+            # The agent names the host that failed at both resolvers in a line of its
+            # own; a host that only dns.google failed may have resolved at the second.
+            # An older agent names it after "resolve domain" when the resolver answered
+            # with an error, and after "name=" when no resolver could be reached.
+            both="$(grep -s -m 1 -F 'cloudflare-dns.com failed to resolve ' "$log" || true)"
+            second='cloudflare-dns\.com failed to resolve ([^ :]+):'
             pattern='resolve domain ([^ ,]+)|name=([^&" ]+)'
-            if [[ "$lookup" =~ $pattern ]]; then
+            what="a single lookup of a host that it allows failed"
+            if [[ "$both" =~ $second ]]; then
+              host="${BASH_REMATCH[1]}"
+              what="the lookup of ${host%.}, a host that it allows, failed at both of its resolvers"
+            elif [[ "$lookup" =~ $pattern ]]; then
               host="${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}"
-              what="${host%.}, a host that it allows,"
+              what="a single lookup of ${host%.}, a host that it allows, failed"
             fi
-            why="has an agent that took itself away again because a single lookup of $what failed, which is no outage,"
+            why="has an agent that took itself away again because $what, which is no outage,"
           elif [[ "$status" != Initialized ]]; then
             why="has an agent that didn't start,"
           elif ! systemctl is-active --quiet agent; then
@@ -1686,7 +1713,7 @@ jobs:
       actions: write
     steps:
       - name: Block every host that the job doesn't need
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           disable-sudo-and-containers: true
@@ -1711,7 +1738,9 @@ jobs:
           done
           status="$(cat /home/agent/agent.status 2>/dev/null || true)"
           # Before its firewall stands, the agent looks up each host that it allows, and
-          # takes itself away again when a single lookup fails; its log names the host.
+          # takes itself away again when a lookup fails at dns.google and then at
+          # cloudflare-dns.com, which it asks since Harden-Runner v2.24.0; its log names
+          # the host.
           lookup="$(grep -s -m 1 'Error resolving allowed domain' "$log" || true)"
           if [[ ! -d /home/agent/ ]]; then
             # Harden-Runner returns before it makes the folder of the agent when
@@ -1720,15 +1749,22 @@ jobs:
           elif [[ ! -e /home/agent/agent ]]; then
             why="couldn't download its agent, mostly in an outage of GitHub (https://www.githubstatus.com),"
           elif [[ -n "$lookup" ]]; then
-            # The host follows "resolve domain" when the resolver answered with an
-            # error, and "name=" when no resolver could be reached.
-            what="a host that it allows"
+            # The agent names the host that failed at both resolvers in a line of its
+            # own; a host that only dns.google failed may have resolved at the second.
+            # An older agent names it after "resolve domain" when the resolver answered
+            # with an error, and after "name=" when no resolver could be reached.
+            both="$(grep -s -m 1 -F 'cloudflare-dns.com failed to resolve ' "$log" || true)"
+            second='cloudflare-dns\.com failed to resolve ([^ :]+):'
             pattern='resolve domain ([^ ,]+)|name=([^&" ]+)'
-            if [[ "$lookup" =~ $pattern ]]; then
+            what="a single lookup of a host that it allows failed"
+            if [[ "$both" =~ $second ]]; then
+              host="${BASH_REMATCH[1]}"
+              what="the lookup of ${host%.}, a host that it allows, failed at both of its resolvers"
+            elif [[ "$lookup" =~ $pattern ]]; then
               host="${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}"
-              what="${host%.}, a host that it allows,"
+              what="a single lookup of ${host%.}, a host that it allows, failed"
             fi
-            why="has an agent that took itself away again because a single lookup of $what failed, which is no outage,"
+            why="has an agent that took itself away again because $what, which is no outage,"
           elif [[ "$status" != Initialized ]]; then
             why="has an agent that didn't start,"
           elif ! systemctl is-active --quiet agent; then
@@ -1844,7 +1880,7 @@ jobs:
       pull-requests: read
     steps:
       - name: Block every host that the job doesn't need
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           disable-sudo-and-containers: true
@@ -1869,7 +1905,9 @@ jobs:
           done
           status="$(cat /home/agent/agent.status 2>/dev/null || true)"
           # Before its firewall stands, the agent looks up each host that it allows, and
-          # takes itself away again when a single lookup fails; its log names the host.
+          # takes itself away again when a lookup fails at dns.google and then at
+          # cloudflare-dns.com, which it asks since Harden-Runner v2.24.0; its log names
+          # the host.
           lookup="$(grep -s -m 1 'Error resolving allowed domain' "$log" || true)"
           if [[ ! -d /home/agent/ ]]; then
             # Harden-Runner returns before it makes the folder of the agent when
@@ -1878,15 +1916,22 @@ jobs:
           elif [[ ! -e /home/agent/agent ]]; then
             why="couldn't download its agent, mostly in an outage of GitHub (https://www.githubstatus.com),"
           elif [[ -n "$lookup" ]]; then
-            # The host follows "resolve domain" when the resolver answered with an
-            # error, and "name=" when no resolver could be reached.
-            what="a host that it allows"
+            # The agent names the host that failed at both resolvers in a line of its
+            # own; a host that only dns.google failed may have resolved at the second.
+            # An older agent names it after "resolve domain" when the resolver answered
+            # with an error, and after "name=" when no resolver could be reached.
+            both="$(grep -s -m 1 -F 'cloudflare-dns.com failed to resolve ' "$log" || true)"
+            second='cloudflare-dns\.com failed to resolve ([^ :]+):'
             pattern='resolve domain ([^ ,]+)|name=([^&" ]+)'
-            if [[ "$lookup" =~ $pattern ]]; then
+            what="a single lookup of a host that it allows failed"
+            if [[ "$both" =~ $second ]]; then
+              host="${BASH_REMATCH[1]}"
+              what="the lookup of ${host%.}, a host that it allows, failed at both of its resolvers"
+            elif [[ "$lookup" =~ $pattern ]]; then
               host="${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}"
-              what="${host%.}, a host that it allows,"
+              what="a single lookup of ${host%.}, a host that it allows, failed"
             fi
-            why="has an agent that took itself away again because a single lookup of $what failed, which is no outage,"
+            why="has an agent that took itself away again because $what, which is no outage,"
           elif [[ "$status" != Initialized ]]; then
             why="has an agent that didn't start,"
           elif ! systemctl is-active --quiet agent; then
@@ -2063,7 +2108,7 @@ jobs:
       pull-requests: read # the head of a pull request
     steps:
       - name: Block every host that the job doesn't need
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           disable-sudo-and-containers: true
@@ -2088,7 +2133,9 @@ jobs:
           done
           status="$(cat /home/agent/agent.status 2>/dev/null || true)"
           # Before its firewall stands, the agent looks up each host that it allows, and
-          # takes itself away again when a single lookup fails; its log names the host.
+          # takes itself away again when a lookup fails at dns.google and then at
+          # cloudflare-dns.com, which it asks since Harden-Runner v2.24.0; its log names
+          # the host.
           lookup="$(grep -s -m 1 'Error resolving allowed domain' "$log" || true)"
           if [[ ! -d /home/agent/ ]]; then
             # Harden-Runner returns before it makes the folder of the agent when
@@ -2097,15 +2144,22 @@ jobs:
           elif [[ ! -e /home/agent/agent ]]; then
             why="couldn't download its agent, mostly in an outage of GitHub (https://www.githubstatus.com),"
           elif [[ -n "$lookup" ]]; then
-            # The host follows "resolve domain" when the resolver answered with an
-            # error, and "name=" when no resolver could be reached.
-            what="a host that it allows"
+            # The agent names the host that failed at both resolvers in a line of its
+            # own; a host that only dns.google failed may have resolved at the second.
+            # An older agent names it after "resolve domain" when the resolver answered
+            # with an error, and after "name=" when no resolver could be reached.
+            both="$(grep -s -m 1 -F 'cloudflare-dns.com failed to resolve ' "$log" || true)"
+            second='cloudflare-dns\.com failed to resolve ([^ :]+):'
             pattern='resolve domain ([^ ,]+)|name=([^&" ]+)'
-            if [[ "$lookup" =~ $pattern ]]; then
+            what="a single lookup of a host that it allows failed"
+            if [[ "$both" =~ $second ]]; then
+              host="${BASH_REMATCH[1]}"
+              what="the lookup of ${host%.}, a host that it allows, failed at both of its resolvers"
+            elif [[ "$lookup" =~ $pattern ]]; then
               host="${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}"
-              what="${host%.}, a host that it allows,"
+              what="a single lookup of ${host%.}, a host that it allows, failed"
             fi
-            why="has an agent that took itself away again because a single lookup of $what failed, which is no outage,"
+            why="has an agent that took itself away again because $what, which is no outage,"
           elif [[ "$status" != Initialized ]]; then
             why="has an agent that didn't start,"
           elif ! systemctl is-active --quiet agent; then
@@ -2327,7 +2381,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Block every host that the job doesn't need
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           disable-sudo-and-containers: true
@@ -2352,7 +2406,9 @@ jobs:
           done
           status="$(cat /home/agent/agent.status 2>/dev/null || true)"
           # Before its firewall stands, the agent looks up each host that it allows, and
-          # takes itself away again when a single lookup fails; its log names the host.
+          # takes itself away again when a lookup fails at dns.google and then at
+          # cloudflare-dns.com, which it asks since Harden-Runner v2.24.0; its log names
+          # the host.
           lookup="$(grep -s -m 1 'Error resolving allowed domain' "$log" || true)"
           if [[ ! -d /home/agent/ ]]; then
             # Harden-Runner returns before it makes the folder of the agent when
@@ -2361,15 +2417,22 @@ jobs:
           elif [[ ! -e /home/agent/agent ]]; then
             why="couldn't download its agent, mostly in an outage of GitHub (https://www.githubstatus.com),"
           elif [[ -n "$lookup" ]]; then
-            # The host follows "resolve domain" when the resolver answered with an
-            # error, and "name=" when no resolver could be reached.
-            what="a host that it allows"
+            # The agent names the host that failed at both resolvers in a line of its
+            # own; a host that only dns.google failed may have resolved at the second.
+            # An older agent names it after "resolve domain" when the resolver answered
+            # with an error, and after "name=" when no resolver could be reached.
+            both="$(grep -s -m 1 -F 'cloudflare-dns.com failed to resolve ' "$log" || true)"
+            second='cloudflare-dns\.com failed to resolve ([^ :]+):'
             pattern='resolve domain ([^ ,]+)|name=([^&" ]+)'
-            if [[ "$lookup" =~ $pattern ]]; then
+            what="a single lookup of a host that it allows failed"
+            if [[ "$both" =~ $second ]]; then
+              host="${BASH_REMATCH[1]}"
+              what="the lookup of ${host%.}, a host that it allows, failed at both of its resolvers"
+            elif [[ "$lookup" =~ $pattern ]]; then
               host="${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}"
-              what="${host%.}, a host that it allows,"
+              what="a single lookup of ${host%.}, a host that it allows, failed"
             fi
-            why="has an agent that took itself away again because a single lookup of $what failed, which is no outage,"
+            why="has an agent that took itself away again because $what, which is no outage,"
           elif [[ "$status" != Initialized ]]; then
             why="has an agent that didn't start,"
           elif ! systemctl is-active --quiet agent; then
@@ -2470,7 +2533,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Block every host that the job doesn't need
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           disable-sudo-and-containers: true
@@ -2496,7 +2559,9 @@ jobs:
           done
           status="$(cat /home/agent/agent.status 2>/dev/null || true)"
           # Before its firewall stands, the agent looks up each host that it allows, and
-          # takes itself away again when a single lookup fails; its log names the host.
+          # takes itself away again when a lookup fails at dns.google and then at
+          # cloudflare-dns.com, which it asks since Harden-Runner v2.24.0; its log names
+          # the host.
           lookup="$(grep -s -m 1 'Error resolving allowed domain' "$log" || true)"
           if [[ ! -d /home/agent/ ]]; then
             # Harden-Runner returns before it makes the folder of the agent when
@@ -2505,15 +2570,22 @@ jobs:
           elif [[ ! -e /home/agent/agent ]]; then
             why="couldn't download its agent, mostly in an outage of GitHub (https://www.githubstatus.com),"
           elif [[ -n "$lookup" ]]; then
-            # The host follows "resolve domain" when the resolver answered with an
-            # error, and "name=" when no resolver could be reached.
-            what="a host that it allows"
+            # The agent names the host that failed at both resolvers in a line of its
+            # own; a host that only dns.google failed may have resolved at the second.
+            # An older agent names it after "resolve domain" when the resolver answered
+            # with an error, and after "name=" when no resolver could be reached.
+            both="$(grep -s -m 1 -F 'cloudflare-dns.com failed to resolve ' "$log" || true)"
+            second='cloudflare-dns\.com failed to resolve ([^ :]+):'
             pattern='resolve domain ([^ ,]+)|name=([^&" ]+)'
-            if [[ "$lookup" =~ $pattern ]]; then
+            what="a single lookup of a host that it allows failed"
+            if [[ "$both" =~ $second ]]; then
+              host="${BASH_REMATCH[1]}"
+              what="the lookup of ${host%.}, a host that it allows, failed at both of its resolvers"
+            elif [[ "$lookup" =~ $pattern ]]; then
               host="${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}"
-              what="${host%.}, a host that it allows,"
+              what="a single lookup of ${host%.}, a host that it allows, failed"
             fi
-            why="has an agent that took itself away again because a single lookup of $what failed, which is no outage,"
+            why="has an agent that took itself away again because $what, which is no outage,"
           elif [[ "$status" != Initialized ]]; then
             why="has an agent that didn't start,"
           elif ! systemctl is-active --quiet agent; then
@@ -2682,7 +2754,7 @@ jobs:
       pull-requests: write # the suggestions on a pull request from a fork, and the comment when the bot fails
     steps:
       - name: Block every host that the job doesn't need
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           disable-sudo-and-containers: true
@@ -2708,7 +2780,9 @@ jobs:
           done
           status="$(cat /home/agent/agent.status 2>/dev/null || true)"
           # Before its firewall stands, the agent looks up each host that it allows, and
-          # takes itself away again when a single lookup fails; its log names the host.
+          # takes itself away again when a lookup fails at dns.google and then at
+          # cloudflare-dns.com, which it asks since Harden-Runner v2.24.0; its log names
+          # the host.
           lookup="$(grep -s -m 1 'Error resolving allowed domain' "$log" || true)"
           if [[ ! -d /home/agent/ ]]; then
             # Harden-Runner returns before it makes the folder of the agent when
@@ -2717,15 +2791,22 @@ jobs:
           elif [[ ! -e /home/agent/agent ]]; then
             why="couldn't download its agent, mostly in an outage of GitHub (https://www.githubstatus.com),"
           elif [[ -n "$lookup" ]]; then
-            # The host follows "resolve domain" when the resolver answered with an
-            # error, and "name=" when no resolver could be reached.
-            what="a host that it allows"
+            # The agent names the host that failed at both resolvers in a line of its
+            # own; a host that only dns.google failed may have resolved at the second.
+            # An older agent names it after "resolve domain" when the resolver answered
+            # with an error, and after "name=" when no resolver could be reached.
+            both="$(grep -s -m 1 -F 'cloudflare-dns.com failed to resolve ' "$log" || true)"
+            second='cloudflare-dns\.com failed to resolve ([^ :]+):'
             pattern='resolve domain ([^ ,]+)|name=([^&" ]+)'
-            if [[ "$lookup" =~ $pattern ]]; then
+            what="a single lookup of a host that it allows failed"
+            if [[ "$both" =~ $second ]]; then
+              host="${BASH_REMATCH[1]}"
+              what="the lookup of ${host%.}, a host that it allows, failed at both of its resolvers"
+            elif [[ "$lookup" =~ $pattern ]]; then
               host="${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}"
-              what="${host%.}, a host that it allows,"
+              what="a single lookup of ${host%.}, a host that it allows, failed"
             fi
-            why="has an agent that took itself away again because a single lookup of $what failed, which is no outage,"
+            why="has an agent that took itself away again because $what, which is no outage,"
           elif [[ "$status" != Initialized ]]; then
             why="has an agent that didn't start,"
           elif ! systemctl is-active --quiet agent; then
@@ -3024,7 +3105,7 @@ jobs:
       pull-requests: write # the title, the files and the commits of the pull request, and the comment when the bot fails
     steps:
       - name: Block every host that the job doesn't need
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           disable-sudo-and-containers: true
@@ -3050,7 +3131,9 @@ jobs:
           done
           status="$(cat /home/agent/agent.status 2>/dev/null || true)"
           # Before its firewall stands, the agent looks up each host that it allows, and
-          # takes itself away again when a single lookup fails; its log names the host.
+          # takes itself away again when a lookup fails at dns.google and then at
+          # cloudflare-dns.com, which it asks since Harden-Runner v2.24.0; its log names
+          # the host.
           lookup="$(grep -s -m 1 'Error resolving allowed domain' "$log" || true)"
           if [[ ! -d /home/agent/ ]]; then
             # Harden-Runner returns before it makes the folder of the agent when
@@ -3059,15 +3142,22 @@ jobs:
           elif [[ ! -e /home/agent/agent ]]; then
             why="couldn't download its agent, mostly in an outage of GitHub (https://www.githubstatus.com),"
           elif [[ -n "$lookup" ]]; then
-            # The host follows "resolve domain" when the resolver answered with an
-            # error, and "name=" when no resolver could be reached.
-            what="a host that it allows"
+            # The agent names the host that failed at both resolvers in a line of its
+            # own; a host that only dns.google failed may have resolved at the second.
+            # An older agent names it after "resolve domain" when the resolver answered
+            # with an error, and after "name=" when no resolver could be reached.
+            both="$(grep -s -m 1 -F 'cloudflare-dns.com failed to resolve ' "$log" || true)"
+            second='cloudflare-dns\.com failed to resolve ([^ :]+):'
             pattern='resolve domain ([^ ,]+)|name=([^&" ]+)'
-            if [[ "$lookup" =~ $pattern ]]; then
+            what="a single lookup of a host that it allows failed"
+            if [[ "$both" =~ $second ]]; then
+              host="${BASH_REMATCH[1]}"
+              what="the lookup of ${host%.}, a host that it allows, failed at both of its resolvers"
+            elif [[ "$lookup" =~ $pattern ]]; then
               host="${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}"
-              what="${host%.}, a host that it allows,"
+              what="a single lookup of ${host%.}, a host that it allows, failed"
             fi
-            why="has an agent that took itself away again because a single lookup of $what failed, which is no outage,"
+            why="has an agent that took itself away again because $what, which is no outage,"
           elif [[ "$status" != Initialized ]]; then
             why="has an agent that didn't start,"
           elif ! systemctl is-active --quiet agent; then
@@ -3264,7 +3354,7 @@ jobs:
       HEADLINE: "docs: draw the diagrams anew"
     steps:
       - name: Block every host that the job doesn't need
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           disable-sudo-and-containers: true
@@ -3290,7 +3380,9 @@ jobs:
           done
           status="$(cat /home/agent/agent.status 2>/dev/null || true)"
           # Before its firewall stands, the agent looks up each host that it allows, and
-          # takes itself away again when a single lookup fails; its log names the host.
+          # takes itself away again when a lookup fails at dns.google and then at
+          # cloudflare-dns.com, which it asks since Harden-Runner v2.24.0; its log names
+          # the host.
           lookup="$(grep -s -m 1 'Error resolving allowed domain' "$log" || true)"
           if [[ ! -d /home/agent/ ]]; then
             # Harden-Runner returns before it makes the folder of the agent when
@@ -3299,15 +3391,22 @@ jobs:
           elif [[ ! -e /home/agent/agent ]]; then
             why="couldn't download its agent, mostly in an outage of GitHub (https://www.githubstatus.com),"
           elif [[ -n "$lookup" ]]; then
-            # The host follows "resolve domain" when the resolver answered with an
-            # error, and "name=" when no resolver could be reached.
-            what="a host that it allows"
+            # The agent names the host that failed at both resolvers in a line of its
+            # own; a host that only dns.google failed may have resolved at the second.
+            # An older agent names it after "resolve domain" when the resolver answered
+            # with an error, and after "name=" when no resolver could be reached.
+            both="$(grep -s -m 1 -F 'cloudflare-dns.com failed to resolve ' "$log" || true)"
+            second='cloudflare-dns\.com failed to resolve ([^ :]+):'
             pattern='resolve domain ([^ ,]+)|name=([^&" ]+)'
-            if [[ "$lookup" =~ $pattern ]]; then
+            what="a single lookup of a host that it allows failed"
+            if [[ "$both" =~ $second ]]; then
+              host="${BASH_REMATCH[1]}"
+              what="the lookup of ${host%.}, a host that it allows, failed at both of its resolvers"
+            elif [[ "$lookup" =~ $pattern ]]; then
               host="${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}"
-              what="${host%.}, a host that it allows,"
+              what="a single lookup of ${host%.}, a host that it allows, failed"
             fi
-            why="has an agent that took itself away again because a single lookup of $what failed, which is no outage,"
+            why="has an agent that took itself away again because $what, which is no outage,"
           elif [[ "$status" != Initialized ]]; then
             why="has an agent that didn't start,"
           elif ! systemctl is-active --quiet agent; then

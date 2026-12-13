@@ -6,11 +6,16 @@
 // manifest such as package.json names the package, and so does the new commit of a
 // branch that an action follows. An indirect package comes with the weekly refresh
 // of the lock files, or with an override while the packages that ask for it allow
-// no fix. Every update, a major one too, and the weekly refresh of the lock files
-// from versions a week old, merge on their own once every check passes; the
-// refresh of a package manager that can't keep to that age waits for the
-// maintainer. Updates of what the users run are committed as fix(deps) and lead to
-// a patch release, updates of the tools as chore(deps).
+// no fix. Its fix keeps the week where the refresh keeps it, so it comes one to two
+// weeks after its release, on the first Monday when it is a week old, and with the
+// refresh of Composer on the next Monday at any age. That is intended: the refresh
+// moves every indirect package at once, and its week guards against a version
+// published from a hijacked account (decision 1286 of the blueprint). Every update,
+// a major one too, and the weekly refresh of the lock files from versions a week
+// old, merge on their own once every required check passes, that of Composer with
+// versions of any age; the refresh of any other package manager that can't keep to
+// that age waits for the maintainer. Updates of what the users run are committed as
+// fix(deps) and lead to a patch release, updates of the tools as chore(deps).
 // Renovate keeps no issue open: what waits for the maintainer is a pull request,
 // and its warnings and errors reach the issue "Renovate logs problems".
 // https://github.com/Dennis-Otto/repo-blueprint
@@ -55,6 +60,10 @@
   prHourlyLimit: 0,
   // The tools of the tests are kept current as well.
   ignorePaths: ["**/node_modules/**", "**/vendor/**"],
+  // The fix of a vulnerability of a package that a manifest names comes at once, on
+  // any day, in a pull request of its own, and merges once every required check
+  // passes; that of an indirect package keeps the week of the refresh of the lock
+  // files (decision 1286 of the blueprint).
   vulnerabilityAlerts: {
     minimumReleaseAge: null,
     schedule: ["at any time"],
@@ -154,8 +163,10 @@
       // fix of a vulnerability of a package that a manifest names still comes at
       // once, as neither applies to it; that of an indirect one comes with this
       // refresh, or with an override while the packages that ask for it allow no
-      // fix. The check dependency-review holds the refresh when a younger version
-      // comes anyway, and the branch bot keeps it up to date with main.
+      // fix. The week holds for such a fix too, so that it comes one to two weeks
+      // after its release (decision 1286 of the blueprint). The check
+      // dependency-review holds the refresh when a younger version comes anyway, and
+      // the branch bot keeps it up to date with main.
       matchManagers: ["npm", "pip-compile"],
       matchUpdateTypes: ["lockFileMaintenance"],
       minimumReleaseAge: "7 days",
