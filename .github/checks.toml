@@ -562,7 +562,8 @@ unread (decision 0143)."""
 title = "The age of what the refresh of the lock files brings"
 problem = """Renovate's weekly refresh of the lock files adds a version released less than
 a week ago, or one whose release PyPI or the registry of npm doesn't name, or it changes
-a file whose versions the check can't date; or it replaces a version that `main` has
+a file whose versions the check can't date, such as a `package.json` in any other way
+than by taking out entries of its `overrides`; or it replaces a version that `main` has
 with an older one, or one that `main` got less than a week ago; the log names each
 one."""
 why = """The refresh merges by itself only from versions at least a week old, as every
@@ -574,7 +575,11 @@ project asks for one, such as the fix of a vulnerability in `package.json`, or w
 the compile of the refresh failed. npm's refresh resolves each range anew and can't
 keep a young version of `main` within the range, such as the fix of a vulnerability;
 it would take that fix back, also once the fix is a week old, so the check holds it
-for as long as it does. The refresh of Composer passes with versions of any age:
+for as long as it does. A `package.json` from which the refresh only takes out entries
+of `overrides`, as Renovate does with an override that the refresh made needless
+(decision 1112), passes: the `package-lock.json` beside it shows each version that npm
+takes without them, and the check dates those (decision 1297). The refresh of
+Composer passes with versions of any age:
 whoever publishes a version sets its time in `composer.lock`, so nothing dates it, and
 the summary of the check names each one (decision 0174)."""
 fix = """Nothing to do. For a young version that the refresh adds: run the check again

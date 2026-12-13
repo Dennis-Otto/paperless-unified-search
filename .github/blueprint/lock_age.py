@@ -10,10 +10,14 @@ that new, a compile that failed, or a lock file of another package manager. It a
 the registry when each version that the pull request adds was released, PyPI for the
 lock files of pip-compile and the registry of npm for package-lock.json, whose dates
 the registries set and no author can choose; a version that it can't date, or a
-changed file whose versions it can't read, holds the refresh as well. A version of
-main that the refresh replaces only with versions released before it, such as the fix
-of a vulnerability that npm's refresh resolves back, holds it for as long as it does,
-however old that version is.
+changed file whose versions it can't read, holds the refresh as well. A package.json
+from which the refresh only takes out entries of its overrides, as `blueprint.py
+npm-overrides --fix` does with those that the refresh made needless (decision 1112),
+passes when a package-lock.json is beside it: each version that npm takes without them
+is in that lock file, whose versions the check dates (decision 1297). Any other change
+of a package.json holds the refresh. A version of main that the refresh replaces only
+with versions released before it, such as the fix of a vulnerability that npm's
+refresh resolves back, holds it for as long as it does, however old that version is.
 
 The refresh of Composer merges by itself with versions of any age (decision 0174):
 Composer has no cooldown, and the time of a version in composer.lock comes from
@@ -42,6 +46,7 @@ from blueprint.diagrams import git
 from blueprint.locks import AGE, NoAnswer, lock_files, read_pins
 
 NPM_LOCK = "package-lock.json"
+NPM_MANIFEST = "package.json"
 COMPOSER_LOCK = "composer.lock"
 # The branch of the refresh of Composer, by the rule of .github/renovate-blueprint.json5.
 COMPOSER_BRANCH = "renovate/composer-lock-file-maintenance"
@@ -159,14 +164,65 @@ READERS: dict[str, Callable[[str | None], set[tuple[str, str]] | None]] = {
 }
 
 
+def manifest(text: str | None) -> dict[str, Any] | None:
+    """A package.json as an object of JSON; none for a file that is missing, that is
+    no JSON or whose JSON is no object."""
+    if text is None:
+        return None
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def same(old: object, new: object) -> bool:
+    """Whether two values of JSON are the same, as JSON: true is no 1, unlike in
+    Python, while the order of the keys of an object doesn't count."""
+    return json.dumps(old, sort_keys=True) == json.dumps(new, sort_keys=True)
+
+
+def fewer(old: object, new: object) -> bool:
+    """Whether new is old, or old with entries taken out at any depth: an object of
+    JSON with no key that old lacks, and no value that differs from that of old but
+    by entries taken out."""
+    if same(old, new):
+        return True
+    if not isinstance(old, dict) or not isinstance(new, dict):
+        return False
+    return all(key in old and fewer(old[key], value) for key, value in new.items())
+
+
+def overrides_removed(root: Path, base: str, name: str) -> bool:
+    """Whether HEAD changes the package.json name of base only by taking out entries of
+    its overrides, the whole object or some of its entries, nested ones too, with a
+    package-lock.json beside it in HEAD: npm takes nothing then that the lock file
+    doesn't show, and the check dates the versions of the lock file. A file that the
+    check can't read, an entry that comes or changes, and any other change don't
+    count."""
+    old = manifest(show(root, base, name))
+    new = manifest(show(root, "HEAD", name))
+    lock = PurePosixPath(name).with_name(NPM_LOCK).as_posix()
+    if old is None or new is None or same(old, new):
+        return False
+    if show(root, "HEAD", lock) is None or not isinstance(old.get("overrides"), dict):
+        return False
+    rest = [
+        {key: value for key, value in data.items() if key != "overrides"}
+        for data in (old, new)
+    ]
+    return same(*rest) and fewer(old["overrides"], new.get("overrides", {}))
+
+
 def added(
     root: Path, base: str, composer: bool = False
 ) -> tuple[list[Added], list[str]]:
     """The versions that HEAD adds to the lock files of base, those of base that it
     replaces with another version of the same package, and the problems of the files
     whose versions the check can't read: each file that the refresh changes is a lock
-    file of pip-compile, of npm or, in the refresh of Composer, of Composer, or the
-    check can't tell what it brings."""
+    file of pip-compile, of npm or, in the refresh of Composer, of Composer, or a
+    package.json beside a package-lock.json from which the refresh only takes out
+    entries of its overrides, or the check can't tell what it brings."""
     changed = sorted(
         filter(None, git(root, "diff", "--name-only", "-z", base, "HEAD").split("\0"))
     )
@@ -180,6 +236,12 @@ def added(
             manager = "npm"
         elif composer and PurePosixPath(name).name == COMPOSER_LOCK:
             manager = "composer"
+        elif PurePosixPath(name).name == NPM_MANIFEST and overrides_removed(
+            root, base, name
+        ):
+            # Renovate's task takes out an override that the refresh made needless
+            # (decision 1112): what npm takes without it is in the lock file beside it.
+            continue
         else:
             problems.append(
                 f"{name}: the refresh changes it, and the check can't date the "
