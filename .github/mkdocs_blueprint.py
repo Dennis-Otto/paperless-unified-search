@@ -359,9 +359,9 @@ def on_config(config: Any) -> None:
     if (
         isinstance(config.nav, list)
         and automated(config) is not None
-        and not listed_in(config.nav, website.AUTOMATION)
+        and not website.listed_in(config.nav, website.AUTOMATION)
     ):
-        add_to_menu(config.nav, website.AUTOMATION)
+        website.add_to_menu(config.nav, website.AUTOMATION)
 
 
 class Languages(NamedTuple):
@@ -1361,9 +1361,6 @@ def not_found(output: str, config: Any) -> str:
 # blueprint/website.py writes from the workflows at every build (AUTOMATION there):
 # the hooks add it to the files and the menu of the website, serve its pictures and
 # fold the section of each workflow.
-# The page of the menu after which the page of the automation comes, when the menu
-# of a project doesn't name it.
-SECURITY = "security.md"
 
 # The section of a workflow in the HTML of the page: its heading, the only kind that
 # the page has at this level, without the link to it that the extension toc puts in
@@ -1387,35 +1384,6 @@ def automated(config: Any) -> Path | None:
     ):
         return None
     return folder
-
-
-def listed_in(nav: Any, page: str) -> bool:
-    """Whether the menu nav, or an entry of it, names page."""
-    if isinstance(nav, dict):
-        return any(listed_in(entry, page) for entry in nav.values())
-    if isinstance(nav, list):
-        return any(listed_in(entry, page) for entry in nav)
-    return bool(nav == page)
-
-
-def add_to_menu(nav: list[Any], page: str) -> None:
-    """Put page into the menu nav after the security design, wherever the menu has
-    it, or at its end. The entry is the page alone, so that the menu shows its
-    title in the language of each website."""
-    items, index = place(nav, SECURITY) or (nav, len(nav) - 1)
-    items.insert(index + 1, page)
-
-
-def place(nav: list[Any], page: str) -> tuple[list[Any], int] | None:
-    """The list of the menu nav that names page as an entry of its own, and where."""
-    for index, entry in enumerate(nav):
-        if entry == page or (isinstance(entry, dict) and page in entry.values()):
-            return nav, index
-        for value in entry.values() if isinstance(entry, dict) else ():
-            found = place(value, page) if isinstance(value, list) else None
-            if found:
-                return found
-    return None
 
 
 def automation_pages(folder: Path, config: Any) -> dict[str, str]:

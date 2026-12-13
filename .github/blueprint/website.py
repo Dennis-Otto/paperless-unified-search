@@ -1980,6 +1980,189 @@ def items_of(items: list[dict[str, Any]]) -> tuple[Item, ...]:
     )
 
 
+# The page after which the page of the automation joins a menu that doesn't name it,
+# wherever the menu has it, or the end of the menu.
+SECURITY = "security.md"
+# The title of a page that the menu names without one: its first heading.
+HEADING = re.compile(r"<h1\b[^>]*>(?P<text>.*?)</h1>", re.S | re.I)
+
+
+def listed_in(nav: Any, page: str) -> bool:
+    """Whether the menu nav, or an entry of it, names page."""
+    if isinstance(nav, dict):
+        return any(listed_in(entry, page) for entry in nav.values())
+    if isinstance(nav, list):
+        return any(listed_in(entry, page) for entry in nav)
+    return bool(nav == page)
+
+
+def add_to_menu(nav: list[Any], page: str) -> None:
+    """Put page into the menu nav after the security design, wherever the menu has
+    it, or at its end. The entry is the page alone, so that the menu shows its
+    title in the language of each website."""
+    items, index = place(nav, SECURITY) or (nav, len(nav) - 1)
+    items.insert(index + 1, page)
+
+
+def place(nav: list[Any], page: str) -> tuple[list[Any], int] | None:
+    """The list of the menu nav that names page as an entry of its own, and where."""
+    for index, entry in enumerate(nav):
+        if entry == page or (isinstance(entry, dict) and page in entry.values()):
+            return nav, index
+        for value in entry.values() if isinstance(entry, dict) else ():
+            found = place(value, page) if isinstance(value, list) else None
+            if found:
+                return found
+    return None
+
+
+def read_config(path: Path) -> dict[str, Any]:
+    """The configuration of MkDocs in the file path, with the one that its INHERIT
+    names beneath it, as MkDocs merges them: a mapping key by key, any other value
+    in place of the one beneath. A tag of YAML, such as !ENV, which only the
+    generator resolves, reads as nothing."""
+    # PyYAML, as for the workflows.
+    import yaml
+
+    class Loader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):  # type: ignore[misc]
+        """A loader that reads every tag as nothing."""
+
+    Loader.add_multi_constructor("", lambda loader, suffix, node: None)
+    data = yaml.load(path.read_text(encoding="utf-8"), Loader=Loader)
+    config = data if isinstance(data, dict) else {}
+    parent = config.pop("INHERIT", None)
+    if not isinstance(parent, str):
+        return config
+    return merged(read_config(path.parent / parent), config)
+
+
+def merged(below: dict[str, Any], above: dict[str, Any]) -> dict[str, Any]:
+    """above over below, a mapping key by key, as INHERIT of MkDocs merges them."""
+    result = dict(below)
+    for key, value in above.items():
+        if isinstance(value, dict) and isinstance(result.get(key), dict):
+            result[key] = merged(result[key], value)
+        else:
+            result[key] = value
+    return result
+
+
+def plugin_of(config: dict[str, Any], name: str) -> dict[str, Any] | None:
+    """The settings of the plugin name in the configuration, {} for one without,
+    None when it doesn't name the plugin or turns it off."""
+    plugins = config.get("plugins")
+    entries = plugins.items() if isinstance(plugins, dict) else []
+    if isinstance(plugins, list):
+        entries = [
+            next(iter(entry.items())) if isinstance(entry, dict) else (entry, {})
+            for entry in plugins
+        ]
+    for key, value in entries:
+        if key == name:
+            settings = value if isinstance(value, dict) else {}
+            return None if settings.get("enabled") is False else settings
+    return None
+
+
+def menus_of(config: dict[str, Any], site: Path, base: str) -> Menus | None:
+    """The menus of the website in site, whose address is base, as read_menus reads
+    them, from the nav of its configuration: the title of each entry, in a further
+    language as nav_translations of the i18n plugin translates it, or the first
+    heading of the page that the entry names alone; its path, as the website has
+    it in each language; and the description in the head of the page. A page that
+    the website lacks, and a link to another website, stays out, and the page of
+    the automation joins it as the hooks add it. None without a nav."""
+    nav = config.get("nav")
+    if not isinstance(nav, list):
+        return None
+    nav = json.loads(json.dumps(nav))
+    if (site / AUTOMATION.replace(".md", ".html")).is_file() and not listed_in(
+        nav, AUTOMATION
+    ):
+        add_to_menu(nav, AUTOMATION)
+    name = str(config.get("site_name") or "")
+    summary = config.get("site_description")
+    i18n = plugin_of(config, "i18n")
+    languages = [
+        language
+        for language in (i18n or {}).get("languages") or []
+        if isinstance(language, dict) and language.get("build", True)
+    ]
+    default = next(
+        (str(one["locale"]) for one in languages if one.get("default")),
+        str((config.get("theme") or {}).get("language") or "en"),
+    )
+    items = nav_items(nav, site, base, "", {}, str(summary or ""))
+    menus = {default: Menu(name, summary, items)}
+    further = {}
+    for language in languages:
+        locale = str(language.get("locale"))
+        if locale == default:
+            continue
+        words = language.get("nav_translations") or {}
+        described = language.get("site_description", summary)
+        menus[locale] = Menu(
+            str(language.get("site_name") or name),
+            described,
+            nav_items(nav, site, base, f"{locale}/", words, str(described or "")),
+        )
+        further[locale] = str(language.get("name") or locale)
+    return menus, default, further
+
+
+def nav_items(
+    nav: list[Any],
+    site: Path,
+    base: str,
+    folder: str,
+    words: dict[str, str],
+    summary: str,
+) -> tuple[Item, ...]:
+    """The items of a menu of the language whose pages are in folder, from the
+    entries of nav, with their titles translated by words. A page whose head
+    describes it with summary, the description of the website, as a home page does,
+    has none of its own."""
+    found: list[Item] = []
+    for entry in nav:
+        title, target = (
+            next(iter(entry.items())) if isinstance(entry, dict) else (None, entry)
+        )
+        title = None if title is None else str(words.get(str(title), title))
+        if isinstance(target, list):
+            children = nav_items(target, site, base, folder, words, summary)
+            found.append(Section(str(title), children))
+            continue
+        if not isinstance(target, str) or re.match(r"[a-z][a-z0-9+.-]*:", target):
+            continue
+        url = folder + page_of(target)
+        page = site / url
+        if not page.is_file():
+            continue
+        text = page.read_text(encoding="utf-8")
+        head = text.partition("</head>")[0]
+        meta = META_DESCRIPTION.search(head)
+        description = (attributes(meta[0]).get("content") or "") if meta else ""
+        description = "" if html.unescape(description) == summary else description
+        heading = HEADING.search(text)
+        shown = title or (
+            html.unescape(re.sub(r"<[^>]*>", "", heading["text"])).strip()
+            if heading
+            else url
+        )
+        found.append(Entry(shown, url, urljoin(base, url), html.unescape(description)))
+    return tuple(found)
+
+
+def page_of(source: str) -> str:
+    """The path on the website of the page of Markdown at source in docs/, as MkDocs
+    writes it without addresses in the style of folders: guide.html for guide.md,
+    and decisions/index.html for decisions/README.md."""
+    stem = source.removesuffix(".md")
+    if posixpath.basename(stem) == "README":
+        stem = posixpath.join(posixpath.dirname(stem), "index")
+    return f"{stem}.html"
+
+
 def finish(site: Path, base: str, menus: Menus | None = None) -> list[str]:
     """Finish the website in site, whose address is base, after its build: take the
     pages that no search engine lists out of its sitemaps, copy the sitemap of a

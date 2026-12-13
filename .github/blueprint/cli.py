@@ -115,7 +115,16 @@ from blueprint.fixes import (
 )
 from blueprint.fixes import keep as keep_fixes
 from blueprint.github import Api, GitHubError, Json, current_repo
-from blueprint.migrate import KEEP, migrate, move_lines, moved_lines, unlisted
+from blueprint.migrate import (
+    BY_HAND,
+    KEEP,
+    Migration,
+    Move,
+    migrate,
+    move_lines,
+    moved_lines,
+    unlisted,
+)
 from blueprint.notices import third_party_notices
 from blueprint.outage import (
     check_unavailable,
@@ -1185,11 +1194,13 @@ def migrate_command(arguments: argparse.Namespace, root: Path) -> int:
         return removed_command(arguments.since, root)
     ci = os.environ.get("GITHUB_ACTIONS") == "true"
     found = migrate(root, arguments.fix)
+    by_hand = migrate(root, arguments.fix and arguments.by_hand, BY_HAND)
+    left = [] if arguments.fix and arguments.by_hand else by_hand
     named = moved_lines(root)
     pages = [item for item in named if item.fixable]
     if arguments.fix:
         move_lines(root, pages)
-    for migration in found:
+    for migration in [*found, *by_hand]:
         print(f"{migration.path}: {migration.summary}")
     for item in named:
         print(item.describe())
@@ -1206,14 +1217,16 @@ def migrate_command(arguments: argparse.Namespace, root: Path) -> int:
             f"such as one about the history of the project, says `{KEEP}` in a "
             "comment; `blueprint.py checklist` lists the lines until then."
         )
-    moves = len(found) + len(pages)
+    moves = len(found) + len(pages) + len(by_hand) - len(left)
     if arguments.fix or not moves:
-        print(
-            f"{moves} move(s) of a release done in the files of the project."
-            if moves
-            else "The files of the project have what the releases of the blueprint moved."
-        )
-        return 0
+        if moves or not left:
+            print(
+                f"{moves} move(s) of a release done in the files of the project."
+                if moves
+                else "The files of the project have what the releases of the blueprint "
+                "moved."
+            )
+        return by_hand_left(left, root, ci)
     if ci:
         for migration in found:
             print(
@@ -1231,6 +1244,28 @@ def migrate_command(arguments: argparse.Namespace, root: Path) -> int:
         "through this check. How a project declines: "
         "https://github.com/Dennis-Otto/repo-blueprint/blob/main/docs/"
         "troubleshooting.md#a-release-moves-a-file-of-the-project"
+    )
+    by_hand_left(left, root, ci)
+    return 1
+
+
+def by_hand_left(left: list[Migration | Move], root: Path, ci: bool) -> int:
+    """1 when a move of a file that runs code is left, with the command that makes it
+    and in the CI an annotation of the file; 0 when none is left. No bot commits such
+    a file unread (decision 0142), so a person runs the command and reads what it
+    wrote before they commit it (decision 0143)."""
+    if not left:
+        return 0
+    paths = ", ".join(dict.fromkeys(migration.path for migration in left))
+    for migration in left if ci else ():
+        print(
+            f"::error file={migration.path},title=Files of the project::"
+            f"{migration.summary}"
+        )
+    print(
+        f"{command(root)} migrate --fix --by-hand moves {paths} as well, which runs "
+        "code at every build, so no bot commits it: read what the command wrote "
+        "before you commit it."
     )
     return 1
 
@@ -1908,6 +1943,9 @@ def website_command(arguments: argparse.Namespace, root: Path) -> int:
                 file=sys.stderr,
             )
             return 2
+        if menus is None and arguments.nav:
+            config = website.read_config(root / arguments.nav)
+            menus = website.menus_of(config, root / arguments.site, arguments.site_url)
         done = website.finish(root / arguments.site, arguments.site_url, menus)
         for step in done:
             print(f"{step}.")
@@ -3344,6 +3382,12 @@ def add_pages_parsers(
         help="move it in those files",
     )
     migrate_parser.add_argument(
+        "--by-hand",
+        action="store_true",
+        help="with --fix, also move the files that run code, such as mkdocs.yml, which "
+        "no bot commits: read what it wrote before you commit it",
+    )
+    migrate_parser.add_argument(
         "--since",
         type=Path,
         metavar="OWNED",
@@ -3468,6 +3512,11 @@ def add_website_parser(
         "--menu",
         help="a file of JSON with the menu of each language, from which llms.txt "
         "comes, unless the website has one",
+    )
+    finish_parser.add_argument(
+        "--nav",
+        help="the configuration of MkDocs, such as mkdocs.yml, whose nav gives the "
+        "menu of each language instead of --menu",
     )
 
 

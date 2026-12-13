@@ -1296,13 +1296,19 @@ outside a page, such as a comment under `.github/`, is a warning and fails nothi
 why = """The files of the blueprint in the update count on that move, and an update never
 overwrites a file of the project. Without it the repository stays behind every new one,
 a feature of the release stays off without a word, and a page that names a removed file
-shows a broken badge or a link that leads nowhere."""
+shows a broken badge or a link that leads nowhere. A file that runs code, such as
+`mkdocs.yml`, is one that no bot commits unread, so its move waits for a person."""
 fix = """Move it with the command, then commit what changed (in the blueprint itself, the
 tool is `blueprint.py` without `.github/`). A project that declines the move of a label
 writes a comment behind its line `group = "decision"`, and a line that keeps the name of
 a removed file, such as one about the history of the project, says `blueprint: keep`
-in a comment:"""
-commands = ["python3 .github/blueprint.py migrate --fix"]
+in a comment. The move of a file that runs code, such as `mkdocs.yml`, which the log
+names with `migrate --fix --by-hand`, is yours: run the second command, read what it
+wrote and commit it:"""
+commands = [
+  "python3 .github/blueprint.py migrate --fix",
+  "python3 .github/blueprint.py migrate --fix --by-hand",
+]
 docs = "https://github.com/Dennis-Otto/repo-blueprint/blob/main/docs/troubleshooting.md#a-release-moves-a-file-of-the-project"
 autofix = ["{blueprint} migrate --fix"]
 # MOVABLE and PAGES of blueprint/migrate.py.

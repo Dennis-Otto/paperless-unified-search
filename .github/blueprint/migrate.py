@@ -5,7 +5,8 @@ migrations of Copier would need --trust, which the blueprint never asks for. So 
 release that needs such a file changed names the change here, as text that becomes
 other text. The step *Files of the project* of scripts/check.sh finds what is left to
 move, and `migrate --fix` moves it: the pull request of an update brings this code and
-fails the step, and the fix bot commits the move onto that pull request. Each migration
+fails the step, and the fix bot commits the move onto that pull request, unless the file runs code, which
+a person moves with `migrate --fix --by-hand` and commits. Each migration
 stays here for a repository that updates later, whatever version it comes from, and
 finds nothing once its text has moved. A project that declines one says so in the file,
 as each migration describes, and is left alone.
@@ -345,6 +346,15 @@ MIGRATIONS: tuple[Migration | Move, ...] = (
 # brings (decision 0142), so they join MIGRATIONS in the next release, once every
 # repository knows their paths.
 NEXT: tuple[Migration | Move, ...] = ()
+# The configuration of MkDocs, which belongs to the project and runs code at every
+# build: its hooks, and the plugins and extensions that it names.
+MKDOCS = "mkdocs.yml"
+# The migrations of a file that runs code, such as MKDOCS, which no bot commits unread
+# (decision 0142): the step Files of the project fails the update with the command,
+# `migrate --fix --by-hand`, which a person runs, and they read what it wrote before
+# they commit it (decision 0143). The move of every website to Zensical brings the
+# first, for mkdocs.yml (#872).
+BY_HAND: tuple[Migration | Move, ...] = ()
 
 
 def migrate(
