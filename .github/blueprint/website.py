@@ -1,6 +1,6 @@
 """The steps of a website that need no generator: the page of the automation, which
-is written before the build, and the sitemaps and the map of the website for AI
-assistants, llms.txt, which are finished after it.
+is written before the build, and the pages, the sitemaps and the map of the website
+for AI assistants, llms.txt, which are finished after it.
 
 The hooks of .github/mkdocs_blueprint.py take these steps in every build of MkDocs,
 with what the build knows; blueprint.py website takes them for a build with another
@@ -8,6 +8,8 @@ generator, such as Zensical, which runs no hooks of MkDocs (decision 0166):
 
     python3 blueprint.py website automation DIR --site-name NAME ...
                                             the page of the automation into DIR
+    python3 blueprint.py website pages SITE --site-url URL --repository URL
+                                            fit every page of SITE, as the hooks do
     python3 blueprint.py website finish SITE --site-url URL [--menu FILE]
                                             the sitemaps and llms.txt of SITE
 """
@@ -17,14 +19,17 @@ from __future__ import annotations
 import gzip
 import html
 import json
+import posixpath
 import re
 import shutil
+import struct
+import subprocess
 import tomllib
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, NamedTuple
-from urllib.parse import unquote, urlparse
+from urllib.parse import quote, unquote, urljoin, urlparse, urlsplit
 
 # ---------------------------------------------------------- the page of the automation
 
@@ -750,6 +755,967 @@ def automation_page(
             lines += [f"- **{words[key]}:** {value}" for key, value in facts if value]
             lines.append("")
     return "\n".join(lines)
+
+
+# ------------------------------------------------------------- the pages of the website
+
+# The steps that fit each page of the website once the generator wrote its HTML: the
+# diagrams of its ```mermaid blocks, which the search leaves out, the pictures that it
+# shows from main of its own repository from the checkout, pictures that follow the
+# scheme the reader picks, videos in place of GIFs, pictures that load as the reader
+# comes to them, no badges, a description of its own, the full addresses of its
+# versions in other languages, the preview of the repository on its home page and the
+# version of the latest release in the link to the repository. The hooks of MkDocs take
+# them while MkDocs writes each page; `blueprint.py website pages` takes them over the
+# pages of site/ for a generator that runs no hooks of MkDocs (decision 0166).
+
+# The tags of HTML that the steps read; a value in quotes may hold a >.
+TAG = r"(?:[^>\"']|\"[^\"]*\"|'[^']*')*"
+IMAGE = re.compile(rf"<img\b{TAG}>", re.I)
+SOURCE = re.compile(rf"<source\b{TAG}>", re.I)
+PICTURE = re.compile(
+    rf"<picture\b{TAG}>(?P<inside>(?:(?!</picture>).)*?)</picture>", re.S | re.I
+)
+ATTRIBUTE = re.compile(
+    r"(?P<name>[^\s=/>\"']+)"
+    r"(?:\s*=\s*(?:\"(?P<double>[^\"]*)\"|'(?P<single>[^']*)'|(?P<bare>[^\s>\"']+)))?"
+)
+# The endings of the address of a picture that Material shows in one scheme alone.
+SCHEMES = ("#only-light", "#only-dark")
+# A file of docs/ in a further language, such as images/diagrams/NAME.de.svg, which
+# the i18n plugin serves for the pages of that language without its suffix, at
+# de/images/diagrams/NAME.svg.
+LOCALIZED = re.compile(
+    r"(?P<path>.+)\.(?P<language>[a-z]{2}(?:[-_][A-Za-z]{2,4})*)(?P<ending>\.[^./]+)"
+)
+# The start of an SVG, whose root names its width and height, in the bytes that are
+# read of it.
+SVG_HEAD = 1024
+SVG_ROOT = re.compile(rb"\s*(?:<\?xml[^>]*>\s*)?<svg\s[^>]*")
+SVG_LENGTHS = tuple(
+    re.compile(rb"\s" + name + rb"\s*=\s*([\"'])(?P<length>\d+(?:\.\d+)?)(?:px)?\1")
+    for name in (b"width", b"height")
+)
+# The pictures beside a video, NAME.webp or NAME.png, that show until it plays.
+POSTERS = (".webp", ".png")
+# The width that an <img> names, as a browser reads it: a number, which with a % is a
+# part of the column, and nothing of what follows, such as the px of 396px.
+NAMED_WIDTH = re.compile(r"\s*(?P<number>\d+(?:\.\d+)?)(?P<percent>%?)")
+# A picture of the repository that a page shows from main, as a README names it so
+# that it shows wherever the README does, such as on PyPI or in the store of an app:
+# github.com/OWNER/NAME/raw/main/PATH, its blob/main/PATH?raw=true, and
+# raw.githubusercontent.com/OWNER/NAME/main/PATH, also from HEAD or refs/heads/main.
+# The website serves it from the checkout, in this folder, so that a pull request
+# that adds a screenshot shows it on the website too: the privacy plugin would
+# download it from main, which doesn't have it before the merge.
+CHECKOUT = "assets/images/repository"
+BRANCHES = ("main", "HEAD")
+# Whether git tracks a file, which main then has once the change is merged: git
+# lists the path that follows, as it is, or nothing.
+TRACKED = ("git", "--literal-pathspecs", "ls-files", "-z", "--")
+# The characters of a path that its address on the website keeps as they are.
+UNQUOTED = "/@+:"
+# The diagrams that a page still draws live, from a ```mermaid block, whose sources
+# the search leaves out: a search for "token" would show "flowchart LR admin([..."
+# as its text.
+MERMAID_BLOCK = re.compile(r'<pre class="mermaid"(?=>)')
+# The badges of a README, such as those of shields.io, of a workflow or of the
+# Scorecard: the website shows none. The privacy plugin would download each once,
+# as the build sees it, so the website would show a status that is long gone. A
+# button whose address names badges, such as those of My Home Assistant at
+# .../badges/hacs_repository.svg, shows no status and stays.
+BADGE = re.compile(
+    r"https?://(?:img\.shields\.io/|api\.reuse\.software/badge/"
+    r"|[^\s\"'<>]*/badge(?:\.svg)?(?=$|[?#]))",
+    re.I,
+)
+LINKED_IMAGE = re.compile(rf"<a\b{TAG}>\s*(?P<image><img\b{TAG}>)\s*</a>", re.I)
+EMPTY = re.compile(rf"<p\b{TAG}>\s*</p>\n?")
+# The first paragraph of a page, from which a page without a description in its
+# front matter takes the description that search engines and preview cards show, of
+# DESCRIPTION characters at most. A paragraph of links alone, such as the line that
+# leads to the version in another language, describes nothing.
+LINK = re.compile(r"<a\b[^>]*>.*?</a>", re.S)
+PARAGRAPH = re.compile(r"<p>(?P<inside>(?:(?!</p>).)*?)</p>", re.S)
+DESCRIPTION = 160
+# The designed preview of the repository, which GitHub shows for a link to it, where
+# the website serves it, and the tags of the head that name the picture of a preview
+# card, which the home page of each language takes from it instead of the card that
+# the social plugin drew: that one shows the name of the website twice and cuts its
+# description. The inner pages keep their cards, whose titles are their own, and the
+# home page keeps the text of its picture (og:image:alt and twitter:image:alt), which
+# names the project as the preview does.
+PREVIEW = ".github/social-preview.png"
+SERVED_PREVIEW = "assets/images/social-preview.png"
+PREVIEW_TAG = re.compile(
+    rf'<meta\b(?={TAG}\bproperty="(?:og:image(?::(?!alt")\w+)?|twitter:image)")'
+    rf"{TAG}>\n?",
+    re.I,
+)
+TWITTER_CARD = 'property="twitter:card"'
+# The tag that keeps a page out of search engines, which the steps give the head of a
+# page that no search engine lists.
+UNLISTED = '<meta name="robots" content="noindex, follow">'
+# The links in the head of a page, such as those to its versions in other languages.
+HEAD_LINK = re.compile(rf"<link\b{TAG}>", re.I)
+# The search index of every language, which the search plugin writes, and beside it
+# that of each language, which the hooks write: search/search_index.de.json.
+SEARCH_INDEX = "search/search_index.json"
+# The script that gives the search of a page the index of its language. Material
+# asks for every, search/search_index.json from the folder of the website, before
+# the scripts of the website run; the script in the head of the page asks for own,
+# the index of the page's language, in its place, and leaves every other request as
+# it is.
+SEARCH_SCRIPT = (
+    "<script>(function(){{"
+    "var a=new URL({every},location.href).href,b=new URL({own},location.href).href,"
+    "o=XMLHttpRequest.prototype.open;"
+    "XMLHttpRequest.prototype.open=function(m,u){{var r=[].slice.call(arguments);"
+    "if(new URL(String(u),location.href).href===a)r[1]=b;return o.apply(this,r)}}"
+    "}})()</script>"
+)
+# The link to the repository in the header of Material, whose attribute
+# data-md-component="source" has the script of Material ask the API of GitHub for the
+# numbers of the repository, once in each session: that failed on a website without a
+# release, and a network that many share hit the limit of the API. The steps take the
+# attribute away and write the version of the latest release into the link, read from
+# git at the build.
+SOURCE_LINK = re.compile(
+    r'(?P<link><a\b[^>]*?\bclass="md-source")\s+data-md-component="source"'
+    r'(?P<name>[^>]*>.*?<div class="md-source__repository">.*?)(?=\s*</div>)',
+    re.S,
+)
+# A stable version as release-please writes it, such as 1.2.0 and not 1.3.0-beta.1.
+STABLE = re.compile(r"\d+\.\d+\.\d+")
+# The newest stable release before the commit of the build, such as v1.2.0 and not
+# v1.3.0-beta.1, by the tag that git describes it with.
+NEWEST_RELEASE = (
+    "git",
+    "describe",
+    "--tags",
+    "--abbrev=0",
+    "--match",
+    "v[0-9]*",
+    "--exclude",
+    "*-*",
+)
+# The content of a page in the theme of Material, which the steps over site/ fit, and
+# the description in the head of a page.
+ARTICLE = '<article class="md-content__inner'
+ARTICLE_END = "</article>"
+HTML_TAG = re.compile(rf"<html\b{TAG}>", re.I)
+META_DESCRIPTION = re.compile(rf'<meta\b(?={TAG}\bname="description"){TAG}>', re.I)
+# The front matter of a page in docs/, whose description and robots the steps over
+# site/ read.
+FRONT_MATTER = re.compile(r"\A-{3}[ \t]*\n(?P<yaml>.*?)\n(?:\.{3}|-{3})[ \t]*\n", re.S)
+
+
+@dataclass
+class Where:
+    """Where a page is: its folder on the website and that of its source, the name
+    of the folder of the sources, and the files of the website by their paths on it,
+    each with the path of the file that it is made from.
+
+    For the pictures from the checkout: the repository of the website on GitHub,
+    OWNER/NAME or "", the folder of its checkout, None where nothing may serve from
+    it, and the path of the page's source, which a warning names. What the steps take
+    from the checkout goes into served, by its path on the website, with the path of
+    its file, and what they warn about into warnings, which fail a strict build.
+    """
+
+    folder: str
+    source: str
+    docs: str
+    found: dict[str, str]
+    repository: str = ""
+    root: Path | None = None
+    page: str = ""
+    served: dict[str, str] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
+
+    def find(self, src: str) -> str | None:
+        """The path on the website of the file that src names, when the website has
+        that file.
+
+        MkDocs leads the path of a picture of Markdown from the page on the website,
+        but leaves that of HTML as the source names it: from the folder of its
+        source, which for guide.de.md in de/ is not the folder of the page, or from
+        the root of the repository, as a README names docs/images/NAME.png. A
+        picture in a further language, docs/images/NAME.de.png, is the one that the
+        i18n plugin serves for the pages of that language, at de/images/NAME.png.
+        """
+        bases = [(src, self.folder), (src, self.source)]
+        if src.startswith(f"{self.docs}/"):
+            bases.append((src.removeprefix(f"{self.docs}/"), ""))
+        for moved in (False, True):
+            for path, folder in bases:
+                target = local(path, folder, self.found, moved=moved)
+                if target is not None:
+                    return target
+        return None
+
+    def address(self, src: str) -> str:
+        """src as the page on the website reaches its file, with its ending such as
+        #only-dark; src as it is when the website lacks that file."""
+        target = self.find(src)
+        if target is None or local(src, self.folder, self.found) is not None:
+            return src
+        ending = re.search(r"[?#].*", src)
+        return relative(target, self.folder) + (ending[0] if ending else "")
+
+
+def fit_content(html_text: str, where: Where) -> tuple[str, int]:
+    """Fit the content of a page to the website: the diagrams of its ```mermaid
+    blocks, which the search leaves out, no badges, the pictures that it shows from
+    main of its own repository from the checkout, pictures that follow the scheme
+    the reader picks, such as those of its diagrams, videos in place of GIFs, and
+    pictures that load as the reader comes to them. The content, and the number of
+    the ```mermaid blocks that it draws live."""
+    html_text, diagrams = MERMAID_BLOCK.subn(r"\g<0> data-search-exclude", html_text)
+    html_text = without_badges(html_text)
+    html_text = from_checkout(html_text, where)
+    html_text = PICTURE.sub(lambda m: themed(m, where), html_text)
+    html_text = IMAGE.sub(lambda m: video(m[0], where), html_text)
+    return lazy(html_text, where), diagrams
+
+
+def attributes(tag: str) -> dict[str, str | None]:
+    """The attributes of a tag of HTML by their names, each with its value as the
+    tag has it; None for one without a value, such as controls."""
+    inside = re.sub(r"^<[\w-]+|/?>$", "", tag)
+    found: dict[str, str | None] = {}
+    for match in ATTRIBUTE.finditer(inside):
+        values = (match["double"], match["single"], match["bare"])
+        found[match["name"].lower()] = next((v for v in values if v is not None), None)
+    return found
+
+
+def element(name: str, attrs: dict[str, str | None]) -> str:
+    """The opening tag of an element of HTML with these attributes."""
+    parts = [name]
+    for key, value in attrs.items():
+        parts.append(
+            key if value is None else f'{key}="{value.replace(chr(34), "&quot;")}"'
+        )
+    return f"<{' '.join(parts)}>"
+
+
+def local(
+    src: str, folder: str, found: dict[str, str], *, moved: bool = False
+) -> str | None:
+    """The path on the website of the file that src names from a page in folder,
+    when the website has that file; with moved, of the file in a further language
+    that the i18n plugin serves without its suffix, such as images/NAME.de.svg at
+    de/images/NAME.svg."""
+    path = src.split("#")[0].split("?")[0]
+    if not path or re.match(r"[a-z][a-z0-9+.-]*:|/", path, re.I):
+        return None
+    target = posixpath.normpath(posixpath.join(folder, path))
+    localized = LOCALIZED.fullmatch(target) if moved else None
+    if localized is not None:
+        target = f"{localized['language']}/{localized['path']}{localized['ending']}"
+    return target if target in found else None
+
+
+def relative(target: str, folder: str) -> str:
+    """The address of a file of the website from a page in folder."""
+    return posixpath.relpath(target, folder or ".")
+
+
+def repository_of(repo_url: str) -> str:
+    """The repository of the website on GitHub, OWNER/NAME, from its repo_url; ""
+    for a repository elsewhere or none."""
+    address = urlsplit(repo_url)
+    name = address.path.strip("/").removesuffix(".git")
+    if address.scheme in ("http", "https") and address.hostname == "github.com":
+        return name if name.count("/") == 1 else ""
+    return ""
+
+
+def path_on_main(url: str, repository: str) -> str | None:
+    """The path in the repository of the file that url shows from main of the
+    website's own repository on GitHub, OWNER/NAME, such as screenshots/settings.png;
+    None for any other address, and for a path out of the repository. url is as the
+    tag of HTML has it, such as with &amp; for &."""
+    address = urlsplit(html.unescape(url))
+    segments = address.path.split("/")[1:]
+    if address.scheme != "https":
+        return None
+    if address.hostname == "github.com" and segments[2:3] == ["raw"]:
+        rest = segments[3:]
+    elif address.hostname == "github.com" and segments[2:3] == ["blob"]:
+        rest = segments[3:] if "raw=true" in address.query.split("&") else []
+    elif address.hostname == "raw.githubusercontent.com":
+        rest = segments[2:]
+    else:
+        return None
+    if not repository or "/".join(segments[:2]).lower() != repository.lower():
+        return None
+    if rest[:2] == ["refs", "heads"]:
+        rest = rest[2:]
+    if len(rest) < 2 or rest[0] not in BRANCHES:
+        return None
+    path = posixpath.normpath(unquote("/".join(rest[1:])))
+    return None if path in (".", "..") or path.startswith(("../", "/")) else path
+
+
+def tracked(root: Path, path: str) -> bool | None:
+    """Whether git tracks the file at path in the repository at root, so that main
+    has it once the change is merged; None without git or outside a repository,
+    where nothing can tell."""
+    try:
+        listed = subprocess.run(
+            (*TRACKED, path),
+            cwd=root,
+            capture_output=True,
+            check=False,
+            text=True,
+            encoding="utf-8",
+        )
+    except OSError:
+        return None
+    return bool(listed.stdout) if listed.returncode == 0 else None
+
+
+def servable(root: Path, path: str) -> tuple[bool | None, bool]:
+    """Whether git tracks path in the repository at root, as tracked() tells, and
+    whether the website may serve it: a file that git tracks, inside the
+    repository, so that no symbolic link publishes a file from outside it."""
+    known = tracked(root, path)
+    source = (root / path).resolve()
+    inside = source.is_file() and source.is_relative_to(root.resolve())
+    return known, bool(known) and inside
+
+
+def serve(path: str, root: Path, where: Where) -> None:
+    """Serve the file at path in the repository at root on the website, in CHECKOUT,
+    with the video and the posters beside a GIF that git tracks, which the website
+    shows in its place.
+
+    Each file of the website is named by its path there, so that it takes the
+    place of no file of docs/, whose path in docs/ may be the same.
+    """
+    names = [path]
+    if path.lower().endswith(".gif"):
+        stem = path[: -len(".gif")]
+        beside = (f"{stem}{ending}" for ending in (".mp4", *POSTERS))
+        names += [name for name in beside if servable(root, name)[1]]
+    for name in names:
+        where.served[f"{CHECKOUT}/{name}"] = str(root / name)
+        where.found[f"{CHECKOUT}/{name}"] = str(root / name)
+
+
+def checked_out(url: str, where: Where) -> str:
+    """The address from the page of the picture that url shows from main of the
+    website's own repository, as the website serves it from the checkout: a file
+    of docs/ as the website has it, any other one in CHECKOUT, once git tracks it.
+
+    url stays as it is for any other picture, and without git or a checkout, which
+    the privacy plugin then downloads; one that git doesn't track warns, which fails
+    a strict build, as main would lack it once the change is merged.
+    """
+    path = path_on_main(url, where.repository)
+    if path is None or where.root is None:
+        return url
+    target = where.find(path) if path.startswith(f"{where.docs}/") else None
+    if target is None:
+        target = f"{CHECKOUT}/{path}"
+    if target not in where.found:
+        known, allowed = servable(where.root, path)
+        if known is None:
+            return url
+        if not allowed:
+            where.warnings.append(
+                f"{where.page} shows {url}, a file that git doesn't track in "
+                "the repository, so that the picture would be missing on main: add "
+                "it with git add, or correct its address."
+            )
+            return url
+        serve(path, where.root, where)
+    fragment = urlsplit(url).fragment
+    address = quote(relative(target, where.folder), safe=UNQUOTED)
+    return address + (f"#{fragment}" if fragment else "")
+
+
+def from_checkout(html_text: str, where: Where) -> str:
+    """Show the pictures that the page shows from main of its own repository, in
+    <img> and in each candidate of the srcset of a <source>, from the checkout."""
+
+    def candidates(srcset: str) -> str:
+        shown = []
+        for candidate in srcset.split(","):
+            words = candidate.split()
+            if words:
+                words[0] = checked_out(words[0], where)
+            shown.append(" ".join(words))
+        return ", ".join(shown)
+
+    def tag(match: re.Match[str], name: str, key: str) -> str:
+        attrs = attributes(match[0])
+        value = attrs.get(key)
+        if not value:
+            return match[0]
+        changed = candidates(value) if key == "srcset" else checked_out(value, where)
+        if changed == value:
+            return match[0]
+        return element(name, {**attrs, key: changed})
+
+    html_text = IMAGE.sub(lambda m: tag(m, "img", "src"), html_text)
+    return SOURCE.sub(lambda m: tag(m, "source", "srcset"), html_text)
+
+
+def themed(match: re.Match[str], where: Where) -> str:
+    """Show a <picture> with a picture for each scheme as two pictures.
+
+    GitHub picks the picture of <source media="(prefers-color-scheme: dark)"> by the
+    scheme of the reader's system, but the reader of the website can switch it, which
+    a <picture> doesn't follow. The website shows each picture with #only-light or
+    #only-dark, which Material shows in that scheme alone, and the other one never
+    loads. A path from the source of the page, or from the root of the repository
+    as a README names docs/images/NAME.png, leads to the same picture on the
+    website. Any other <picture> stays as it is.
+    """
+    image = IMAGE.search(match["inside"])
+    if image is None:
+        return match[0]
+    attrs = attributes(image[0])
+    chosen = {"light": attrs.get("src"), "dark": None}
+    for source in SOURCE.finditer(match["inside"]):
+        source_attrs = attributes(source[0])
+        media = re.sub(r"\s+", "", source_attrs.get("media") or "")
+        named = re.fullmatch(r"\(prefers-color-scheme:(light|dark)\)", media)
+        srcset = (source_attrs.get("srcset") or "").split(",")[0].split()
+        if named and srcset:
+            chosen[named[1]] = srcset[0]
+    if not chosen["light"] or not chosen["dark"]:
+        return match[0]
+    pictures = []
+    for scheme, ending in zip(("light", "dark"), SCHEMES, strict=True):
+        src = where.address(str(chosen[scheme]).split("#")[0])
+        pictures.append(element("img", {**attrs, "src": src.split("#")[0] + ending}))
+    return "".join(pictures)
+
+
+def size(path: str) -> tuple[int, int] | None:
+    """The width and the height of a PNG, a GIF or a WebP, from its first bytes, or
+    of an SVG that names them in pixels at the start of its root, as the pictures
+    of the diagrams do."""
+    with open(path, "rb") as file:
+        head = file.read(SVG_HEAD)
+    root = SVG_ROOT.match(head)
+    if root is not None:
+        return svg_size(root[0])
+    head = head[:30]
+    if head.startswith(b"\x89PNG\r\n\x1a\n") and head[12:16] == b"IHDR":
+        width, height = struct.unpack(">II", head[16:24])
+        return width, height
+    if head[:6] in (b"GIF87a", b"GIF89a"):
+        width, height = struct.unpack("<HH", head[6:10])
+        return width, height
+    if head[:4] != b"RIFF" or head[8:12] != b"WEBP" or len(head) < 30:
+        return None
+    # The three kinds of WebP: lossy, lossless, and extended, such as an animation.
+    chunk = head[12:16]
+    if chunk == b"VP8 ":
+        width, height = struct.unpack("<HH", head[26:30])
+        return width & 0x3FFF, height & 0x3FFF
+    if chunk == b"VP8L":
+        bits = int.from_bytes(head[21:25], "little")
+        return (bits & 0x3FFF) + 1, (bits >> 14 & 0x3FFF) + 1
+    if chunk == b"VP8X":
+        width = int.from_bytes(head[24:27], "little") + 1
+        return width, int.from_bytes(head[27:30], "little") + 1
+    return None
+
+
+def svg_size(root: bytes) -> tuple[int, int] | None:
+    """The width and the height that the root of an SVG names in pixels."""
+    lengths = [length.search(root) for length in SVG_LENGTHS]
+    if lengths[0] is None or lengths[1] is None:
+        return None
+    return round(float(lengths[0]["length"])), round(float(lengths[1]["length"]))
+
+
+def video(tag: str, where: Where) -> str:
+    """Show a GIF with a video beside it, NAME.mp4, as that video.
+
+    GitHub shows the GIF, the website the video, which is a third of its size and
+    loads only once the reader scrolls to it: the script of the blueprint plays it
+    while it is in view, muted and in a loop as the GIF, and the reader can pause it.
+    NAME.webp or NAME.png beside it shows until it plays, and the text of the GIF
+    names it.
+
+    The video stands where the GIF stood: in the scheme alone that its address names,
+    which the stylesheet of the blueprint hides in the other one, and as wide as the
+    width that its <img> names; the size of the file gives its shape until it loads.
+    """
+    attrs = attributes(tag)
+    src = attrs.get("src") or ""
+    target = where.find(src)
+    folder, found = where.folder, where.found
+    if target is None or not target.lower().endswith(".gif"):
+        return tag
+    stem = target[: -len(".gif")]
+    if f"{stem}.mp4" not in found:
+        return tag
+    only = next((ending[1:] for ending in SCHEMES if src.endswith(ending)), None)
+    shown: dict[str, str | None] = {
+        "class": f"blueprint-video blueprint-{only}" if only else "blueprint-video",
+        "src": relative(f"{stem}.mp4", folder),
+    }
+    poster = next((f"{stem}{end}" for end in POSTERS if f"{stem}{end}" in found), None)
+    if poster is not None:
+        shown["poster"] = relative(poster, folder)
+    dimensions = size(found[target])
+    if dimensions is not None:
+        shown["width"], shown["height"] = map(str, dimensions)
+    named = NAMED_WIDTH.match(attrs.get("width") or "")
+    if named is not None:
+        shown["style"] = f"width:{named['number']}{named['percent'] or 'px'}"
+    for flag in ("controls", "muted", "loop", "playsinline"):
+        shown[flag] = None
+    shown["preload"] = "none"
+    for name, shown_as in (("alt", "aria-label"), ("title", "title")):
+        if attrs.get(name):
+            shown[shown_as] = attrs[name]
+    return f"{element('video', shown)}</video>"
+
+
+def lazy(html_text: str, where: Where) -> str:
+    """Load the pictures of a page as the reader comes to them.
+
+    The first picture loads first, as the largest part of the page that a reader
+    sees at once; every other one waits until it comes near the screen, and one for
+    the other scheme never comes. A PNG or a GIF of the website gets its width and
+    height, so that the page doesn't shift while it loads. A picture that says how
+    it loads stays as it is.
+    """
+    first = True
+
+    def load(match: re.Match[str]) -> str:
+        nonlocal first
+        attrs = attributes(match[0])
+        was_first, first = first, False
+        if "loading" in attrs:
+            return match[0]
+        src = attrs.get("src") or ""
+        target = where.find(src)
+        if target is not None:
+            attrs["src"] = src = where.address(src)
+        if target is not None and "width" not in attrs and "height" not in attrs:
+            dimensions = size(where.found[target])
+            if dimensions is not None:
+                attrs["width"], attrs["height"] = map(str, dimensions)
+        if was_first and not src.endswith(SCHEMES):
+            attrs["fetchpriority"] = "high"
+        else:
+            attrs["loading"] = "lazy"
+            attrs["decoding"] = "async"
+        return element("img", attrs)
+
+    return IMAGE.sub(load, html_text)
+
+
+def without_badges(html_text: str) -> str:
+    """Take the badges of a README out of the page, with their links, and the
+    paragraph that held nothing else.
+
+    GitHub shows them as they are now; the website would show each as the build
+    downloaded it, a release or a result of the checks that is long gone.
+    """
+
+    def badge(tag: str) -> bool:
+        return bool(BADGE.match(attributes(tag).get("src") or ""))
+
+    html_text = LINKED_IMAGE.sub(lambda m: "" if badge(m["image"]) else m[0], html_text)
+    html_text = IMAGE.sub(lambda m: "" if badge(m[0]) else m[0], html_text)
+    return EMPTY.sub("", html_text)
+
+
+def description_of(html_text: str) -> str:
+    """The description of a page that search engines and preview cards show: the
+    start of its first paragraph with words, or "" for a page without one.
+
+    Every page had the description of the website, so search engines saw the same
+    text for each; the home page of each language keeps it.
+    """
+    for paragraph in PARAGRAPH.finditer(html_text):
+        # A paragraph of pictures or of links alone describes nothing.
+        words = re.sub(r"<[^>]*>", "", LINK.sub("", paragraph["inside"]))
+        if re.search(r"\w", words):
+            text = " ".join(
+                html.unescape(re.sub(r"<[^>]*>", "", paragraph["inside"])).split()
+            )
+            # MkDocs writes it into an attribute as it is.
+            return shorten(text.replace('"', "'"), DESCRIPTION)
+    return ""
+
+
+def shorten(text: str, limit: int) -> str:
+    """text, or as many of its words as fit into limit characters with an ellipsis."""
+    if len(text) <= limit:
+        return text
+    words = text[:limit].rsplit(" ", 1)[0].rstrip(",;:")
+    return f"{words}…"
+
+
+def picture_files(html_text: str) -> list[str]:
+    """The pictures of html_text, each by the name of its file, such as
+    analysis-light.webp for images/analysis-light.webp#only-light."""
+    names = []
+    for match in IMAGE.finditer(html_text):
+        src = attributes(match[0]).get("src") or ""
+        names.append(posixpath.basename(re.split(r"[?#]", src, maxsplit=1)[0]))
+    return names
+
+
+def article(output: str) -> str:
+    """The content of a page in its theme, without the pictures of the theme around
+    it, such as the logo in the header and in the drawer; the whole page when the
+    theme puts its content in no article of Material."""
+    start = output.find(ARTICLE)
+    end = output.rfind(ARTICLE_END)
+    return output[start:end] if -1 < start < end else output
+
+
+def unlisted_head(output: str) -> str:
+    """The page with the tag in its head that keeps it out of search engines, which
+    it gets once."""
+    if UNLISTED in output.partition("</head>")[0]:
+        return output
+    return output.replace("</head>", f"{UNLISTED}</head>", 1)
+
+
+def previewed(output: str, address: str, dimensions: tuple[int, int]) -> str:
+    """A home page whose link shows the preview of the repository at the full
+    address, of these dimensions, in place of the picture of the card that the
+    social plugin drew.
+
+    A link preview needs the full address of the picture. Without the plugin, as
+    in a preview on a computer without Cairo or on a website that turned it off,
+    the page gets the tags of the picture alone, and the card of Twitter that
+    shows it large.
+    """
+    width, height = dimensions
+    tags = {
+        "og:image": address,
+        "og:image:type": "image/png",
+        "og:image:width": str(width),
+        "og:image:height": str(height),
+        "twitter:image": address,
+    }
+    if TWITTER_CARD not in output:
+        tags["twitter:card"] = "summary_large_image"
+    head = "".join(
+        f'<meta property="{name}" content="{html.escape(value)}" />\n'
+        for name, value in tags.items()
+    )
+    return PREVIEW_TAG.sub("", output).replace("</head>", f"{head}</head>", 1)
+
+
+def versions(
+    output: str,
+    here: str,
+    translated: set[str],
+    default: str,
+    copy: str | None = None,
+) -> str:
+    """Name the versions in other languages of the page at the full address here
+    with their full addresses, and the version of default, the default language,
+    once more for every other language.
+
+    Search engines take only a full address, and x-default for the readers of a
+    language that the website lacks. Only a language of translated has a version of
+    its own: one that shows the page of the default language, untranslated, is no
+    version. A page with no other version names none. copy is the full address of
+    the page of the default language, or "" when the website lacks it, for a page
+    that only shows that one untranslated: such a page names no versions, even when
+    another further language has translated the page, and names that address as its
+    canonical one.
+    """
+    named = {}
+    for match in HEAD_LINK.finditer(output):
+        attrs = attributes(match[0])
+        language = attrs.get("hreflang")
+        if attrs.get("rel") == "alternate" and language in translated:
+            named[str(language)] = urljoin(here, attrs.get("href") or "")
+    if default in named and len(named) > 1 and copy is None:
+        named["x-default"] = named[default]
+    else:
+        named = {}
+    tags = "".join(
+        f'<link rel="alternate" href="{href}" hreflang="{language}">'
+        for language, href in named.items()
+    )
+
+    def replace(match: re.Match[str]) -> str:
+        nonlocal tags
+        attrs = attributes(match[0])
+        if attrs.get("rel") == "alternate" and attrs.get("hreflang"):
+            # The links of the languages, all in place of the first one.
+            written, tags = tags, ""
+            return written
+        # A project may have named another page as canonical, such as the one that
+        # replaced a page that moved; only the page itself becomes the original.
+        if (
+            attrs.get("rel") == "canonical"
+            and copy
+            and urljoin(here, attrs.get("href") or "") == here
+        ):
+            return element("link", {**attrs, "href": copy})
+        return match[0]
+
+    return HEAD_LINK.sub(replace, output)
+
+
+def search_in_language(output: str, folder: str, language: str) -> str:
+    """Let the search of a page in folder find the pages of its language: the script
+    of SEARCH_SCRIPT gives it the index of that language, which the hooks write.
+
+    One index held every language: an English search found the German pages too,
+    often first, and the German one the English pages that have a German version.
+    """
+    every = relative(SEARCH_INDEX, folder)
+    own = relative(SEARCH_INDEX.replace(".json", f".{language}.json"), folder)
+    script = SEARCH_SCRIPT.format(every=json.dumps(every), own=json.dumps(own))
+    return output.replace("</head>", f"{script}</head>", 1)
+
+
+def source_facts(output: str, version: str) -> str:
+    """The link to the repository in the header and in the menu of a phone, without
+    the attribute that has the script of Material ask GitHub for its numbers, and
+    with version, that of the latest release, as that script would show it."""
+    facts = ""
+    if version:
+        facts = (
+            '<ul class="md-source__facts">'
+            '<li class="md-source__fact md-source__fact--version">'
+            f"{html.escape(version)}</li></ul>"
+        )
+    return SOURCE_LINK.sub(lambda match: match["link"] + match["name"] + facts, output)
+
+
+def released(root: Path) -> str:
+    """The tag of the stable version that release-please wrote to the manifest at
+    root, such as v1.2.0, or "" for none, the first 0.0.0 or one it can't read.
+
+    The commit of a release already has its version there, while the workflow
+    of the release only signs and pushes its tag a while after the build starts.
+    """
+    try:
+        manifest = json.loads(
+            (root / ".release-please-manifest.json").read_text(encoding="utf-8")
+        )
+    except OSError:
+        return ""
+    except ValueError:
+        return ""
+    version = manifest.get(".") if isinstance(manifest, dict) else None
+    if isinstance(version, str) and STABLE.fullmatch(version) and version != "0.0.0":
+        return f"v{version}"
+    return ""
+
+
+def newest_release(root: Path) -> str:
+    """The tag of the newest stable release in the repository at root, such as
+    v1.2.0, or "" without one, without the history or without git: the version
+    of release-please's manifest, else the newest stable tag.
+
+    The Docs workflow checks the repository out with its whole history and tags.
+    """
+    manifested = released(root)
+    if manifested:
+        return manifested
+    try:
+        described = subprocess.run(
+            NEWEST_RELEASE,
+            cwd=root,
+            capture_output=True,
+            check=False,
+            text=True,
+            encoding="utf-8",
+        )
+    except OSError:
+        return ""
+    return described.stdout.strip() if described.returncode == 0 else ""
+
+
+# ------------------------------------------------------ the pages of site/, after a build
+
+
+def front_matter(path: Path) -> dict[str, Any]:
+    """The front matter of the page of Markdown at path, {} for a page without one,
+    without its file or with one that is no mapping of YAML."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    match = FRONT_MATTER.match(text)
+    if match is None:
+        return {}
+    # PyYAML, as for the workflows.
+    import yaml
+
+    try:
+        data = yaml.load(
+            match["yaml"], Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+        )
+    except yaml.YAMLError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def source_of(page: str, docs: Path) -> Path:
+    """The page of Markdown in docs that the page of the website at the path page,
+    such as guide.html or decisions/index.html, is made from: guide.md, and
+    decisions/index.md or the decisions/README.md that stands in its place."""
+    stem = page.removesuffix(".html")
+    if posixpath.basename(stem) == "index":
+        readme = docs / posixpath.dirname(stem) / "README.md"
+        index = docs / f"{stem}.md"
+        return readme if readme.is_file() and not index.is_file() else index
+    return docs / f"{stem}.md"
+
+
+def language_of(path: Path) -> str:
+    """The language of the page at path, from the lang of its <html>; "" without
+    the page or without its language."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    match = HTML_TAG.search(text)
+    return (attributes(match[0]).get("lang") or "") if match else ""
+
+
+def fit_pages(
+    site: Path, root: Path, docs: Path, repo_url: str = "", site_url: str = ""
+) -> list[str]:
+    """Fit every page of the website in site, after a build with a generator that
+    runs no hooks of MkDocs, as the hooks fit each page while MkDocs writes it: the
+    steps of fit_content in its content, the description from its first paragraph
+    unless its front matter in docs has one, the tag that keeps a page out of search
+    engines when its front matter says noindex, the full addresses of its versions
+    in other languages, the preview of the repository in root on the home page and
+    the version of its latest release in the link to the repository. The pictures
+    that the pages show from the checkout are copied from root into site.
+
+    The repository is the one of repo_url on GitHub, and site_url the address of
+    the website, without which the head of a page names no full address. It reads
+    only site, the front matter in docs and the files of root, and a second run
+    changes nothing. What it did, one step on each line, and each warning on a line
+    of its own that starts with WARNING.
+    """
+    fitting = Fitting(
+        site,
+        root,
+        docs,
+        repository_of(repo_url),
+        site_url,
+        language_of(site / INDEX),
+        newest_release(root),
+    )
+    preview = root / PREVIEW
+    if site_url and preview.is_file():
+        fitting.preview = size(str(preview))
+        (site / SERVED_PREVIEW).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(preview, site / SERVED_PREVIEW)
+    fitted = [name for name in fitting.pages() if fit_page(name, fitting)]
+    done = [f"{len(fitted)} page(s) of the website fitted"]
+    if fitting.diagrams:
+        done.append(f"{fitting.diagrams} diagram(s) drawn live left out of the search")
+    if fitting.served:
+        done.append(f"{fitting.served} picture(s) served from the checkout")
+    return done + [f"WARNING {warning}" for warning in fitting.warnings]
+
+
+@dataclass
+class Fitting:
+    """What fit_pages knows of the website: its folder, the checkout, the folder of
+    the pages of Markdown, its repository on GitHub, its address, its default
+    language, the version of its latest release, and the dimensions of the preview
+    of the repository that it serves; and what the steps did so far."""
+
+    site: Path
+    root: Path
+    docs: Path
+    repository: str
+    site_url: str
+    language: str
+    version: str
+    preview: tuple[int, int] | None = None
+    found: dict[str, str] = field(default_factory=dict)
+    diagrams: int = 0
+    served: int = 0
+    warnings: list[str] = field(default_factory=list)
+
+    def pages(self) -> list[str]:
+        """The pages of the website by their paths on it, after every file of it
+        has its place in found."""
+        self.found = {
+            path.relative_to(self.site).as_posix(): str(path)
+            for path in sorted(self.site.rglob("*"))
+            if path.is_file()
+        }
+        return [name for name in self.found if name.endswith(".html")]
+
+
+def fit_page(name: str, fitting: Fitting) -> bool:
+    """Fit the page of the website at the path name, as fit_pages describes;
+    whether it is a page of the theme, with an article, which the steps fit."""
+    path = fitting.site / name
+    output = path.read_text(encoding="utf-8")
+    start = output.find(ARTICLE)
+    end = output.rfind(ARTICLE_END)
+    if not -1 < start < end:
+        return False
+    source = source_of(name, fitting.docs).relative_to(fitting.docs).as_posix()
+    meta = front_matter(fitting.docs / source)
+    where = Where(
+        posixpath.dirname(name),
+        posixpath.dirname(source),
+        fitting.docs.name,
+        fitting.found,
+        fitting.repository,
+        fitting.root,
+        source,
+    )
+    content, drawn = fit_content(output[start:end], where)
+    fitting.diagrams += drawn
+    fitting.warnings += where.warnings
+    for target, file in where.served.items():
+        (fitting.site / target).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(file, fitting.site / target)
+    fitting.served += len(where.served)
+    output = output[:start] + content + output[end:]
+    head, closing, body = output.partition("</head>")
+    description = "" if name == INDEX else str(meta.get("description") or "")
+    description = description or ("" if name == INDEX else description_of(content))
+    if description:
+        head = META_DESCRIPTION.sub(
+            lambda m: element("meta", {**attributes(m[0]), "content": description}),
+            head,
+            count=1,
+        )
+    output = head + closing + body
+    if "noindex" in str(meta.get("robots", "")).lower():
+        output = unlisted_head(output)
+    if fitting.site_url and fitting.language:
+        named = {
+            str(attrs.get("hreflang"))
+            for attrs in map(attributes, HEAD_LINK.findall(head))
+            if attrs.get("rel") == "alternate" and attrs.get("hreflang")
+        }
+        here = urljoin(fitting.site_url, name)
+        output = versions(output, here, named, fitting.language)
+    address = urljoin(fitting.site_url, SERVED_PREVIEW)
+    # A home page that shows the preview already keeps the order of its tags.
+    shown = f'property="og:image" content="{html.escape(address)}"' in head
+    if name == INDEX and fitting.preview is not None and not shown:
+        output = previewed(output, address, fitting.preview)
+    output = source_facts(output, fitting.version)
+    path.write_text(output, encoding="utf-8", newline="\n")
+    return True
 
 
 # ------------------------------------------------ the sitemaps and the map of the website

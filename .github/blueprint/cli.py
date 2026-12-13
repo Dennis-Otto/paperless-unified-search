@@ -1882,7 +1882,19 @@ def site_check_command(arguments: argparse.Namespace, root: Path) -> int:
 
 def website_command(arguments: argparse.Namespace, root: Path) -> int:
     """A step of the website that needs no generator: the page of the automation
-    before the build, or the sitemaps and llms.txt after it (decision 0166)."""
+    before the build, or the pages, the sitemaps and llms.txt after it (decision
+    0166)."""
+    if arguments.action == "pages":
+        done = website.fit_pages(
+            root / arguments.site,
+            root,
+            root / arguments.docs,
+            arguments.repository,
+            arguments.site_url,
+        )
+        for step in done:
+            print(step if step.startswith("WARNING ") else f"{step}.")
+        return 1 if any(step.startswith("WARNING ") for step in done) else 0
     if arguments.action == "finish":
         try:
             menus = (
@@ -3384,7 +3396,7 @@ def add_website_parser(
         "website",
         help="the steps of the website that need no generator, which the hooks of "
         "MkDocs take in every build: the page of the automation before the build, "
-        "the sitemaps and llms.txt after it",
+        "the pages, the sitemaps and llms.txt after it",
     )
     website_actions = website_parser.add_subparsers(dest="action", required=True)
     automation_parser = website_actions.add_parser(
@@ -3415,6 +3427,30 @@ def add_website_parser(
         default="docs",
         help="the folder of the project's pages, whose own page of the automation "
         "takes the place of the one of the workflows (default: docs)",
+    )
+    pages_parser = website_actions.add_parser(
+        "pages",
+        help="fit every page of the built website as the hooks of MkDocs fit them: "
+        "pictures from the checkout, for each scheme, videos for GIFs, lazy loading, "
+        "no badges, descriptions, the addresses of the languages, the preview and "
+        "the version of the latest release; fails on a picture that git doesn't track",
+    )
+    pages_parser.add_argument(
+        "site", help="the folder that the generator built the website into"
+    )
+    pages_parser.add_argument(
+        "--site-url", default="", help="the address of the website"
+    )
+    pages_parser.add_argument(
+        "--repository",
+        default="",
+        help="the address of the repository, such as https://github.com/owner/name",
+    )
+    pages_parser.add_argument(
+        "--docs",
+        default="docs",
+        help="the folder of the pages of Markdown, whose front matter the steps read "
+        "(default: docs)",
     )
     finish_parser = website_actions.add_parser(
         "finish",
