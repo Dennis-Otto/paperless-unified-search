@@ -225,7 +225,7 @@ jobs:
       # npm keeps the packages of the spelling check in its cache, under a key of their
       # lock file, and installs them from there. Only with changed documents, the only
       # runs that install them, so that there is always a cache to save.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: ${{ !cancelled() && steps.documents.outputs.changed == 'true' }}
         continue-on-error: true
         with:
