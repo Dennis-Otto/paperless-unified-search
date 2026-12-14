@@ -27,6 +27,7 @@ import {
 	filesFolder,
 	openSearch,
 	resultGroup,
+	results,
 	search,
 	signIn,
 	waitForViewer,
@@ -89,10 +90,10 @@ async function searchAndOpen(browser, session, size) {
 		// Paperless ranks, read out as its title, then its date and its excerpt as text, as
 		// a screen reader reads them. Otherwise the error shows what the group holds.
 		const group = resultGroup(page, 'Paperless documents')
-		const results = group.getByRole('link')
-		await results.first().waitFor()
-		const result = results.and(page.getByRole('link', { name: RESULT, exact: true }))
-		if (await results.count() !== 1 || await result.count() !== 1) {
+		const found = results(group)
+		await found.first().waitFor()
+		const result = results(group, { name: RESULT, exact: true })
+		if (await found.count() !== 1 || await result.count() !== 1) {
 			throw new Error(`Paperless documents should hold only the result ${JSON.stringify(RESULT)}, but hold:\n${await group.ariaSnapshot()}`)
 		}
 
@@ -137,7 +138,7 @@ async function searchAlways(browser, session, size) {
 		})
 		await openSearch(page)
 		await search(page, (input) => input.fill(TERM))
-		await resultGroup(page, 'Paperless documents').getByRole('link', { name: RESULT, exact: true }).waitFor()
+		await results(resultGroup(page, 'Paperless documents'), { name: RESULT, exact: true }).waitFor()
 		console.log(`Search dialog on a ${size.name} after choosing to always search Paperless: ${TITLE} without the switch.`)
 	} catch (error) {
 		throw new Error(`On a ${size.name}, with the choice to always search Paperless, at ${page.url()}: ${error.message}`, { cause: error })

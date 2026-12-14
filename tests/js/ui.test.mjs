@@ -6,11 +6,12 @@
 // openSearch of tests/e2e/ui.mjs, the step of the checks in the browser that opens the
 // search of Nextcloud and waits until it can search (#223). flow.mjs shows that it does
 // so in a real Nextcloud; this shows the order of its steps without a browser. And
-// filesFolder, the address at which the checks open a folder in Files (#469).
+// filesFolder, the address at which the checks open a folder in Files (#469), and
+// results, which finds the results of the search as links or as options (#578).
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { BASE_URL, filesFolder, groupName, openSearch } from '../e2e/ui.mjs'
+import { BASE_URL, filesFolder, groupName, openSearch, results } from '../e2e/ui.mjs'
 
 const PROVIDERS = 'http://nextcloud/ocs/v2.php/search/providers?from=%2Fsettings%2Fuser'
 const CONTACTS = 'http://nextcloud/contactsmenu/contacts'
@@ -192,4 +193,42 @@ test('takes no other group for the one it waits for', function() {
 	assert.doesNotMatch('More from Files and folders', groupName('Files'))
 	assert.doesNotMatch('Files', groupName('Fil.s'))
 	assert.doesNotMatch('Recent Files', groupName('Files'))
+})
+
+// A stand-in for a locator of Playwright, as far as results reaches, that describes what
+// it finds in words.
+function described(what) {
+	return {
+		what,
+		or: (other) => described(`${what}, or ${other.what}`),
+		filter: ({ hasNot }) => described(`${what} without ${hasNot.what}`),
+	}
+}
+
+test('finds a result as a link, as up to Nextcloud 35.0.4, or as an option without a link, as from 35.0.5 and 36 on', function() {
+	const asked = []
+	const page = { getByRole: (role) => described(`a ${role}`) }
+	const group = {
+		page: () => page,
+		getByRole(role, options) {
+			asked.push([role, options])
+			return described(`each ${role} of the group`)
+		},
+	}
+	const name = { name: 'Mobile viewer test', exact: true }
+	assert.equal(results(group, name).what, 'each link of the group, or each option of the group without a link')
+	assert.deepEqual(asked, [['link', name], ['option', name]])
+})
+
+test('finds every result of the group without a name', function() {
+	const asked = []
+	const group = {
+		page: () => ({ getByRole: (role) => described(`a ${role}`) }),
+		getByRole(role, options) {
+			asked.push([role, options])
+			return described(role)
+		},
+	}
+	results(group)
+	assert.deepEqual(asked, [['link', {}], ['option', {}]])
 })
