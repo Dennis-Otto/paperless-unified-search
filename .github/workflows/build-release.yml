@@ -334,7 +334,8 @@ jobs:
       # end-to-end test of the project, test/e2e.mjs; Linux gives
       # it the virtual screen of xvfb and the sandbox that AppArmor otherwise keeps.
       - name: Start the installed app
-        timeout-minutes: 5
+        # The whole end-to-end test grows with the project, and macOS runners are the slowest.
+        timeout-minutes: 15
         run: |
           if [[ "$RUNNER_OS" == Linux ]]; then
             sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
