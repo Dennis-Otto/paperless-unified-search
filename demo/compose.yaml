@@ -17,7 +17,7 @@
 name: paperless-unified-search-demo
 
 x-nextcloud: &nextcloud
-  image: nextcloud:35.0.3-apache@sha256:8b59ac6b521409e84ae084429f1cc9e4b381aa39d836ac38f7a03e9fb913fd9f
+  image: nextcloud:35.0.4-apache@sha256:f5c16074b7ddf0b82f2a66083470067198480dfdf20eb3026b832cb0b70922f0
   restart: unless-stopped
   volumes:
     - nextcloud_html:/var/www/html
@@ -28,7 +28,7 @@ services:
   # The database of Nextcloud. SQLite would lock up whenever the background jobs and a
   # request write at the same time, as at the first run of the jobs after the install.
   postgres:
-    image: postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+    image: postgres:19.0-alpine@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
     restart: unless-stopped
     environment:
       POSTGRES_DB: nextcloud
@@ -48,7 +48,7 @@ services:
       retries: 60
 
   redis:
-    image: redis:8.12.1-alpine@sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434
+    image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     restart: unless-stopped
     volumes:
       - redis_data:/data

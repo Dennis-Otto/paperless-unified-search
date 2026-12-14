@@ -225,7 +225,7 @@ jobs:
       # npm keeps the packages of the spelling check in its cache, under a key of their
       # lock file, and installs them from there. Only with changed documents, the only
       # runs that install them, so that there is always a cache to save.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: ${{ !cancelled() && steps.documents.outputs.changed == 'true' }}
         continue-on-error: true
         with:
@@ -237,7 +237,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 5
         env:
-          VALE: jdkato/vale:v3.29.0@sha256:6cc1dc7b094ff1d93cee6af6a7ae7e46edf5a81fa4eb775e01e05bda0f2260a9
+          VALE: jdkato/vale:v3.30.0@sha256:b244c694c7e609acbba61c5b405d67e77aea7895fe58384d89a43919152c5e56
         run: |
           mapfile -d '' -t files < "$RUNNER_TEMP/documents"
           npm ci --prefix .github/prose --ignore-scripts --no-audit --no-fund

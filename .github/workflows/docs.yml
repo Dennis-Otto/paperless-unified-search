@@ -136,12 +136,12 @@ jobs:
       # package. Its cache keeps only the wheels that it built from source, under a
       # key of the lock file: pre-built ones download faster than a cache restores
       # them.
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: steps.site.outputs.build == 'true'
         timeout-minutes: 5
         with:
           # renovate: datasource=pypi depName=uv
-          version: "0.13.10"
+          version: "0.13.13"
           enable-cache: true
           prune-cache: true
           cache-dependency-glob: .github/docs-requirements.txt
@@ -257,7 +257,7 @@ jobs:
       # axe-core finds, and each page that scrolls sideways at 375 px, that
       # .github/a11y-accepted.toml doesn't accept, with its page and how to fix it, in
       # the summary and as annotations, and fails the check.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 5
         with:

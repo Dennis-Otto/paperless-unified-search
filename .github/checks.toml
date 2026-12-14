@@ -1194,8 +1194,8 @@ why = """The release stays a draft with its signed tag until each of its install
 built and attested, so nobody gets this version, and no installed app updates to it."""
 fix = """When the log shows a hiccup of GitHub or npm, re-run the failed jobs of this run,
 which finishes the draft. Otherwise fix the build in a pull request with a `fix:` title,
-whose check `installers` builds them on every system first; the fix ships with the next
-release. Once that is out, delete the old draft by hand with
+and build them on every system first with the workflow Installers by hand on its branch,
+`gh workflow run installers.yml --ref BRANCH`; the fix ships with the next release. Once that is out, delete the old draft by hand with
 `gh release delete vX.Y.Z --yes`, which keeps the signed tag:"""
 commands = ["bash scripts/build-installers.sh", "node scripts/e2e-app.mjs --installed"]
 docs = "CONTRIBUTING.md#releases"

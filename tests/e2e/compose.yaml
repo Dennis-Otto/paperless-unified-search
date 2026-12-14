@@ -3,7 +3,7 @@
 
 services:
   paperless-mock:
-    image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+    image: python:3.15-alpine@sha256:f45f653bdb4fe612ace86462b88f185fbcd54d2a000bff80be87fc09e1605732
     command: ["python", "/mock/mock_server.py"]
     # A tiny init as process 1 passes on the signal to stop, which Python as process 1
     # would ignore until Docker kills it after ten seconds.
@@ -27,7 +27,7 @@ services:
       retries: 30
 
   nextcloud:
-    image: ${NEXTCLOUD_IMAGE:-nextcloud:35.0.3-apache@sha256:8b59ac6b521409e84ae084429f1cc9e4b381aa39d836ac38f7a03e9fb913fd9f}
+    image: ${NEXTCLOUD_IMAGE:-nextcloud:35.0.4-apache@sha256:f5c16074b7ddf0b82f2a66083470067198480dfdf20eb3026b832cb0b70922f0}
     depends_on:
       paperless-mock:
         condition: service_healthy

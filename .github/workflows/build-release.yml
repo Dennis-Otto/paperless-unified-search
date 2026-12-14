@@ -187,7 +187,7 @@ jobs:
             echo "::error::The tag stands at $commit, not at the commit of the release, $SHA."
             exit 1
           fi
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: hashFiles('scripts/release-assets.sh') != '' && hashFiles('package.json') != ''
         timeout-minutes: 5
         with:
@@ -312,7 +312,7 @@ jobs:
             echo "::error::The tag stands at $commit, not at the commit of the release, $SHA."
             exit 1
           fi
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         timeout-minutes: 5
         with:
           node-version-file: .nvmrc
@@ -334,7 +334,8 @@ jobs:
       # end-to-end test of the project, test/e2e.mjs; Linux gives
       # it the virtual screen of xvfb and the sandbox that AppArmor otherwise keeps.
       - name: Start the installed app
-        timeout-minutes: 5
+        # The whole end-to-end test grows with the project, and macOS runners are the slowest.
+        timeout-minutes: 15
         run: |
           if [[ "$RUNNER_OS" == Linux ]]; then
             sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
@@ -645,7 +646,7 @@ jobs:
           python -m pip install --require-hashes -r requirements-dev.txt
           python -m build --no-isolation --outdir "$ASSETS"
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: env.PUBLISH_TO == 'npm' || env.PUBLISH_TO == 'chrome-web-store'
         with:
           node-version-file: .nvmrc
