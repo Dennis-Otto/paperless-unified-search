@@ -330,7 +330,7 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 		// complete, with or without results, so that its answer tells nothing about the
 		// documents that the user can't open. After a failed later page of Paperless, the
 		// next page of results asks for it again.
-		$nextOffset = $nextPage?->offset ?? ($failedLater ? $pager->offset : null);
+		$nextOffset = $nextPage->offset ?? ($failedLater ? $pager->offset : null);
 		$cursor = $nextOffset === null ? null : $this->cursors->seal($nextOffset, $user->getUID(), $term, $dateFilters);
 		if ($cursor !== null) {
 			return SearchResult::paginated($this->getName(), $entries, $cursor);

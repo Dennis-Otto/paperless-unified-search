@@ -5,6 +5,6 @@
 # the next release of their major versions in one pull request, whose end-to-end tests
 # show any break. A version from min-version to max-version of appinfo/info.xml without
 # its line fails scripts/check-project.sh, and pin-images.sh adds it. See README.md.
-nextcloud:33.0.11-apache@sha256:c62ca81aa5ba8db04e137f296031312cbfeb166a34311a94a730cedd7ee48906
-nextcloud:34.0.6-apache@sha256:143c5910670b7364debbbbe99a82924d96dfe0a5fcc00c2c8639b366ffc4916c
-nextcloud:35.0.3-apache@sha256:8b59ac6b521409e84ae084429f1cc9e4b381aa39d836ac38f7a03e9fb913fd9f
+nextcloud:33.0.12-apache@sha256:c16ee8a9b79aaa688dc8516ca4d145d221ba52c42d66a14f134c1270c9c0e110
+nextcloud:34.0.7-apache@sha256:c1f9b4d0b171a3ee88a00ee041a4067a0de72b1aba71bbd9a42e1ddaff189b36
+nextcloud:35.0.4-apache@sha256:f5c16074b7ddf0b82f2a66083470067198480dfdf20eb3026b832cb0b70922f0
