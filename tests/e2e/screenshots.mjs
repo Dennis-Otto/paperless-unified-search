@@ -55,6 +55,7 @@ import {
 	openSearch,
 	paperlessResult,
 	resultGroup,
+	results,
 	search,
 	searchConnectedServices,
 	searchField,
@@ -513,10 +514,10 @@ async function expectDatedResults(page, titles) {
 	// The titles show already in the unfiltered list, and Nextcloud swaps in the filtered
 	// answer only once it has parsed the body: count again until the list has narrowed.
 	const deadline = Date.now() + 10_000
-	let shown = await group.getByRole('link').count()
+	let shown = await results(group).count()
 	while (shown !== titles.length && Date.now() < deadline) {
 		await page.waitForTimeout(200)
-		shown = await group.getByRole('link').count()
+		shown = await results(group).count()
 	}
 	const partial = await group.evaluate((list) => {
 		const label = [...list.ownerDocument.querySelectorAll('body *')]
@@ -1152,8 +1153,8 @@ async function demoAnimation(browser) {
 		holdSearch: true,
 		results: RESULTS,
 		check: async (page) => {
-			const names = await resultGroup(page, 'Paperless documents').getByRole('link')
-				.evaluateAll((links) => links.map((link) => link.textContent))
+			const names = await results(resultGroup(page, 'Paperless documents'))
+				.evaluateAll((found) => found.map((result) => result.textContent))
 			const problem = unexpectedResults(names)
 			if (problem) {
 				throw new Error(problem)

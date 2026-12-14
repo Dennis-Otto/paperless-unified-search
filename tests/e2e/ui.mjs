@@ -113,9 +113,18 @@ export const groupName = (name) => new RegExp(`^(?:More from )?${escapeRegExp(na
 export const resultGroup = (page, name) => page.getByRole('list', { name: groupName(name) })
 	.or(page.getByRole('listbox', { name: groupName(name) }))
 
+// The results in a group of the search, those with the options of getByRole, such as
+// their name. Up to Nextcloud 35.0.4, each result is a link, in Nextcloud 35 inside an
+// option of the list box of its group. Nextcloud 35.0.5 and 36 took that link out, as
+// a screen reader can't reach a link inside an option (#578): the option is the result,
+// and a click on it opens the file. On a phone, whose group is a plain list, each result
+// is still a link. An option with a link in it is left out, so that a result counts once.
+export const results = (group, options = {}) => group.getByRole('link', options)
+	.or(group.getByRole('option', options).filter({ hasNot: group.page().getByRole('link') }))
+
 // A result of Paperless starts with the title of its document; one of the files starts
 // with the name of the file, to which Paperless Sync adds the date in front.
-export const paperlessResult = (page, title) => resultGroup(page, 'Paperless documents').getByRole('link', {
+export const paperlessResult = (page, title) => results(resultGroup(page, 'Paperless documents'), {
 	name: new RegExp(`^${escapeRegExp(title)} `),
 })
 
