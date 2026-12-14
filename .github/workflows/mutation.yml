@@ -184,7 +184,7 @@ jobs:
         timeout-minutes: 5
         with:
           # renovate: datasource=pypi depName=uv
-          version: "0.13.10"
+          version: "0.13.13"
           enable-cache: true
           prune-cache: true
           cache-dependency-glob: |
@@ -268,7 +268,7 @@ jobs:
         timeout-minutes: 5
         with:
           # renovate: datasource=pypi depName=uv
-          version: "0.13.10"
+          version: "0.13.13"
           enable-cache: true
           prune-cache: true
           cache-dependency-glob: |
@@ -368,7 +368,7 @@ jobs:
         timeout-minutes: 5
         with:
           # renovate: datasource=pypi depName=uv
-          version: "0.13.10"
+          version: "0.13.13"
           enable-cache: true
           prune-cache: true
           cache-dependency-glob: |
