@@ -64,8 +64,8 @@ final class PublicConfig implements JsonSerializable {
 			'archiveOwnerMissing' => $this->archiveOwnerMissing,
 			'allowLocal' => $this->allowLocal,
 			// Empty while no answer of Paperless named them.
-			'paperlessVersion' => $this->paperlessVersion?->version ?? '',
-			'paperlessApiVersion' => $this->paperlessVersion?->apiVersion ?? '',
+			'paperlessVersion' => $this->paperlessVersion->version ?? '',
+			'paperlessApiVersion' => $this->paperlessVersion->apiVersion ?? '',
 			'personalAlwaysSearch' => $this->personalAlwaysSearch,
 			// Their values, such as superuser, which the settings page names.
 			'tokenWarnings' => array_map(static fn (TokenWarning $warning): string => $warning->value, $this->tokenWarnings),
