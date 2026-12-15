@@ -1173,14 +1173,18 @@ autofix = """What the installers hold is for the project to decide; no command c
 
 [check.installers]
 title = "The installers"
-problem = """The installers of one system or more failed: this check only sums up the
-jobs `installers (windows)`, `installers (macos)` and `installers (linux)`, and the one
-that failed says why."""
+problem = """The installers of a system that the release needs failed, or found no
+runner: this check only sums up the jobs `installers (windows)`, `installers (macos)`
+and `installers (linux)`, and its summary names the system and why. The release needs
+those of the systems that the repository variable `INSTALLERS_REQUIRED` names, or of all
+three without it; another system only warns."""
 why = """The release builds its installers the same way on each system: an installer
 that fails here would leave the next release a draft that nobody gets."""
 fix = """Open the job of the system that failed and do what its explanation says; then
-this check passes with it. Build the installers of your own system and start the
-installed app:"""
+this check passes with it. A system whose runners GitHub doesn't give, such as macOS,
+can become optional with `INSTALLERS_REQUIRED = "windows"` under `[variables]` of
+`.github/repository.project.toml`, so that the release goes without its installers.
+Build the installers of your own system and start the installed app:"""
 commands = ["bash scripts/build-installers.sh", "node scripts/e2e-app.mjs --installed"]
 docs = "CONTRIBUTING.md#checks"
 autofix = """What the installers hold is for the project to decide; no command can repair it."""
@@ -1190,8 +1194,10 @@ title = "The installers of the release"
 problem = """`scripts/build-installers.sh` failed in the build of the release on Windows,
 macOS or Linux, or the installed app didn't start there. The log of the job says which
 system and which step."""
-why = """The release stays a draft with its signed tag until each of its installers is
-built and attested, so nobody gets this version, and no installed app updates to it."""
+why = """The release stays a draft with its signed tag until the installers of each
+system that it needs are built and attested, those of `INSTALLERS_REQUIRED` or of all
+three, so nobody gets this version, and no installed app updates to it. Another system
+fails without stopping the release, which then goes without its installers."""
 fix = """When the log shows a hiccup of GitHub or npm, re-run the failed jobs of this run,
 which finishes the draft. Otherwise fix the build in a pull request with a `fix:` title,
 and build them on every system first with the workflow Installers by hand on its branch,

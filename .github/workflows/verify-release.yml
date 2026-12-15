@@ -179,6 +179,9 @@ jobs:
           # of the one that was just published.
           TAG: ${{ inputs.tag || github.event.release.tag_name }}
           PUBLISH_TO: ${{ vars.PUBLISH_TO }}
+          # The systems whose installers an Electron app needs in each release; every
+          # one without it.
+          INSTALLERS_REQUIRED: ${{ vars.INSTALLERS_REQUIRED }}
           # The weekly run of the latest release accepts what older releases lack. A run
           # that the release workflow calls has the event of that run, which may be its
           # daily schedule, but always a tag, and checks in full.
@@ -488,8 +491,31 @@ jobs:
             installers)
               # An Electron app: an installer for each system, and the latest*.yml from
               # which an installed app learns of the release, each naming its installer
-              # by a file of the release and the version of the tag.
-              for pattern in '*-win-*.exe' '*-mac-*.dmg' '*-mac-*.zip' '*.AppImage'; do
+              # by a file of the release and the version of the tag. A system that the
+              # repository variable INSTALLERS_REQUIRED leaves out may lack all of them,
+              # as the build of the release goes without them (decision 1364).
+              names="${INSTALLERS_REQUIRED,,}"
+              read -ra required <<<"${names//,/ }"
+              if [[ -z "$INSTALLERS_REQUIRED" ]]; then
+                required=(windows macos linux)
+              fi
+              patterns=()
+              feeds=()
+              for system in windows macos linux; do
+                case "$system" in
+                  windows) ours=('*-win-*.exe') feed=latest.yml ;;
+                  macos) ours=('*-mac-*.dmg' '*-mac-*.zip') feed=latest-mac.yml ;;
+                  *) ours=('*.AppImage') feed=latest-linux.yml ;;
+                esac
+                if [[ " ${required[*]} " != *" $system "* && ! -f "$feed" ]] &&
+                  ! compgen -G "${ours[0]}" >/dev/null && ! compgen -G "${ours[-1]}" >/dev/null; then
+                  pass "The release has no installers for $system, which INSTALLERS_REQUIRED leaves out."
+                  continue
+                fi
+                patterns+=("${ours[@]}")
+                feeds+=("$feed")
+              done
+              for pattern in "${patterns[@]}"; do
                 found="$(compgen -G "$pattern" | tr '\n' ' ' || true)"
                 if [[ -n "$found" ]]; then
                   pass "The release has ${found% }."
@@ -497,7 +523,7 @@ jobs:
                   fail "The release has no installer $pattern."
                 fi
               done
-              for feed in latest.yml latest-mac.yml latest-linux.yml; do
+              for feed in "${feeds[@]}"; do
                 if [[ ! -f "$feed" ]]; then
                   fail "The release has no $feed, so an installed app doesn't learn of it."
                   continue

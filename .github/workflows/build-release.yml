@@ -34,6 +34,14 @@ on:
       APP_PRIVATE_KEY:
         description: The key that signs a Nextcloud app
         required: false
+    outputs:
+      # The job assets attached everything to the draft. The run of this workflow may
+      # still fail by a leg of the installers that INSTALLERS_REQUIRED leaves out and
+      # that no runner took, which no continue-on-error covers: the release publishes
+      # all the same (decision 1364).
+      attached:
+        description: Whether the job assets attached every asset of the release to the draft
+        value: ${{ jobs.assets.outputs.attached }}
 
 permissions: {}
 
@@ -272,10 +280,14 @@ jobs:
   # learns of the release. Like project-assets, with a token that may only read and no
   # secret; the job assets attests the installers with the rest of the release and
   # attaches them to the draft. Harden-Runner only records here: it blocks nothing on
-  # Windows and macOS.
+  # Windows and macOS. The release needs those of the systems that the repository
+  # variable INSTALLERS_REQUIRED names, such as "windows", or of all three without it;
+  # the leg of another system may fail without failing the build, or cancelling the
+  # others, and the release goes without its installers (decision 1364).
   installers:
     name: installers of the release (${{ matrix.system }})
     if: vars.PUBLISH_TO == 'installers'
+    continue-on-error: ${{ !contains(vars.INSTALLERS_REQUIRED || 'windows macos linux', matrix.system) }}
     strategy:
       fail-fast: true
       matrix:
@@ -366,12 +378,17 @@ jobs:
 
   assets:
     name: release assets
-    # The installers only for an Electron app, whose job the others skip: it runs once
-    # no job that it needs failed, which a skipped one doesn't.
+    # The installers only for an Electron app, whose job the others skip. It runs once
+    # the assets of the project are built, whatever became of the installers: a leg
+    # that no runner took ends as abandoned, which no continue-on-error covers, so the
+    # step that checks the installers decides, by the systems that are there.
     needs: [project-assets, installers]
-    if: ${{ !cancelled() && !failure() }}
+    if: ${{ !cancelled() && needs.project-assets.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # A reusable workflow's output can't read the result of a job, only its outputs.
+    outputs:
+      attached: ${{ steps.attached.outputs.attached }}
     # The key that signs a Nextcloud app is the one secret of this environment, which
     # the build of no other kind of project enters: no action of the build can reach
     # the private key of the release app or the token of the App Store.
@@ -593,6 +610,60 @@ jobs:
           pattern: installers-*
           merge-multiple: true
           path: ${{ runner.temp }}/assets
+      # The installers of every system that the release needs, those of
+      # INSTALLERS_REQUIRED or of all three, each with the latest*.yml of its system,
+      # which only a leg that passed keeps; the notes name a system whose installers
+      # the release goes without.
+      - name: Check the installers of each system
+        if: env.PUBLISH_TO == 'installers'
+        env:
+          REQUIRED: ${{ vars.INSTALLERS_REQUIRED }}
+        run: |
+          # The systems of INSTALLERS_REQUIRED, apart by spaces or commas, in any case,
+          # as the condition of the legs reads them; every one without it.
+          names="${REQUIRED,,}"
+          read -ra required <<<"${names//,/ }"
+          if [[ -z "$REQUIRED" ]]; then
+            required=(windows macos linux)
+          fi
+          if ((${#required[@]} == 0)); then
+            echo "::error::INSTALLERS_REQUIRED names no system; leave it out for all three, or name some of windows, macos and linux."
+            exit 1
+          fi
+          for system in "${required[@]}"; do
+            case "$system" in
+              windows | macos | linux) ;;
+              *)
+                echo "::error::INSTALLERS_REQUIRED names $system, which is no system of the installers: windows, macos or linux."
+                exit 1
+                ;;
+            esac
+          done
+          printf '### The installers\n\n' >> "$GITHUB_STEP_SUMMARY"
+          missing=()
+          lacking=0
+          for system in windows macos linux; do
+            case "$system" in
+              windows) feed=latest.yml ;;
+              macos) feed=latest-mac.yml ;;
+              *) feed=latest-linux.yml ;;
+            esac
+            if [[ -f "$ASSETS/$feed" ]]; then
+              echo "- ✔ $system: its installers and $feed" >> "$GITHUB_STEP_SUMMARY"
+            elif [[ " ${required[*]} " == *" $system "* ]]; then
+              echo "::error::The release needs the installers of $system, which its job installers of the release ($system) didn't build; its log says why."
+              echo "- ✘ $system: missing, and the release needs them" >> "$GITHUB_STEP_SUMMARY"
+              lacking=$((lacking + 1))
+            else
+              echo "::warning::The release goes without the installers of $system, which its job installers of the release ($system) didn't build and INSTALLERS_REQUIRED leaves out; its log says why."
+              echo "- ⚠ $system: missing, and the release goes without them" >> "$GITHUB_STEP_SUMMARY"
+              missing+=("$system")
+            fi
+          done
+          if ((lacking > 0)); then
+            exit 1
+          fi
+          echo "MISSING_INSTALLERS=${missing[*]}" >> "$GITHUB_ENV"
 
       - name: Package the integration for HACS
         if: env.PUBLISH_TO == 'hacs'
@@ -1005,7 +1076,24 @@ jobs:
           [[ -f "$script" ]] || script=blueprint.py
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/pull-requests.md"
           python3 "$script" changelog notes "$VERSION" CHANGELOG.md "$RUNNER_TEMP/pull-requests.md" > "$RUNNER_TEMP/notes.md"
+          # The systems whose installers the release goes without, as INSTALLERS_REQUIRED
+          # allows: their users keep the version that they have.
+          if [[ -n "${MISSING_INSTALLERS:-}" ]]; then
+            systems=""
+            for system in $MISSING_INSTALLERS; do
+              case "$system" in
+                windows) systems+="${systems:+ and }Windows" ;;
+                macos) systems+="${systems:+ and }macOS" ;;
+                *) systems+="${systems:+ and }Linux" ;;
+              esac
+            done
+            printf '\n%s\n' "This release has no installers for $systems; an app installed there stays on its version until a release brings them again." >> "$RUNNER_TEMP/notes.md"
+          fi
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/notes.md"
+      # The last step on success: everything is attached to the draft.
+      - name: Say that every asset is attached
+        id: attached
+        run: echo "attached=true" >> "$GITHUB_OUTPUT"
       # The PR coach for a name that the release refuses for itself; the other
       # failures of this job are no fault of the project's script.
       - name: Explain a refused asset of the project

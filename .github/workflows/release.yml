@@ -627,6 +627,10 @@ jobs:
   publish:
     name: publish the release
     needs: [release-please, assets]
+    # Once the build attached every asset: the build may fail as a whole by a leg of
+    # the installers of an Electron app that INSTALLERS_REQUIRED leaves out and that
+    # no runner took, while its job assets passed (decision 1364).
+    if: ${{ !cancelled() && (needs.assets.result == 'success' || needs.assets.outputs.attached == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
