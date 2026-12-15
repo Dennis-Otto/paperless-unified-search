@@ -22,6 +22,10 @@ whose workflow the branch bot starts once for each conflict (decision 0118). One
 waits for a review, or for its conversations to be resolved, can't merge whatever its
 checks say, so the bot doesn't bring it up to date either. A request that GitHub
 refuses is a warning about that pull request, and the bot goes on with the next one.
+An update that GitHub refuses since it would write a change of a workflow into the
+branch, which the token of an app may not do in a fork, also gets one comment, which
+the bot updates for each new head: a maintainer brings it up to date with a token that
+may change workflows.
 
 A pull request from a fork takes its place as well, once its author allows edits by
 maintainers. GitHub holds the runs of each new head of a fork until they are approved,
@@ -47,6 +51,7 @@ release bot, which builds it anew on the default branch (decision 0175).
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.parse
 from collections.abc import Iterable, Mapping
@@ -68,6 +73,23 @@ CONFLICT_COMMENT = (
     " date. Merge `{base}` into the branch and resolve the conflict; the bot takes over"
     " again afterwards."
 )
+# How GitHub refuses an app the update of a branch that would bring in a change of a
+# workflow, as on the branch of a fork, which the token of no app may write a workflow
+# into; and the first line of the one comment of the bot about it, which names the head.
+WORKFLOWS_MESSAGE = "without `workflows` permission"
+WORKFLOW_NAMED = re.compile(r"workflow `([^`\n]+)`")
+WORKFLOWS_MARKER = "<!-- branch-bot: workflows permission -->"
+WORKFLOWS_COMMENT = (
+    "The branch bot can't bring this pull request up to date with `{base}`: the update"
+    " would bring a change of {workflow} from `{base}` into its branch, and GitHub"
+    " doesn't let the app of the bot write a workflow there. A maintainer brings it up"
+    " to date with the button *Update branch* or with `gh pr update-branch {number}`;"
+    "{after}\n\n<sub>Head `{head}`.</sub>"
+)
+WORKFLOWS_AFTER_FORK = (
+    " as for every new head of a fork, its runs then wait for an approval."
+)
+WORKFLOWS_AFTER = " its checks then run, and auto-merge merges it once they pass."
 # The release bot builds its own pull request, on the default branch, by its workflow:
 # for every merge that changes its notes, and once auto-merge is on for it for every
 # other one, which the bot starts when auto-merge is turned on (decision 0175).
@@ -989,6 +1011,9 @@ class Line:
                     ):
                         self.conflict(pull)
                         continue
+                    if error.status == 403 and WORKFLOWS_MESSAGE in error.message:
+                        self.workflows_refused(pull, error)
+                        continue
                     if MOVED_MESSAGE not in message:
                         raise
                     if pull.fork:
@@ -1023,6 +1048,58 @@ class Line:
                 f"was {plural(behind, 'commit')} behind {base}: brought up to date, "
                 "its checks run now.",
             )
+
+    def workflows_refused(self, pull: Pull, error: GitHubError) -> None:
+        """GitHub refused the update, since it would write a change of a workflow into
+        the branch, which the token of an app may not do in a fork: a warning, as for
+        every refusal, and one comment for the people of the pull request, which says
+        it once for each head and that a maintainer brings it up to date."""
+        self.refused(pull, error)
+        try:
+            said = self.tell_about_workflows(pull, error)
+        except GitHubError as failed:
+            self.refused(pull, failed)
+            return
+        self.note(
+            pull,
+            f"The comment on it {said} that a maintainer brings it up to date, which "
+            "GitHub takes from a person's token that may change workflows.",
+        )
+
+    def tell_about_workflows(self, pull: Pull, error: GitHubError) -> str:
+        """Post the comment about the update that GitHub refused, or update the one of
+        the bot for an earlier head, and say what happened to it."""
+        named = WORKFLOW_NAMED.search(error.message)
+        body = WORKFLOWS_COMMENT.format(
+            base=self.base,
+            workflow=f"`{named[1]}`" if named else "a workflow",
+            number=pull.number,
+            after=WORKFLOWS_AFTER_FORK if pull.fork else WORKFLOWS_AFTER,
+            head=pull.head[:7],
+        )
+        body = f"{WORKFLOWS_MARKER}\n{body}"
+        issue = f"repos/{self.repo}/issues/{pull.number}"
+        # Only a comment of the bot itself, which it may edit; outside of a job, which
+        # names no account, any with the marker.
+        author = self.job.login if self.job else ""
+        comment = next(
+            (
+                comment
+                for comment in pages(self.api, f"{issue}/comments")
+                if str(comment.get("body") or "").startswith(WORKFLOWS_MARKER)
+                and (not author or (comment.get("user") or {}).get("login") == author)
+            ),
+            None,
+        )
+        if comment is None:
+            self.api.post(f"{issue}/comments", {"body": body})
+            return "says"
+        if comment.get("body") == body:
+            return "already says"
+        self.api.patch(
+            f"repos/{self.repo}/issues/comments/{comment['id']}", {"body": body}
+        )
+        return "now says for its new head"
 
     def follow_update(self, pull: Pull) -> None:
         """Have the next run of the bot look at the new head of a fork, once there is
