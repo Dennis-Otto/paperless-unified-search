@@ -188,6 +188,18 @@
       additionalBranchPrefix: "composer-",
     },
     {
+      // An entry of overrides in a package.json moves only when a new version leaves
+      // its range, such as a major one, and Renovate replaces the range. A version
+      // inside it comes with the weekly refresh of the lock files, a week old. As an
+      // update of the lock file alone, Renovate would call npm install with
+      // <name>@<version>, which npm refuses for a package that an override names:
+      // "Override for tar@8.1.4 conflicts with direct dependency" (EOVERRIDE), so
+      // that the branch of promptline never came (#1335 of the blueprint).
+      matchManagers: ["npm"],
+      matchDepTypes: ["overrides"],
+      rangeStrategy: "replace",
+    },
+    {
       // After Renovate compiled the lock files of pip-compile anew, blueprint.py
       // compiles them again with uv, from uploads at least a week old; a version that
       // the repository pins already stays, such as the fix of a vulnerability.
