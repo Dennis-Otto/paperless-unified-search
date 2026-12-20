@@ -1980,6 +1980,40 @@ else
 	echo "Python 3.9 or newer is not installed here; the CI tests what upgrade.sh compares."
 fi
 
+## The initial states of a page
+
+# initial_state.py reads an initial state of a page of Nextcloud, for the check of the
+# navigation of the administration settings in run.sh: up to Nextcloud 35 a hidden input of
+# Base64 for each state, from Nextcloud 36 on one JSON document of every app, whose < and >
+# Nextcloud writes as \u003C and \u003E. It prints compact JSON, as run.sh looks for
+# "id":"paperless_unified_search" in it.
+if [[ -n "${python}" ]]; then
+	# Runs initial_state.py on the page $1 for the app $2 and the key $3, and prints its exit
+	# status and then its output.
+	initial_state() {
+		local status=0 output
+		output="$(printf '%s' "$1" | "${python}" -B "${SCRIPT_DIR}/initial_state.py" "${@:2}" 2>&1 | tr -d '\r')" || status=$?
+		printf '%s %s' "${status}" "${output}"
+	}
+	sections='[{"id":"paperless_unified_search","name":"Paperless Unified Search"}]'
+	hidden="<input type=\"hidden\" id=\"initial-state-settings-sections\" value=\"$(printf '%s' "${sections}" | base64 | tr -d '\n')\">"
+	document='<script type="application/json" id="initial-state">{"core":{"config":"\u003C/script\u003E"},"settings":{"sections":'"${sections}"',"empty":null}}</script>'
+	expect "a state of the hidden inputs up to Nextcloud 35" "0 ${sections}" "$(initial_state "${hidden}" settings sections)"
+	expect "a state of the one document of Nextcloud 36" "0 ${sections}" "$(initial_state "${document}" settings sections)"
+	expect "a state of the one document with < and >" '0 "</script>"' "$(initial_state "${document}" core config)"
+	expect "a state that is null" "0 null" "$(initial_state "${document}" settings empty)"
+	expect "a missing state of the one document" "1 " "$(initial_state "${document}" settings missing)"
+	expect "a missing app of the one document" "1 " "$(initial_state "${document}" paperless_unified_search sections)"
+	expect "a missing state of the hidden inputs" "1 " "$(initial_state "${hidden}" settings missing)"
+	expect "a page without initial states" "1 " "$(initial_state '<html></html>' settings sections)"
+	expect "a document that is no JSON" "1 " "$(initial_state '<script type="application/json" id="initial-state">{"settings":</script>' settings sections)"
+	expect "a document that is no object" "1 " "$(initial_state '<script type="application/json" id="initial-state">[1]</script>' settings sections)"
+	expect "a hidden input that is no Base64" "1 " "$(initial_state '<input type="hidden" id="initial-state-settings-sections" value="%%%">' settings sections)"
+	expect "initial_state.py without its key" 2 "$(initial_state '' settings | cut -d ' ' -f 1)"
+else
+	echo "Python 3.9 or newer is not installed here; the CI tests initial_state.py."
+fi
+
 ## Pipes into grep --quiet
 
 # grep --quiet stops reading at its first match, and the command that writes into the
@@ -2334,4 +2368,4 @@ if ((failures > 0)); then
 	echo "${failures} of ${checks} checks of the scripts of the end-to-end tests failed." >&2
 	exit 1
 fi
-echo "The ${checks} checks of scope.sh, run-all.sh, pin-images.sh, package.sh, upgrade.sh up to Docker, the issues of the weekly runs, the room on the disk of a runner, the journal of the mock, the comparison of the mock with Paperless, the bulk edits of the contract, the check of the log of Nextcloud, what the upgrade compares, the pipes of the scripts, the animation of the demo, the videos of the animations and the steps of the demo pass."
+echo "The ${checks} checks of scope.sh, run-all.sh, pin-images.sh, package.sh, upgrade.sh up to Docker, the issues of the weekly runs, the room on the disk of a runner, the journal of the mock, the comparison of the mock with Paperless, the bulk edits of the contract, the check of the log of Nextcloud, what the upgrade compares, the initial states of a page, the pipes of the scripts, the animation of the demo, the videos of the animations and the steps of the demo pass."

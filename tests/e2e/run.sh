@@ -365,14 +365,15 @@ for attribute in data-save-url data-reset-url; do
 done
 
 # The navigation of the administration settings lists the app's own section on
-# every page (#25): Nextcloud 33 as links, Nextcloud 34 in the initial state
-# settings-sections.
+# every page (#25): Nextcloud 33 as links, Nextcloud 34 and newer in the initial state
+# sections of the app settings, which initial_state.py reads in either form: a hidden
+# input of Base64 up to Nextcloud 35, and one JSON document of every app from 36 on.
 curl --fail-with-body --silent --show-error \
 	--user "e2e-admin:${PASSWORD}" \
 	--output "${TMP_DIR}/admin-overview.html" \
 	"${BASE_URL}/index.php/settings/admin/overview"
-SECTIONS="$(grep --only-matching 'id="initial-state-settings-sections" value="[^"]*"' \
-	"${TMP_DIR}/admin-overview.html" | sed 's/.*value="//; s/"$//' | base64 --decode || true)"
+SECTIONS="$("${COMPOSE[@]}" exec -T paperless-mock python /mock/initial_state.py settings sections \
+	<"${TMP_DIR}/admin-overview.html" || true)"
 if ! grep --fixed-strings '/settings/admin/paperless_unified_search"' "${TMP_DIR}/admin-overview.html" >/dev/null &&
 	! grep --fixed-strings '"id":"paperless_unified_search"' <<<"${SECTIONS}" >/dev/null; then
 	echo "The navigation of the administration settings lists no Paperless Unified Search section." >&2
