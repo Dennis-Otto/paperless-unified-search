@@ -252,7 +252,7 @@ final class Setup extends Command {
 	 * What the set-up of the search account did in Paperless.
 	 */
 	private static function describeAccount(OutputInterface $output, SearchAccount $account): void {
-		$output->writeln(sprintf('Created the user %s in Paperless, which may only view documents, correspondents, document types, tags and its UI settings.', $account->username));
+		$output->writeln(sprintf('Created the user %s in Paperless, which may only view documents, correspondents, document types, tags, notes, users and its UI settings.', $account->username));
 		if ($account->workflow) {
 			$output->writeln(sprintf('The workflow "%s" lets it view each new document.', SearchAccountSetup::WORKFLOW));
 		}

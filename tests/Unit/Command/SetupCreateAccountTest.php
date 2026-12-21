@@ -47,7 +47,7 @@ final class SetupCreateAccountTest extends TestCase {
 
 		self::assertSame(Command::SUCCESS, $status, $tester->getErrorOutput());
 		self::assertSame([
-			'Created the user nextcloud-search in Paperless, which may only view documents, correspondents, document types, tags and its UI settings.',
+			'Created the user nextcloud-search in Paperless, which may only view documents, correspondents, document types, tags, notes, users and its UI settings.',
 			'The workflow "Nextcloud search: view new documents" lets it view each new document.',
 			'It may view the 2 documents and the 1 correspondents, document types and tags that Paperless has.',
 			'Paperless 3.3.0 (API 10) answers at http://paperless:8000. The settings are saved.',
@@ -101,7 +101,7 @@ final class SetupCreateAccountTest extends TestCase {
 		}
 
 		self::assertSame(Command::SUCCESS, $status, $tester->getErrorOutput());
-		self::assertSame('Created the user nextcloud-search in Paperless, which may only view documents, correspondents, document types, tags and its UI settings.', self::lines($tester->getDisplay())[0]);
+		self::assertSame('Created the user nextcloud-search in Paperless, which may only view documents, correspondents, document types, tags, notes, users and its UI settings.', self::lines($tester->getDisplay())[0]);
 		self::assertStringStartsWith('Paperless 3.3.0', self::lines($tester->getDisplay())[1]);
 		self::assertSame(['GET /api/ui_settings/', 'GET /api/users/', 'POST /api/users/', 'POST /api/token/'], array_slice(array_column($this->requests, 0), 0, 4));
 		self::assertNotContains('POST /api/workflows/', array_column($this->requests, 0));

@@ -135,7 +135,7 @@ final class SettingsControllerTest extends TestCase {
 		$client = $this->paperless($requests, $this->response(200, (string)json_encode([
 			'user' => ['id' => 1, 'username' => 'admin', 'is_staff' => true, 'is_superuser' => true, 'groups' => []],
 			'settings' => [],
-			'permissions' => ['change_document', 'view_document', 'view_correspondent', 'view_documenttype', 'view_tag'],
+			'permissions' => ['change_document', 'view_document', 'view_correspondent', 'view_documenttype', 'view_tag', 'view_note'],
 		])));
 		$config = new MemoryAppConfig();
 

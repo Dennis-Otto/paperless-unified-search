@@ -83,10 +83,12 @@ EDIT_PAUSES = (1, 2, 4, 8)
 EDIT_FAILED = b"Error performing bulk "
 
 # The permissions of the account that the documentation recommends for the token: to view
-# documents, the names of correspondents, types and tags that the results show, and its UI
-# settings, without which Paperless doesn't say what the account may do. And those that
-# change documents, which the app warns about (lib/Model/TokenWarning.php).
-VIEWER_PERMISSIONS = ["view_document", "view_correspondent", "view_documenttype", "view_tag", "view_uisettings"]
+# documents, the names of correspondents, types and tags that the results show, the notes,
+# whose words Paperless-ngx 3.6.2 and newer send only with it, and its UI settings, without
+# which Paperless doesn't say what the account may do. The same without the notes, which
+# the app warns about, as about those that change documents (lib/Model/TokenWarning.php).
+VIEWER_PERMISSIONS = ["view_document", "view_correspondent", "view_documenttype", "view_tag", "view_note", "view_uisettings"]
+WITHOUT_NOTES = [permission for permission in VIEWER_PERMISSIONS if permission != "view_note"]
 # The same and the usernames, which the archives that Paperless Sync gives each owner need
 # (decision 0013): the permissions of the search account that the settings create.
 SEARCH_ACCOUNT_PERMISSIONS = [*VIEWER_PERMISSIONS, "view_user"]
@@ -847,7 +849,8 @@ def check_permissions(paperless, ids, viewer_id, viewer, report, version):
     finds the documents that the account may view, View for correspondents and document
     types shows the names of those that it may view, the settings warn about those that
     the newest documents name and that it can't see, a note matches without View for
-    notes, whose words Paperless-ngx 3.6.2 and newer send only with it, and a workflow
+    notes, whose words Paperless-ngx 3.6.2 and newer send only with it, and the settings
+    warn about an account without it, and a workflow
     with the trigger Document Added and an action Assignment lets the account view each
     new document. The table and this check change together."""
     invoice = ids["Contract invoice"]
@@ -929,32 +932,39 @@ def check_permissions(paperless, ids, viewer_id, viewer, report, version):
 
 
 def check_notes(paperless, invoice, viewer_id, viewer, report, version):
-    """A search of the notes, notes:remittance, for an account without View for notes: it
-    finds the invoice, whose note has the word. Before Paperless-ngx 3.6.2, the result
-    holds the words of the note in note_highlights as well; from 3.6.2 on, it holds null
-    there, and the words only once the account may view notes."""
+    """A search of the notes, notes:remittance, for the account that the documentation
+    recommends, which may view notes, and for one without View for notes: each finds the
+    invoice, whose note has the word, and the first gets the words of the note in
+    note_highlights. Before Paperless-ngx 3.6.2, the second gets them as well; from 3.6.2
+    on, it gets null there. The settings warn about the second in either case."""
     query = f"notes:{NOTE_TERM}"
     found = until(f"The account found no note for {query}", lambda: hits(paperless, viewer, query))
     expect([result["id"] for result in found] == [invoice], f"The account finds {[result['id'] for result in found]!r} for {query}, not the invoice {invoice}.")
-    highlights = found[0]["__search_hit__"].get("note_highlights")
-    if release(version) < NOTE_WORDS_NEED_VIEW:
-        expect(isinstance(highlights, str) and NOTE_TERM in excerpt(highlights), f"The search of the notes sends {highlights!r} to an account without the permission to view notes.")
-        report.passed("A note without View for notes", f"{code(query)} finds the invoice and sends {code(highlights[:80])}")
-        return
+    words = found[0]["__search_hit__"].get("note_highlights")
+    expect(isinstance(words, str) and NOTE_TERM in excerpt(words), f"The search of the notes sends {words!r} to an account with the permission to view notes.")
 
-    expect(highlights is None, f"The search of the notes sends {highlights!r} to an account without the permission to view notes, not null as Paperless-ngx 3.6.2 does.")
-    # The viewer may view notes for a moment, as an administrator grants it under
+    # The viewer may not view notes for a moment, as an administrator takes it away under
     # Users & Groups: Paperless allows few new tokens a minute, so no new account.
-    granted = paperless.send(f"/api/users/{viewer_id}/", {"user_permissions": [*VIEWER_PERMISSIONS, "view_note"]}, method="PATCH")
-    expect(granted.status == 200, f"Paperless didn't let the viewer view notes (HTTP {granted.status}): {granted.body[:300]!r}")
+    taken = paperless.send(f"/api/users/{viewer_id}/", {"user_permissions": WITHOUT_NOTES}, method="PATCH")
+    expect(taken.status == 200, f"Paperless didn't take View for notes from the viewer (HTTP {taken.status}): {taken.body[:300]!r}")
     try:
         found = hits(paperless, viewer, query)
-        expect([result["id"] for result in found] == [invoice], f"The account that may view notes finds {[result['id'] for result in found]!r} for {query}, not the invoice {invoice}.")
+        expect([result["id"] for result in found] == [invoice], f"The account that may not view notes finds {[result['id'] for result in found]!r} for {query}, not the invoice {invoice}.")
         highlights = found[0]["__search_hit__"].get("note_highlights")
-        expect(isinstance(highlights, str) and NOTE_TERM in excerpt(highlights), f"The search of the notes sends {highlights!r} to an account with the permission to view notes.")
+        if release(version) < NOTE_WORDS_NEED_VIEW:
+            expect(isinstance(highlights, str) and NOTE_TERM in excerpt(highlights), f"The search of the notes sends {highlights!r} to an account without the permission to view notes.")
+            without = f"also without it {code(highlights[:80])}"
+        else:
+            expect(highlights is None, f"The search of the notes sends {highlights!r} to an account without the permission to view notes, not null as Paperless-ngx 3.6.2 does.")
+            without = f"without it {code('note_highlights')} null"
+        saved = save_settings(viewer)
+        expect(saved.get("tokenWarnings") == ["hides_notes"], f"The settings don't warn about the account that may not view notes: {saved.get('tokenWarnings')!r}")
     finally:
         paperless.send(f"/api/users/{viewer_id}/", {"user_permissions": VIEWER_PERMISSIONS}, method="PATCH")
-    report.passed("A note, without and with View for notes", f"{code(query)} finds the invoice: without the permission with {code('note_highlights')} null, with it {code(highlights[:80])}")
+    report.passed(
+        "A note, with and without View for notes",
+        f"{code(query)} finds the invoice: with the permission {code(words[:80])}, {without}, and the settings warn with {code('hides_notes')}",
+    )
 
 
 def check_tags(paperless, ids, viewer, report):

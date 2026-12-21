@@ -59,10 +59,10 @@ final class PaperlessApiServiceTest extends TestCase {
 	private const VERSION_KEYS = [AppConstants::APP_ID . '.paperless_version', AppConstants::APP_ID . '.paperless_api_version'];
 	/**
 	 * The answer of /api/ui_settings/ to the token of an account that may view documents,
-	 * correspondents, document types, tags, users and its UI settings, and nothing else, as
-	 * Paperless-ngx 3.3.1 sends it, without the settings of the UI.
+	 * correspondents, document types, tags, notes, users and its UI settings, and nothing
+	 * else, as Paperless-ngx 3.3.1 sends it, without the settings of the UI.
 	 */
-	private const VIEWER = '{"user":{"id":3,"username":"nextcloud","is_staff":false,"is_superuser":false,"groups":[]},"settings":{},"permissions":["view_document","view_correspondent","view_documenttype","view_tag","view_user","view_uisettings"]}';
+	private const VIEWER = '{"user":{"id":3,"username":"nextcloud","is_staff":false,"is_superuser":false,"groups":[]},"settings":{},"permissions":["view_document","view_correspondent","view_documenttype","view_tag","view_note","view_user","view_uisettings"]}';
 
 	/** The first document of the test of the connection, of three that the account may view. */
 	private const FIRST_DOCUMENT = '{"count":3,"next":null,"results":[{"id":3}]}';
@@ -1540,7 +1540,7 @@ final class PaperlessApiServiceTest extends TestCase {
 	public function testTheWarningAboutTheNamesOfOthersComesAfterTheOthers(): void {
 		$client = $this->createStub(IClient::class);
 		$client->method('get')->willReturnCallback(fn (string $url, array $options): IResponse => match (true) {
-			str_ends_with($url, '/api/ui_settings/') => $this->response(200, '{"user":{"is_staff":false,"is_superuser":false},"permissions":["view_document","view_documenttype","view_tag","view_user","view_uisettings"]}'),
+			str_ends_with($url, '/api/ui_settings/') => $this->response(200, '{"user":{"is_staff":false,"is_superuser":false},"permissions":["view_document","view_documenttype","view_tag","view_note","view_user","view_uisettings"]}'),
 			str_ends_with($url, '/api/correspondents/') => $this->response(403, '{"detail":"You do not have permission to perform this action."}'),
 			str_ends_with($url, '/api/document_types/') => $this->response(200, self::NO_DOCUMENTS),
 			$options['query']['fields'] === 'id' => $this->response(200, self::FIRST_DOCUMENT),

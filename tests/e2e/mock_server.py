@@ -28,15 +28,15 @@ SUPERUSER_TOKEN = "e2e-superuser-token"
 # Like Paperless, the mock answers /api/ui_settings/ with the user of the token and the
 # permissions of its account, as Paperless-ngx 3.3.1 does without the settings of its UI:
 # TOKEN belongs to an account that may view documents, correspondents, document types, tags,
-# users and its UI settings, the account that the documentation recommends with the archives
-# that Paperless Sync gives each owner, and SUPERUSER_TOKEN to a superuser, for whom
+# notes, users and its UI settings, the account that the documentation recommends with the
+# archives that Paperless Sync gives each owner, and SUPERUSER_TOKEN to a superuser, for whom
 # Paperless names every permission of Django.
 UI_SETTINGS_PATH = "/api/ui_settings/"
 ACCOUNTS = {
     TOKEN: {
         "user": {"id": 3, "username": "nextcloud", "is_staff": False, "is_superuser": False, "groups": []},
         "settings": {},
-        "permissions": ["view_document", "view_correspondent", "view_documenttype", "view_tag", "view_user", "view_uisettings"],
+        "permissions": ["view_document", "view_correspondent", "view_documenttype", "view_tag", "view_note", "view_user", "view_uisettings"],
     },
     SUPERUSER_TOKEN: {
         "user": {"id": 1, "username": "admin", "is_staff": True, "is_superuser": True, "groups": []},

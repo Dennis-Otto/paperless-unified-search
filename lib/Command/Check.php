@@ -121,7 +121,7 @@ final class Check extends Command {
 
 		$warnings = $this->configService->shownTokenWarnings($status->tokenWarnings);
 		if ($warnings === []) {
-			self::passed($output, 'The account of the API token may change no document, and may view correspondents, document types and tags.');
+			self::passed($output, 'The account of the API token may change no document, and may view correspondents, document types, tags and notes.');
 		}
 		foreach ($warnings as $warning) {
 			self::noted($output, $this->messages->forTokenWarning($warning));

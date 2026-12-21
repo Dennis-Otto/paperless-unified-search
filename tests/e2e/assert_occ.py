@@ -34,7 +34,7 @@ SETUP_CHECK = "OCA\\PaperlessUnifiedSearch\\SetupCheck\\PaperlessSetupCheck"
 
 # What occ says about the account of the API token, in English, as
 # lib/Service/SettingsMessages.php and lib/Command/Check.php word it.
-TOKEN_FINE = "✓ The account of the API token may change no document, and may view correspondents, document types and tags."
+TOKEN_FINE = "✓ The account of the API token may change no document, and may view correspondents, document types, tags and notes."
 TOKEN_WARNINGS = {
     "superuser": "The API token belongs to a Superuser of Paperless: whoever gets hold of it can change and delete every document. Use the token of an account that may only view documents.",
     "staff": "The API token belongs to an Admin of Paperless, who may also read its logs: whoever gets hold of the token can too. Use the token of an account that is neither Admin nor Superuser.",
@@ -42,6 +42,7 @@ TOKEN_WARNINGS = {
     "hides_correspondents": "The account of the API token may not view correspondents in Paperless, so results show without them. Give the account the permission View for Correspondents.",
     "hides_document_types": "The account of the API token may not view document types in Paperless, so results show without them. Give the account the permission View for Document Types.",
     "hides_tags": "The account of the API token may not view tags in Paperless, so results show without them. Give the account the permission View for Tags.",
+    "hides_notes": "The account of the API token may not view notes in Paperless, so from Paperless-ngx 3.6.2 on, a result that only its note matched shows without the words of the note. Give the account the permission View for Notes.",
     "hides_names_of_others": "The account of the API token may not view some correspondents, document types or tags in Paperless, which another user owns, so results show without them. Select them in their lists in Paperless and add the account under Permissions, View.",
 }
 
