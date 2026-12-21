@@ -337,8 +337,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.parts) }}
     env:
       # renovate: datasource=github-releases depName=infection/infection
-      INFECTION_VERSION: 0.35.15
-      INFECTION_SHA256: 3332e52a23bacbd8dccb1311d148d7ff588e41dd59ca1a53d0a251e22812ee18
+      INFECTION_VERSION: 0.35.16
+      INFECTION_SHA256: 151ebb47ad0d5b74529c35cc774d370e33f94496e337ba05f7e166452fdaa649
       # The time of mutmut, which keeps the mutants it reached: a pull request tries
       # its sample for 12 minutes, after the stats.
       MUTMUT_LIMIT: ${{ github.event_name == 'pull_request' && '12m' || '320m' }}
