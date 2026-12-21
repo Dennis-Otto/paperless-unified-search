@@ -348,11 +348,7 @@ jobs:
           python3 "$script" --repo "$GITHUB_REPOSITORY" commit-overrides | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Update the release pull request, or create the release
         id: release
-<<<<<<< before updating
         uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
-=======
-        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
->>>>>>> after updating
         with:
           # A pull request of the release app starts the checks; one of the job's
           # GITHUB_TOKEN would start none.
