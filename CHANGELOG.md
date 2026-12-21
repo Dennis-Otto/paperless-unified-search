@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.8.3](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.8.2...v1.8.3) (2026-12-21)
+
+
+### Bug fixes
+
+* **setup:** the search account may view notes, whose words Paperless-ngx 3.6.2 sends only with it ([#601](https://github.com/Dennis-Otto/paperless-unified-search/issues/601)) ([d189f98](https://github.com/Dennis-Otto/paperless-unified-search/commit/d189f987f45a4798f1eacca274b2d758665539f3))
+
 ## [1.8.2](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.8.1...v1.8.2) (2026-11-18)
 
 ### Bug fixes
