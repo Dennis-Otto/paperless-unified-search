@@ -1,6 +1,7 @@
 # The Ruff settings of the tool, the same as those of pyproject.toml. Ruff uses the
 # closest configuration of each file and no other, so in a repository made from the
-# blueprint, .github/blueprint/ keeps these and not the settings of the project.
+# blueprint, .github/blueprint/ keeps these and not the settings of the project, and
+# the check lint checks all the Python code of the blueprint there with them.
 target-version = "py312"
 # The folder of the package, so that blueprint is first-party here and in .github/.
 src = [".."]

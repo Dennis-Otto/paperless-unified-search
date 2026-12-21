@@ -160,7 +160,10 @@ jobs:
       # fails on a younger one, or one that it can't date. The refresh of Composer
       # merges by itself with versions of any age, since nothing dates them that their
       # publisher can't set: the step names them in its summary. The branches that
-      # wait for the maintainer begin with renovate/review- instead.
+      # wait for the maintainer begin with renovate/review- instead. A step that holds
+      # the refresh ends with a notice of the minute from which each version that
+      # holds it is a week old, from which the nightly look of the bot-health bot asks
+      # Renovate for a new build of the refresh (decision 1398).
       - name: Check the age of what the refresh of the lock files brings
         id: age
         if: >-

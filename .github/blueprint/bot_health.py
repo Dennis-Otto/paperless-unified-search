@@ -35,14 +35,18 @@ keeps one issue open while the social preview that GitHub shows is not the commi
 not bot-failure, since nothing fails there. It also ticks the box for a rebase of a
 pull request of Renovate that Renovate leaves alone after a merge of the default
 branch by a person, and keeps one issue with those whose branch carries a change of a
-person that the new branch would drop (decision 0144). When the blueprint has a
+person that the new branch would drop (decision 0144). It ticks the same box of a
+refresh of the lock files that only the check of the age of what it brings holds,
+once each version that the check named is a week old, or once the base moved on since
+a build at least a day old, so that Renovate builds it anew before its next weekly
+window (decision 1398). When the blueprint has a
 newer release than the repository and the pull request of the blueprint bot doesn't
 bring it yet, the look starts the blueprint bot, so that a repository that the Rollout
 doesn't start, such as one of another owner, gets it within a day (decision 0052). In
 the blueprint, it also keeps one issue with the warnings and errors in the log of
 Renovate. Only the warnings of NEEDLESS stay out of it, which the summary names
-instead: the empty commit of a weekly refresh of pip-compile that has no version a
-week old left to bring, while no other line of the repository has its branch and no
+instead: the empty commit of a weekly refresh of pip-compile, npm or Composer that has
+nothing left to bring, while no other line of the repository has its branch and no
 pull request of the branch is open (decision 1130).
 """
 
@@ -60,7 +64,7 @@ from pathlib import Path
 from time import monotonic
 from typing import Any
 
-from blueprint import github
+from blueprint import github, lock_age
 from blueprint.coach import PREFIX as COACH_PREFIX
 from blueprint.github import Api, GitHubError, Json
 from blueprint.outage import couldnt_start, never_started, unreachable
@@ -260,6 +264,22 @@ TICKED = f"- [x] {BOX}"
 # day, so that the next nightly run counts even when GitHub starts its cron a few
 # minutes early.
 REBUILD_TIME = timedelta(hours=20)
+# The branches of Renovate's weekly refresh of the lock files, on which the check
+# dependency-review holds a pull request at its step for the age of what the refresh
+# brings (quick-checks.yml), and Renovate's label that asks for a new branch, as the
+# box does.
+REFRESH_BRANCHES = (
+    "renovate/lock-file-maintenance",
+    "renovate/pip-compile-refresh",
+    "renovate/composer-lock-file-maintenance",
+)
+AGE_CHECK = "dependency-review"
+AGE_STEP = "Check the age of what the refresh of the lock files brings"
+REBASE_LABEL = "rebase"
+# A refresh that the age holds is built anew for a move of the base at most once a
+# day: less than a day after its build, so that the next nightly look counts even when
+# GitHub starts its cron a few minutes early (decision 1398).
+ONCE_A_DAY = timedelta(hours=20)
 # The issue that asks for an upload of the social preview, which no API offers.
 PREVIEW = "social-preview"
 PREVIEW_TITLE = "Upload the new social preview"
@@ -2275,10 +2295,11 @@ class Needless:
 # The warnings that need nothing, when no other warning or error of the repository has
 # the same branch and GitHub answers that no pull request of the branch is open
 # (decision 1130). Each is the empty commit of a weekly refresh after which
-# `locks --refresh` took every version back to that of main: no version is both newer
-# and a week old. Never by the message alone, as logLevelRemap would: on the branch of
-# a security update, the empty commit is a fix that can't land, and on a refresh while
-# its pull request is open, a commit that Renovate couldn't make.
+# `locks --refresh` took every version back to that of main: for pip-compile and npm,
+# no version is both newer and a week old; for Composer, which has no week (decision
+# 0174), no version is newer. Never by the message alone, as logLevelRemap would: on
+# the branch of a security update, the empty commit is a fix that can't land, and on a
+# refresh while its pull request is open, a commit that Renovate couldn't make.
 NEEDLESS = (
     # Renovate's branch of the refresh of pip-compile, its branchTopic
     # pip-compile-refresh (lib/modules/manager/pip-compile/index.ts), on which
@@ -2292,10 +2313,45 @@ NEEDLESS = (
     ),
     # The group of the blueprint's own .github/renovate.json5 that refreshes
     # requirements-dev.txt, a lock file of pip-compile, alone. Not every branch of a
-    # group: one of npm, such as that of .github/a11y, runs no `locks --refresh`.
+    # group: the group of a project may hold a refresh that runs no `locks --refresh`.
     Needless(
         EMPTY_COMMIT,
         "renovate/lock-file-maintenance-the-tools-of-the-blueprint's-tests",
+        "Dennis-Otto/repo-blueprint",
+        "an empty commit",
+        "the weekly refresh has no version a week old to bring",
+    ),
+    # Renovate's branch of the refresh of npm, with the additionalBranchPrefix "" of
+    # .github/renovate-blueprint.json5, on which `locks --refresh` builds each
+    # package-lock.json again from that of main in every repository (decision 1399).
+    Needless(
+        EMPTY_COMMIT,
+        "renovate/lock-file-maintenance",
+        "",
+        "an empty commit",
+        "the weekly refresh has no version a week old to bring",
+    ),
+    # That of Composer, with the additionalBranchPrefix composer- of the same file, on
+    # which `locks --refresh` builds each composer.lock again from that of main.
+    Needless(
+        EMPTY_COMMIT,
+        "renovate/composer-lock-file-maintenance",
+        "",
+        "an empty commit",
+        "the weekly refresh has no new version to bring",
+    ),
+    # The groups of the blueprint's own .github/renovate.json5 that refresh the
+    # package-lock.json of .github/a11y and that of .github/prose, each alone.
+    Needless(
+        EMPTY_COMMIT,
+        "renovate/lock-file-maintenance-the-tools-of-the-accessibility-check",
+        "Dennis-Otto/repo-blueprint",
+        "an empty commit",
+        "the weekly refresh has no version a week old to bring",
+    ),
+    Needless(
+        EMPTY_COMMIT,
+        "renovate/lock-file-maintenance-the-tools-of-the-prose-check",
         "Dennis-Otto/repo-blueprint",
         "an empty commit",
         "the weekly refresh has no version a week old to bring",
@@ -2549,7 +2605,7 @@ def blocked_after(
 
 
 def look_at_pull(
-    api: Api, repo: str, pull: Mapping[str, Any], now: datetime
+    api: Api, repo: str, pull: Mapping[str, Any], commits: Sequence[Json], now: datetime
 ) -> tuple[str, bool] | None:
     """The line of the summary for a pull request of Renovate that left its automatic
     path, and whether a person has to act; None for one on that path.
@@ -2565,7 +2621,6 @@ def look_at_pull(
     leaves the changes of a person to that person (decision 0144)."""
     number = int(pull["number"])
     renovate = str((pull.get("user") or {}).get("login") or "")
-    commits = api.get(f"repos/{repo}/pulls/{number}/commits?per_page=100") or []
     others = [commit for commit in commits if account_of(commit) != renovate]
     people = [commit for commit in others if not account_of(commit).endswith("[bot]")]
     if not people and not (
@@ -2627,6 +2682,110 @@ def look_at_pull(
     )
 
 
+def moved_on(api: Api, repo: str, sha: str, base: str) -> bool:
+    """Whether the branch base has a commit that the commit sha lacks."""
+    compared = api.get(f"repos/{repo}/compare/{sha}...{base}?per_page=1") or {}
+    return int(compared.get("ahead_by") or 0) > 0
+
+
+def held_by_its_age(
+    api: Api, repo: str, pull: Mapping[str, Any], commits: Sequence[Json], now: datetime
+) -> str | None:
+    """The line of the summary for a refresh of the lock files that only the age of
+    what it brings holds, where it ticks the box for a rebase once that reason may be
+    gone; None for any other pull request.
+
+    Renovate builds the refresh only in its weekly window, and leaves it alone outside
+    of it (updateNotScheduled: false), so that it doesn't build it anew with every
+    merge into the base; the branch bot moves on no pull request whose check failed.
+    A refresh that the check of its age held stayed red until the next Monday, while
+    the box for a rebase, which asks Renovate for a new branch in any window, brought
+    it back at once. The look ticks the box where the only check that failed at the
+    head of the pull request is dependency-review, and its only step that failed that
+    of the age, and where the reason may be gone: each version that the check named is
+    a week old by now, as its notice says, and was younger when Renovate built the
+    head; or the base has moved on since a build at least 20 hours old, so that a new
+    branch from it may bring other versions, once a day at most. Never while a check of the head still
+    runs, nor while the box is ticked or the label rebase asks for a new branch
+    already. The new branch runs every check again, the age in full (decision 1398)."""
+    branch = str(pull["head"]["ref"])
+    if not branch.startswith(REFRESH_BRANCHES):
+        return None
+    sha = str(pull["head"]["sha"])
+    listed = api.get(f"repos/{repo}/commits/{sha}/check-runs?per_page=100") or {}
+    # The newest run of each check, as the rules of the base take it.
+    newest = {
+        str(run["name"]): run
+        for run in sorted(
+            listed.get("check_runs", []), key=lambda item: int(item["id"])
+        )
+    }
+    if any(run["status"] != "completed" for run in newest.values()):
+        return None
+    failed = [run for run in newest.values() if run["conclusion"] in FAILED]
+    if [str(run["name"]) for run in failed] != [AGE_CHECK]:
+        return None
+    job = int(failed[0]["id"])
+    steps = (api.get(f"repos/{repo}/actions/jobs/{job}") or {}).get("steps") or []
+    if [str(step["name"]) for step in steps if step["conclusion"] in FAILED] != [
+        AGE_STEP
+    ]:
+        return None
+    link = f"#{pull['number']} {code(branch)}"
+    body = str(pull.get("body") or "")
+    labels = {str(label["name"]) for label in pull.get("labels") or []}
+    if TICKED in body or REBASE_LABEL in labels:
+        return (
+            f"{link}: only the age of what it brings holds it, and Renovate builds it "
+            "anew in its next run, as its box for a rebase or its label asks."
+        )
+    built = next(
+        (
+            datetime.fromisoformat(str(commit["commit"]["committer"]["date"]))
+            for commit in commits
+            if commit["sha"] == sha
+        ),
+        None,
+    )
+    if UNTICKED not in body or built is None:
+        return None
+    ready = next(
+        (
+            when
+            for annotation in annotations_of(api, repo, job)
+            for when in [lock_age.ready_of(annotation)]
+            if when is not None
+        ),
+        None,
+    )
+    base = str(pull["base"]["ref"])
+    if ready is not None and built < ready <= now:
+        why = f"each version that held it has been a week old since {moment(ready)}"
+    elif now - built >= ONCE_A_DAY and moved_on(api, repo, sha, base):
+        why = f"{code(base)} has moved on since its build of {moment(built)}"
+    else:
+        until = (
+            f"each version that holds it is a week old, from {moment(ready)}, or once "
+            if ready is not None and ready > now
+            else ""
+        )
+        hours = ONCE_A_DAY // timedelta(hours=1)
+        return (
+            f"{link}: only the age of what it brings holds it: the look ticks its box "
+            f"for a rebase once {until}{code(base)} has moved on since a build at "
+            f"least {hours} hours old."
+        )
+    api.patch(
+        f"repos/{repo}/pulls/{pull['number']}",
+        {"body": body.replace(UNTICKED, TICKED, 1)},
+    )
+    return (
+        f"{link}: only the age of what it brings held it, and {why}: ticked the box "
+        "for a rebase, and Renovate builds it anew in its next run, whose check of "
+        "the age judges it again."
+    )
+
+
 def parked_body(reported: Sequence[str]) -> str:
     """What the issue says: the pull requests, and when it closes."""
     listed = "\n".join(f"- {line}" for line in reported)
@@ -2645,8 +2804,10 @@ def parked_body(reported: Sequence[str]) -> str:
 
 def parked_report(api: Api, repo: str, issue: Issue | None, now: datetime) -> str:
     """Brings back the open pull requests of Renovate that it leaves alone where that
-    drops nothing of a person, and keeps the one issue with the others current. The
-    lines of the summary; empty when there is nothing to say."""
+    drops nothing of a person, and keeps the one issue with the others current; asks
+    for a new build of a refresh of the lock files that the age of what it brings
+    holds, once that reason may be gone. The lines of the summary; empty when there is
+    nothing to say."""
     pulls = [
         pull
         for pull in api.get(f"repos/{repo}/pulls?state=open&per_page=100") or []
@@ -2654,12 +2815,18 @@ def parked_report(api: Api, repo: str, issue: Issue | None, now: datetime) -> st
         # The name of a fork's branch says nothing about who made it.
         and ((pull["head"].get("repo") or {}).get("full_name")) == repo
     ]
-    found = [
-        look
-        for pull in sorted(pulls, key=lambda item: int(item["number"]))
-        for look in [look_at_pull(api, repo, pull, now)]
-        if look is not None
-    ]
+    found: list[tuple[str, bool]] = []
+    for pull in sorted(pulls, key=lambda item: int(item["number"])):
+        number = int(pull["number"])
+        commits = api.get(f"repos/{repo}/pulls/{number}/commits?per_page=100") or []
+        look = look_at_pull(api, repo, pull, commits, now)
+        if look is None:
+            # A refresh on its automatic path that only the age of what it brings
+            # holds (decision 1398).
+            held = held_by_its_age(api, repo, pull, commits, now)
+            look = None if held is None else (held, False)
+        if look is not None:
+            found.append(look)
     lines = [f"- {line}" for line, _ in found]
     reported = [line for line, person in found if person]
     if reported:

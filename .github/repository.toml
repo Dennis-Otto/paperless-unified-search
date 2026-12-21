@@ -80,7 +80,8 @@ pull_request_target = [
 github_owned_allowed = true
 verified_allowed = false
 patterns_allowed = [
-  # Run by the reusable workflow of the issue assistant.
+  # Run by the reusable workflow of the issue assistant, and by the fix of Renovate
+  # updates in renovate-fix.yml.
   "anthropics/claude-code-action@*",
   "astral-sh/setup-uv@*",
   "Dennis-Otto/issue-assistant/.github/workflows/reusable-findings.yml@*",

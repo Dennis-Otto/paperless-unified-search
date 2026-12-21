@@ -159,14 +159,14 @@
       // passes (decision 0137 of the blueprint). From minimumReleaseAge, Renovate
       // gives npm --before= a week ago, for this rule alone; the refresh has no
       // release date, so the age check of Renovate keeps no status, which would wait
-      // for ever. The rule below compiles the lock files of pip-compile again. The
-      // fix of a vulnerability of a package that a manifest names still comes at
-      // once, as neither applies to it; that of an indirect one comes with this
-      // refresh, or with an override while the packages that ask for it allow no
-      // fix. The week holds for such a fix too, so that it comes one to two weeks
-      // after its release (decision 1286 of the blueprint). The check
-      // dependency-review holds the refresh when a younger version comes anyway, and
-      // the branch bot keeps it up to date with main.
+      // for ever. The rules below compile the lock files of pip-compile again and
+      // build those of npm again from main. The fix of a vulnerability of a package
+      // that a manifest names still comes at once, as neither applies to it; that
+      // of an indirect one comes with this refresh, or with an override while the
+      // packages that ask for it allow no fix. The week holds for such a fix too, so
+      // that it comes one to two weeks after its release (decision 1286 of the
+      // blueprint). The check dependency-review holds the refresh when a younger
+      // version comes anyway, and the branch bot keeps it up to date with main.
       matchManagers: ["npm", "pip-compile"],
       matchUpdateTypes: ["lockFileMaintenance"],
       minimumReleaseAge: "7 days",
@@ -234,6 +234,46 @@
         fileFilters: ["**/package.json", "**/package-lock.json"],
         executionMode: "branch",
         installTools: { node: {}, python: {} },
+      },
+    },
+    {
+      // The weekly refresh of npm runs blueprint.py twice. First it builds each
+      // package-lock.json that the refresh changed again from that of main.
+      // Renovate's npm resolves every range anew: it would take back a version of
+      // main younger than the week, such as the fix of a vulnerability or a package
+      // of Playwright, and move each package that a package.json names, whose own
+      // update brings it a week old, where the fix bot may adapt the code to a new
+      // formatter. Those stay as main has them, and npm takes every other package
+      // anew from versions a week old (decision 1399 of the blueprint). Then it
+      // removes the overrides that the refresh made needless, as after every update
+      // of npm: the tasks of a later rule replace those of an earlier one.
+      matchManagers: ["npm"],
+      matchUpdateTypes: ["lockFileMaintenance"],
+      postUpgradeTasks: {
+        commands: [
+          "python3 .github/blueprint.py locks --refresh",
+          "python3 .github/blueprint.py npm-overrides --fix",
+        ],
+        dataFileTemplate: "[{{#each upgrades}}{{#unless @first}},{{/unless}}{{{toJSON (toObject 'packageFile' packageFile 'depType' depType 'depName' depName 'packageName' packageName 'currentValue' currentValue 'newValue' newValue 'isLockfileUpdate' isLockfileUpdate)}}}{{/each}}]",
+        fileFilters: ["**/package.json", "**/package-lock.json"],
+        executionMode: "branch",
+        installTools: { node: {}, python: {} },
+      },
+    },
+    {
+      // The weekly refresh of Composer runs blueprint.py as well, which builds each
+      // composer.lock that the refresh changed again from that of main. Renovate's
+      // Composer moves each package that composer.json names to its newest version,
+      // of any age, so that a new Psalm held the refresh, and the own update of such
+      // a package never came. Those stay as main has them, for their own update, and
+      // Composer moves every other package (decision 1399 of the blueprint).
+      matchManagers: ["composer"],
+      matchUpdateTypes: ["lockFileMaintenance"],
+      postUpgradeTasks: {
+        commands: ["python3 .github/blueprint.py locks --refresh"],
+        fileFilters: ["**/composer.lock"],
+        executionMode: "branch",
+        installTools: { php: {}, composer: {}, python: {} },
       },
     },
     {

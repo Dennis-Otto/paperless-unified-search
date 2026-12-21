@@ -26,6 +26,7 @@ from blueprint import (
     advisories,
     annotate,
     best_practices,
+    composer_refresh,
     decisions,
     dependabot,
     ending,
@@ -33,6 +34,8 @@ from blueprint import (
     locks,
     mutation,
     npm_overrides,
+    npm_refresh,
+    renovate_fix,
     screenshots,
     translations,
     versions,
@@ -901,6 +904,47 @@ def job_output(output: str | Path | None, lines: str) -> None:
             file.write(lines)
 
 
+def renovate_fix_command(
+    api: Api, repo: str, arguments: argparse.Namespace, root: Path
+) -> int:
+    """The fix of a Renovate update: decide after a run of a check of a pull request
+    of Renovate whether the engine writes a fix, with its context, or commit the fix
+    that the engine wrote and open its pull request."""
+    if arguments.action == "decide":
+        decision = renovate_fix.decide(
+            api,
+            repo,
+            root,
+            arguments.run,
+            attempt=arguments.attempt,
+            own=arguments.own_run,
+            now=datetime.now(UTC),
+        )
+        if decision.go:
+            renovate_fix.write_context(api, repo, decision, arguments.folder)
+        values = renovate_fix.outputs(decision)
+        job_output(
+            arguments.output,
+            "".join(f"{key}={value}\n" for key, value in values.items()),
+        )
+        sys.stdout.write(renovate_fix.summary_of(decision))
+        return 0
+    sys.stdout.write(
+        renovate_fix.apply_fix(
+            api,
+            repo,
+            root,
+            arguments.folder,
+            number=arguments.pull,
+            head=arguments.head,
+            app=arguments.app,
+            engine=arguments.engine,
+            url=arguments.url,
+        )
+    )
+    return 0
+
+
 def fix_command_command(
     api: Api, repo: str, arguments: argparse.Namespace, root: Path
 ) -> int:
@@ -1697,9 +1741,25 @@ def npm_overrides_needless(
 
 
 def locks_refresh_command(root: Path) -> int:
+    """The lock files of pip-compile, npm and Composer that Renovate's weekly refresh
+    wrote anew, again from versions at least a week old, and from main as far as
+    another update moves a package: Renovate runs it in the branch of the refresh,
+    after it wrote them (decisions 0137 and 1399)."""
+    npm_names = npm_refresh.refreshed(root)
+    composer_names = composer_refresh.refreshed(root)
+    results = []
+    if locks.refreshed(root) or not (npm_names or composer_names):
+        results.append(pip_refresh_command(root))
+    if npm_names:
+        results.append(npm_refresh_command(root, npm_names))
+    if composer_names:
+        results.append(composer_refresh_command(root, composer_names))
+    return max(results)
+
+
+def pip_refresh_command(root: Path) -> int:
     """The lock files of pip-compile that Renovate's weekly refresh moved to the newest
-    versions, compiled again from versions at least a week old: Renovate runs it in
-    the branch of the refresh, after it compiled them (decision 0137)."""
+    versions, compiled again from versions at least a week old (decision 0137)."""
     names = locks.refreshed(root)
     if not names:
         print("No lock file of pip-compile differs from HEAD: the refresh moved none.")
@@ -1755,6 +1815,125 @@ def locks_refresh_command(root: Path) -> int:
     return 1
 
 
+def npm_refresh_command(root: Path, names: list[str]) -> int:
+    """The lock files of npm of names, which Renovate's weekly refresh wrote anew, built
+    again from those of HEAD: what a package.json names and the versions of HEAD
+    younger than a week stay, and npm takes every other package from versions at least
+    a week old (decision 1399)."""
+    npm = shutil.which("npm")
+    if npm is None:
+        print(
+            "npm is not installed here, so the refresh of npm stays as Renovate wrote "
+            "it; Renovate installs Node with npm for this command by the rule of the "
+            "refresh."
+        )
+        return 1
+    now = datetime.now(UTC)
+    failed = False
+    unanswered: list[str] = []
+    for name in names:
+        found = npm_refresh.rebuild(
+            root,
+            name,
+            npm_refresh.npm_before(npm),
+            now,
+            lambda package, version: lock_age.npm_released(package, version, None),
+        )
+        unanswered += found.unanswered
+        if found.note:
+            print(f"{name}: left as Renovate refreshed it, for {found.note}.")
+            continue
+        if found.failure:
+            failed = True
+            print(f"{name}: npm can't build it again from versions a week old:")
+            print(found.failure)
+            continue
+        young = (
+            f", and {', '.join(found.young)} of main, which is younger than a week "
+            "or which the registry can't date"
+            if found.young
+            else ""
+        )
+        print(
+            f"{name}: built again from main, from versions at least a week old; it "
+            f"keeps the {found.named} package(s) that a package.json names as main "
+            f"has them{young}."
+        )
+        if found.content != (root / name).read_bytes():
+            npm_refresh.write(root, found)
+    if failed:
+        print(
+            "The refresh keeps these lock files as Renovate wrote them, and the check "
+            "dependency-review holds its pull request while one of them takes back a "
+            "version of main or brings one younger than a week."
+        )
+        return 1
+    if not unanswered:
+        return 0
+    versions = ", ".join(sorted(set(unanswered)))
+    if npm_refresh.refreshed(root):
+        print(
+            f"The registry of npm gave no answer about {versions}, which stays as "
+            "HEAD has it."
+        )
+        return 0
+    # As for pip-compile, a failure instead of an empty commit (decision 1130).
+    print(
+        f"The registry of npm gave no answer about {versions}, so the refresh kept it "
+        "as HEAD has it, and no lock file differs from HEAD any more. The refresh "
+        "fails, so that Renovate reports it instead of an empty commit, and its next "
+        "run tries again."
+    )
+    return 1
+
+
+def composer_refresh_command(root: Path, names: list[str]) -> int:
+    """The lock files of Composer of names, which Renovate's weekly refresh wrote anew,
+    built again from those of HEAD: each package that composer.json names and its own
+    update moves stays, and Composer moves every other one (decision 1399)."""
+    composer = shutil.which("composer")
+    if composer is None:
+        print(
+            "Composer is not installed here, so the refresh of Composer stays as "
+            "Renovate wrote it; Renovate installs PHP with Composer for this command "
+            "by the rule of the refresh."
+        )
+        return 1
+    failed = False
+    for name in names:
+        found = composer_refresh.rebuild(
+            root, name, composer_refresh.composer_update(composer)
+        )
+        if found.note:
+            print(f"{name}: left as Renovate refreshed it, for {found.note}.")
+            continue
+        if found.failure:
+            failed = True
+            print(f"{name}: Composer can't build it again from main:")
+            print(found.failure)
+            continue
+        if not found.kept:
+            print(
+                f"{name}: the refresh moves no package that composer.json names, so "
+                "it stays as Renovate wrote it."
+            )
+            continue
+        print(
+            f"{name}: built again from main; it keeps {', '.join(found.kept)}, which "
+            "composer.json names and its own update moves, and lets Composer move the "
+            f"{found.moved} other package(s)."
+        )
+        if found.content != (root / name).read_bytes():
+            composer_refresh.write(root, found)
+    if failed:
+        print(
+            "The refresh keeps these lock files as Renovate wrote them, with the "
+            "newest version of each package that composer.json names."
+        )
+        return 1
+    return 0
+
+
 def locks_age_command(base: str, root: Path) -> int:
     """Whether each version that the refresh in HEAD adds to the lock files of base
     is at least a week old, as the refresh merges by itself only then; the versions
@@ -1788,14 +1967,20 @@ def locks_age_command(base: str, root: Path) -> int:
             "waits: run the check again once each version that it adds is a week "
             "old. A refresh that takes back a version of main holds for as long as "
             "it does, however old that version is, so that it can't take back the "
-            "fix of a vulnerability: Renovate builds it anew in its next weekly "
-            "window, from the versions a week old by then. A lock file "
+            "fix of a vulnerability: Renovate builds it anew, from the versions a "
+            "week old by then, once the nightly look of the bot-health bot ticks "
+            "the box for a rebase when that version is a week old or main moved on, "
+            "or else in its next weekly window. A lock file "
             "that the check can't date, such as a yarn.lock, needs a rule in "
             ".github/renovate.json5 with matchFileNames for its name and "
             'matchUpdateTypes ["lockFileMaintenance"] that gives its refresh '
             'additionalBranchPrefix "review-" and automerge false, so that it waits '
             "for the maintainer on a branch of its own."
         )
+        # The bot-health bot reads it from the annotations of the check (decision
+        # 1398).
+        if found.ready is not None:
+            print(lock_age.ready_note(found.ready))
         return 1
     if found.dated or not found.undated:
         print(
@@ -2095,8 +2280,8 @@ def actions_command(api: Api, root: Path, path: Path) -> int:
             "GitHub blocks these workflows in a public repository from 2 December"
             f" 2026, as {TARGET} of [actions] of {config} lacks them:"
         )
-        for annotation in blocked:
-            print(f"- {annotation.message}")
+        for stopped in blocked:
+            print(f"- {stopped.message}")
     if os.environ.get("GITHUB_ACTIONS") == "true":
         print("\n".join(annotate.commands(annotations + blocked)))
     return 1
@@ -3067,6 +3252,59 @@ def add_fix_command_parsers(
         )
 
 
+def add_renovate_fix_parsers(
+    commands: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    """The fix of a Renovate update that fails in the code of the project."""
+    renovate_parser = commands.add_parser(
+        "renovate-fix",
+        help="the fix of a Renovate update that fails in the code: decide whether the "
+        "engine writes one, and commit it as a pull request of its own",
+    )
+    actions = renovate_parser.add_subparsers(dest="action", required=True)
+    decide_parser = actions.add_parser(
+        "decide",
+        help="judge the failed jobs of a run of a check of a pull request of Renovate, "
+        "and write the context of the engine when one failed in the code",
+    )
+    decide_parser.add_argument("run", type=int, help="the run of the check that failed")
+    decide_parser.add_argument(
+        "--attempt", type=int, default=1, help="the attempt of that run that failed"
+    )
+    decide_parser.add_argument(
+        "--own-run",
+        type=int,
+        default=0,
+        help="the run of this workflow, which counts no try",
+    )
+    decide_parser.add_argument(
+        "--output", help="the file of the outputs of the step, $GITHUB_OUTPUT"
+    )
+    apply_parser = actions.add_parser(
+        "apply",
+        help="commit the files that the engine changed onto a branch of the fix, as the "
+        "release app, when the guard takes them, and open its pull request",
+    )
+    apply_parser.add_argument("--pull", type=int, required=True)
+    apply_parser.add_argument(
+        "--head", required=True, help="the head that the fix fixes"
+    )
+    apply_parser.add_argument(
+        "--app", required=True, help="the slug of the release app, which commits"
+    )
+    apply_parser.add_argument(
+        "--engine", required=True, help="the engine that wrote it"
+    )
+    apply_parser.add_argument("--url", required=True, help="the run of the fix")
+    for each in (decide_parser, apply_parser):
+        each.add_argument(
+            "--folder",
+            type=Path,
+            required=True,
+            help="the context of the engine, or the files that it changed",
+        )
+
+
 def add_mutation_parsers(
     commands: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
@@ -3288,8 +3526,10 @@ def add_locks_parsers(
     locks_parser.add_argument(
         "--refresh",
         action="store_true",
-        help="compile the lock files that differ from HEAD again from versions at "
-        "least a week old, as Renovate runs it after its weekly refresh",
+        help="compile the lock files of pip-compile and build those of npm that "
+        "differ from HEAD again from versions at least a week old, and those of npm "
+        "and Composer from HEAD as far as another update moves a package, as "
+        "Renovate runs it after its weekly refresh",
     )
     locks_parser.add_argument(
         "--age",
@@ -3558,6 +3798,7 @@ def parser() -> argparse.ArgumentParser:
         add_diagrams_parsers,
         add_screenshots_parsers,
         add_fix_parsers,
+        add_renovate_fix_parsers,
         add_mutation_parsers,
         add_pages_parsers,
         add_advisories_parsers,
@@ -3822,10 +4063,21 @@ def waits_out_an_outage(arguments: argparse.Namespace) -> bool:
     So does the fix bot after the checks, but not its command on a comment, whose
     failure tells the person who asked (decision 0155)."""
     return (
-        arguments.command in ("bot-health", "next-branch")
+        arguments.command in ("bot-health", "next-branch", "renovate-fix")
         or (arguments.command == "coach" and arguments.action == "report")
         or (arguments.command == "fix" and arguments.action != "command")
     )
+
+
+# The commands of a repository that take its arguments and the root alone, by name: a
+# table, so that main() stays small enough for the copies of mutmut (#219).
+REPOSITORY_COMMANDS: dict[str, Callable[[Api, str, argparse.Namespace, Path], int]] = {
+    "best-practices": best_practices_command,
+    "bot-health": bot_health_command,
+    "fix": fix_bot_command,
+    "release": release_command,
+    "renovate-fix": renovate_fix_command,
+}
 
 
 def main(
@@ -3877,8 +4129,8 @@ def main(
                 )
             )
             return 0
-        if arguments.command == "bot-health":
-            return bot_health_command(api, repo, arguments, root)
+        if arguments.command in REPOSITORY_COMMANDS:
+            return REPOSITORY_COMMANDS[arguments.command](api, repo, arguments, root)
         if arguments.command == "next-branch":
             job = job_from(os.environ)
             # The token of the release app may not read runs, which a private
@@ -3913,10 +4165,6 @@ def main(
                 print(warning, file=sys.stderr)
             print(stale.summary, end="")
             return 0
-        if arguments.command == "fix":
-            return fix_bot_command(api, repo, arguments, root)
-        if arguments.command == "best-practices":
-            return best_practices_command(api, repo, arguments, root)
         if arguments.command == "advisories" and arguments.ending:
             return ending_command(api, repo, arguments, root)
         if arguments.command == "advisories":
@@ -3924,8 +4172,6 @@ def main(
         if arguments.command == "commit-overrides":
             print(write_overrides(api, repo), end="")
             return 0
-        if arguments.command == "release":
-            return release_command(api, repo, arguments, root)
         if arguments.command == "unreleased-fixes":
             closing = close_unreleased(api, repo, root, dry_run=arguments.dry_run)
             for warning in closing.warnings:

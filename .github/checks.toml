@@ -60,8 +60,8 @@ autofix of its own."""
 title = "The linters"
 problem = """A step of the check failed before its linters ran, such as the checkout of
 the pull request. When a linter fails, the PR coach explains that linter instead:
-the workflows, the licenses, the Markdown, the issue assistant, the sign-off or the
-files of the blueprint."""
+the workflows, the licenses, the Markdown, the code of the blueprint, the issue
+assistant, the sign-off or the files of the blueprint."""
 why = """The linters run in one job, which takes one runner instead of one each; they
 report only once the job got that far."""
 fix = """Run the check again; if it fails at the same step, the log of the check says
@@ -152,6 +152,31 @@ Node 22 or newer or with Docker:"""
 commands = ["bash scripts/markdownlint.sh --fix"]
 docs = "CONTRIBUTING.md#coding-standards"
 autofix = ["bash scripts/markdownlint.sh --fix"]
+
+[check.blueprint-code]
+title = "The code of the blueprint"
+problem = """A file of the blueprint isn't in the format of its linter or breaks one of its
+rules, with the linter and the settings with which the blueprint checks it before its
+release; the log shows the diff or names each line with its rule. The Python code of
+the blueprint in `.github/`, such as `.github/blueprint/` and `.github/blueprint.py`,
+has the Ruff of `.github/ruff-requirements.txt` and the settings of
+`.github/blueprint/ruff.toml`; in a Node project, the files of the blueprint outside
+`.github/`, such as its scripts, `tsconfig.json` or the JSON of a bot, have the Biome
+of `.github/biome-package-lock.json` and the settings of `.github/biome-blueprint.jsonc`.
+The tools of this project leave these files out."""
+why = """The files run the bots, the checks and the tools of this repository and set them
+up. They come from the blueprint as they are, so a finding means that a pull request
+changed a file of the blueprint, which the check *The files of the blueprint* names as
+well, or that the release brought it so."""
+fix = """Undo the change of the file, or report the finding to the blueprint, which fixes
+it in a release:"""
+commands = [
+  "git fetch https://github.com/{repo}.git main",
+  "git checkout FETCH_HEAD -- FILE",
+]
+docs = "https://github.com/Dennis-Otto/repo-blueprint/issues"
+autofix = """The files belong to the blueprint: their fix is a release of the blueprint,
+and an undone change is the decision of the author of the pull request."""
 
 [check.diagrams]
 title = "The diagrams"
@@ -572,20 +597,26 @@ hijacked account is usually found and withdrawn before it reaches the repository
 Renovate and `blueprint.py locks --refresh` keep the refresh to that age, and the
 command keeps a young version of `main` as it is; a younger version comes when the
 project asks for one, such as the fix of a vulnerability in `package.json`, or when
-the compile of the refresh failed. npm's refresh resolves each range anew and can't
-keep a young version of `main` within the range, such as the fix of a vulnerability;
-it would take that fix back, also once the fix is a week old, so the check holds it
-for as long as it does. A `package.json` from which the refresh only takes out entries
-of `overrides`, as Renovate does with an override that the refresh made needless
-(decision 1112), passes: the `package-lock.json` beside it shows each version that npm
-takes without them, and the check dates those (decision 1297). The refresh of
-Composer passes with versions of any age:
-whoever publishes a version sets its time in `composer.lock`, so nothing dates it, and
-the summary of the check names each one (decision 0174)."""
-fix = """Nothing to do. For a young version that the refresh adds: run the check again
-once each version is a week old. A refresh that takes back a version of `main` holds
-however old that version is: Renovate builds it anew in its next weekly window, the
-next Monday, from the versions a week old by then, which keep the version of `main`.
+the compile of the refresh failed. The command builds the refresh of npm again from
+`main` as well, keeping each package that a `package.json` names (decision 1399); when
+npm can't, the refresh resolves each range anew and may take back a young version of
+`main` within the range, such as the fix of a vulnerability, also once the fix is a
+week old, so the check holds it for as long as it does. A `package.json` from which
+the refresh only takes out entries of `overrides`, as Renovate does with an override
+that the refresh made needless (decision 1112), passes: the `package-lock.json` beside
+it shows each version that npm takes without them, and the check dates those
+(decision 1297). The refresh of Composer passes with versions of any age: whoever
+publishes a version sets its time in `composer.lock`, so nothing dates it, and the
+summary of the check names each one (decision 0174); the command keeps each
+package that `composer.json` names as `main` has it, for its own update (decision
+1399)."""
+fix = """Nothing to do. The notice *When the refresh may pass* of the check names the
+minute from which each version that holds the refresh is a week old: the nightly look
+of the bot-health bot then ticks the box for a rebase, and Renovate builds the refresh
+anew from `main`, from the versions a week old by then, which keep a version of `main`
+that it took back. The look ticks it as well once `main` has moved on since a build
+at least 20 hours old, at most once a day (decision 1398); tick it yourself to be
+quicker. Running the check again helps only a young version that the refresh adds.
 The fix of a vulnerability of a package that a manifest such as `package.json`
 names comes at once anyway, in a pull request of its own; that of an indirect one
 comes with the refresh, or with an override while the packages that ask for it allow
@@ -960,10 +991,13 @@ markers, also in a page, and its blueprint bot turns auto-merge off. A workflow 
 script with a conflict breaks the checks or the bots of the repository as well, until
 someone resolves it by hand on `blueprint/update`, in every repository."""
 fix = """Change the template so that the update keeps what the repository changed in
-the file, or bring that change into the template itself. When the conflict is the
-right change, say in the changelog how a repository resolves it: this check is not
-required, so the pull request can merge, and its errors name each repository that
-will need that commit. Run the same update on your machine:"""
+the file, such as in a part of the project between the marked lines of a page, or
+bring that change into the template itself. Where the repository changed a file of
+the blueprint that it shouldn't, move its change out of that file first, in a pull
+request of the repository. The check *downstream gate*, which the rules of `main`
+require, fails with this one, so the pull request merges, and a release brings it to
+the repositories, only once every update passes. Run the same update on your
+machine:"""
 commands = ["python3 downstream.py --base origin/main"]
 docs = "CONTRIBUTING.md#tests"
 autofix = """How a template takes up a change that a repository made is the decision
@@ -983,18 +1017,26 @@ the update in a run without a pull request. Or it fails a step there that the ot
 tree passes. The error names the repository, the step and what failed, such as a
 conflict in a page, a test of the repository that reads a file of the blueprint, or a
 new file of the blueprint that a configuration of the repository doesn't know; the log
-shows the output of each run of the checks. When the step that failed comes before the
-checks, such as one that installs the tools, a download failed or hung: that usually
-passes when the job runs again. A failure that the other tree has as well only warns:
-it is the repository's."""
+shows the output of each run of the checks. A fix of the fix bot counts only where the
+bot commits it onto the update pull request: the error names each fix that it leaves
+to a person there, such as one of a workflow, and the checks ran without it. When the
+step that failed comes before the checks, such as one that installs the tools, a
+download failed or hung: that usually passes when the job runs again. A failure that
+the other tree has as well only warns: it is the repository's."""
 why = """The Rollout brings every release to the repository within minutes, and its update
 pull request runs the same checks: they would fail there, after the release, and the
-update would wait for a commit by hand on `blueprint/update`."""
-fix = """Change the template so that the repository keeps passing, such as by keeping
-what it changed in a page, or say in the changelog what the repository changes with
-the update, such as its own test or configuration: this check is not required, so the
-pull request can merge, and the error names the repository that will need that commit.
-Clone the repository, and run its checks on its update on your machine with its tools:"""
+update would wait for a commit by hand on `blueprint/update`. The check *downstream
+gate*, which the rules of `main` require, fails with this one, so the pull request
+doesn't merge until the update passes."""
+fix = """Make the update pass without a commit by hand. Change the template so that the
+repository keeps passing, such as by keeping what it changed in a page. Where the
+update needs a file of the project changed, add a migration to `MIGRATIONS` of
+`blueprint/migrate.py`, which the fix bot commits onto the update, for a file of
+`MOVABLE`; a new path comes there one release before its first migration. Where the
+bot may not commit the change, such as in a workflow of the project, or where a test
+of the repository copies or reads a file of the blueprint, change the repository
+first, in a pull request of its own that passes with and without the update. Clone the
+repository, and run its checks on its update on your machine with its tools:"""
 commands = [
   "python3 downstream.py --only NAME --work ../downstream --base origin/main",
   "python3 downstream.py --checks NAME --work ../downstream",
@@ -1002,6 +1044,23 @@ commands = [
 docs = "CONTRIBUTING.md#tests"
 autofix = """The fixes of the fix bot run before a failure counts; what the template or the
 repository must change after them is the decision of a person."""
+
+[check."downstream gate"]
+title = "The update of every repository that takes the blueprint"
+problem = """The job `downstream` or a job `downstream (…)` failed: the update of a
+repository of `tests/answers/` failed or leaves a conflict that the pull request brings,
+or the repository's own checks fail only on its update. This check only sums them up;
+the errors of the job that failed name the repository, the file or the step, and what
+failed."""
+why = """The rules of `main` require this check, so that no release brings a change
+to the repositories that stops their update pull requests, each of which would then
+wait for a commit by hand on `blueprint/update`."""
+fix = """Fix what the job `downstream` or `downstream (…)` that failed names; this one
+passes with it. It passes at once when the pull request changes nothing that a
+repository gets from the blueprint."""
+docs = "CONTRIBUTING.md#tests"
+autofix = """It passes once `downstream` and every `downstream (…)` that runs
+passes."""
 
 [check."mutation plan"]
 title = "The plan of the mutation tests"
@@ -1589,7 +1648,9 @@ autofix = """A finding of ShellCheck needs a person, who knows what the script s
 [step.Ruff]
 rerun = false
 problem = """The Python code isn't in the format of Ruff, or breaks one of the rules of
-Ruff that `pyproject.toml` selects; the log shows the diff or names each line."""
+Ruff that `pyproject.toml` selects; the log shows the diff or names each line. In a
+repository made from the blueprint, the code of the blueprint in `.github/` is left
+out: the check *lint* checks it with the Ruff of the blueprint."""
 why = """One format and one set of rules keep the code readable for everyone and catch
 bugs, such as an unused variable or a mutable default, before they run."""
 fix = """Let Ruff fix what it can and format the code, then fix the rest by hand:"""
@@ -1732,18 +1793,31 @@ the CI each one is an annotation at its line. Psalm may
 also have stopped because `nextcloud/ocp` no longer has a method that
 `.github/psalm/NextcloudTaintPlugin.php` names; the log names that method then."""
 why = """Psalm catches bugs that the tests miss, before they reach a Nextcloud server."""
-fix = """Fix each line that Psalm names; its documentation explains every issue. A method
+fix = """Fix each line that Psalm names; its documentation explains every issue. What a
+newer Psalm finds needless or out of date in a docblock or a cast, the fix bot fixes
+with Psalter, the fixer of Psalm: `UnnecessaryVarAnnotation`, `RedundantCast`,
+`LegacySyntax`, `MismatchingDocblockParamType` and `MismatchingDocblockReturnType`,
+whose fixes change neither what the code does nor a type that it declares. Every other
+issue stays with a person, such as `InvalidNullableReturnType`, whose fix by Psalter
+would widen a declared type that the callers rely on. A method
 that the plugin names and `nextcloud/ocp` lost is the blueprint's to adapt: report
 it there, and keep the update of `nextcloud/ocp` until a release of the blueprint
 does. For `MissingExtensionRequirement`, the code calls a PHP extension that
 `composer.json` doesn't declare: add it to `require`, such as with
 `composer require --no-update 'ext-filter:*'`, or to `suggest` when the code checks
 `extension_loaded()` first, then run `composer update --lock`, in a pull request of
-the app's own, never on the branch of Renovate. Psalm runs alone with:"""
-commands = ["vendor/bin/psalm --no-cache"]
+the app's own, never on the branch of Renovate. Psalter, and Psalm alone, run with:"""
+commands = [
+  "vendor/bin/psalm --alter --issues=UnnecessaryVarAnnotation,RedundantCast,LegacySyntax,MismatchingDocblockParamType,MismatchingDocblockReturnType --no-cache",
+  "vendor/bin/psalm --no-cache",
+]
 docs = "https://psalm.dev/docs/running_psalm/issues/"
-autofix = """Only a person knows which type is right, and whether the app requires an
-extension that Psalm names or only suggests it."""
+# Psalter, with those of the issues of fix that the Psalm of the app knows how to fix:
+# an issue that it doesn't know makes it fix nothing, as LegacySyntax before 7.31.
+autofix = [
+  "vendor/bin/psalm --alter --no-cache --no-progress --issues=\"$(vendor/bin/psalm --alter --list-supported-issues | tr , '\\n' | grep -x -e UnnecessaryVarAnnotation -e RedundantCast -e LegacySyntax -e MismatchingDocblockParamType -e MismatchingDocblockReturnType | paste -s -d , -)\"",
+]
+writes = ["**/*.php"]
 
 [step."Psalm taint canary"]
 rerun = false
@@ -1832,7 +1906,8 @@ autofix = """Only a person knows which type is right."""
 rerun = false
 problem = """The code isn't in the format of Biome, or breaks one of the rules of Biome,
 also one that only warns, such as an unused variable or imports that aren't sorted;
-the log shows the diff or names each line with its rule."""
+the log shows the diff or names each line with its rule. The files of the blueprint
+are left out: the check *lint* checks them with the Biome of the blueprint."""
 why = """One format and one set of rules keep the code readable for everyone and catch
 bugs, such as a variable that is never used or a comparison that is always true,
 before they run."""

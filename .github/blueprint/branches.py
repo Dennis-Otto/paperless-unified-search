@@ -46,6 +46,19 @@ The release pull request takes no place in the line, as only the release bot bui
 its branch: a merge that changes nothing that it releases, such as docs or chore,
 leaves it behind until auto-merge is turned on for it, and then the bot starts the
 release bot, which builds it anew on the default branch (decision 0175).
+
+A pull request of Renovate whose rule turns GitHub's auto-merge off with
+platformAutomerge: false, such as an image whose test is no required check, Renovate
+merges itself, once every check of its last commit is green: its description says
+that its automerge is enabled, and GitHub's auto-merge is off. Renovate merged it only
+when one of its runs, every two hours, found it up to date as well, and every other
+merge left it behind again, so it waited for days. It takes its place in the line too,
+by the time when it was opened, and the bot brings it up to date like any other. Then
+the bot merges it itself, as the release app, but only once every check of its head
+passed, those that no rule requires too, every required one among them, no run of its
+head still runs, none of them kept fixes that a bot is to commit onto its branch, and
+the bots made every commit of it, each signed, as Renovate merges no branch that
+someone else changed (decision 1400).
 """
 
 from __future__ import annotations
@@ -97,6 +110,16 @@ RELEASE_BRANCH = "release-please--"
 RELEASE_WORKFLOW = "release.yml"
 # Renovate builds a branch of its own that conflicts with the default branch anew.
 RENOVATE_BRANCH = "renovate/"
+# What the description of a pull request of Renovate says of its automerge, in the
+# part about its configuration, which comes after the notes of the releases: the last
+# such line is Renovate's own. Enabled with GitHub's auto-merge off means that Renovate
+# merges it itself, as a rule with platformAutomerge: false wants.
+AUTOMERGE = re.compile(r"\*\*Automerge\*\*: ([^\n]*)")
+AUTOMERGE_ON = "Enabled."
+# The artifacts in which a check keeps fixes that a bot commits onto the branch of its
+# pull request, such as the fix bot, or the fixture bot of a project after a test that
+# passed: the pull request merges once the checks of that commit passed.
+FIXES_ARTIFACT = "fixes-"
 # The bots that build the branch of their pull request anew from the default branch
 # whenever their workflow runs, by that workflow, but run only now and then: after a
 # release, every week or every day. A conflict starts the workflow at once, rather than
@@ -111,7 +134,8 @@ REBUILT_BY = {
 # What the bot needs of each open pull request, in one request.
 FIELDS = (
     "number,headRefName,headRefOid,autoMergeRequest,isCrossRepository,"
-    "maintainerCanModify,mergeable,labels,reviewDecision,statusCheckRollup,author"
+    "maintainerCanModify,mergeable,labels,reviewDecision,statusCheckRollup,author,"
+    "body,createdAt"
 )
 # The review decision of a pull request that no approving review holds up but the one
 # that the rules want.
@@ -252,15 +276,22 @@ class Pull:
     editable: bool = False
     # Who opened it, as GitHub names the account in a commit, such as name[bot].
     author: str = ""
+    # Whether Renovate merges it itself, with GitHub's auto-merge off: every check of
+    # it counts then, not only the required ones.
+    every_check: bool = False
 
     @classmethod
     def of(cls, data: Mapping[str, Json]) -> Pull:
         auto_merge = data.get("autoMergeRequest") or {}
+        itself = renovate_merges(data)
         return cls(
             number=int(data["number"]),
             branch=str(data["headRefName"]),
             head=str(data["headRefOid"]),
-            enabled_at=str(auto_merge.get("enabledAt") or ""),
+            # One that Renovate merges itself takes its place from when it was opened.
+            enabled_at=str(
+                (data.get("createdAt") if itself else auto_merge.get("enabledAt")) or ""
+            ),
             mergeable=str(data.get("mergeable") or "UNKNOWN"),
             labelled=any(
                 label.get("name") == LABEL for label in data.get("labels") or []
@@ -270,19 +301,20 @@ class Pull:
             fork=bool(data.get("isCrossRepository")),
             editable=bool(data.get("maintainerCanModify")),
             author=login_of(data.get("author") or {}),
+            every_check=itself,
         )
 
     def counted(self, required: frozenset[str]) -> dict[str, State]:
         """The checks that decide its merge: the required ones, or every check where
-        the rules of the branch require none."""
+        the rules of the branch require none or Renovate merges it itself."""
         return {
             name: state
             for name, state in self.checks.items()
-            if not required or name in required
+            if self.every_check or not required or name in required
         }
 
     def failed(self, required: frozenset[str]) -> list[str]:
-        """The names of the required checks that failed for its head."""
+        """The names of the checks that decide its merge that failed for its head."""
         counted = self.counted(required)
         return sorted(name for name, state in counted.items() if state is State.FAILED)
 
@@ -312,9 +344,25 @@ def login_of(author: Mapping[str, Json]) -> str:
     return login
 
 
+def renovate_merges(data: Mapping[str, Json]) -> bool:
+    """Whether Renovate merges a pull request itself, as gh lists it: one of its own
+    branches of this repository, whose description says that its automerge is enabled,
+    with GitHub's auto-merge off, as a rule with platformAutomerge: false leaves it.
+    Renovate then merges it once every check of its last commit is green."""
+    said = AUTOMERGE.findall(str(data.get("body") or ""))
+    return (
+        not data.get("autoMergeRequest")
+        and not data.get("isCrossRepository")
+        and str(data.get("headRefName") or "").startswith(RENOVATE_BRANCH)
+        and bool(said)
+        and said[-1].strip() == AUTOMERGE_ON
+    )
+
+
 def waiting(api: Api, repo: str, base: str) -> list[Pull]:
-    """The pull requests of the repository into base that wait for auto-merge, in the
-    order in which their auto-merge was turned on: the line."""
+    """The pull requests of the repository into base that wait for auto-merge, and
+    those that Renovate merges itself, in the order in which their auto-merge was
+    turned on or they were opened: the line."""
     listed = api.command(
         [
             "pr",
@@ -332,7 +380,9 @@ def waiting(api: Api, repo: str, base: str) -> list[Pull]:
         ]
     )
     pulls = [
-        Pull.of(data) for data in json.loads(listed) if data.get("autoMergeRequest")
+        Pull.of(data)
+        for data in json.loads(listed)
+        if data.get("autoMergeRequest") or renovate_merges(data)
     ]
     return sorted(pulls, key=lambda pull: (pull.enabled_at, pull.number))
 
@@ -460,6 +510,8 @@ class Line:
     compared: dict[int, Mapping[str, Json]] = field(default_factory=dict)
     # The runs of the head of each pull request from a fork that the bot may approve.
     approvable: dict[int, list[Mapping[str, Json]]] = field(default_factory=dict)
+    # The workflow runs of the head of each pull request that Renovate merges itself.
+    runs_of_heads: dict[int, list[Mapping[str, Json]]] = field(default_factory=dict)
     # Whether this run made new runs of a fork's head likely, for the next run to find.
     look_again_wanted: bool = False
 
@@ -520,16 +572,23 @@ class Line:
         return reason
 
     def made_by_the_bots(self, pull: Pull) -> bool:
+        """Whether the bots made the pull request, as bots_made says, where the
+        settings made the ruleset of the reviews, which the release app passes: a review
+        that another ruleset wants binds the bots too."""
+        return (
+            self.job is not None
+            and self.job.reviews
+            and not pull.fork
+            and self.bots_made(pull, self.job.login)
+        )
+
+    def bots_made(self, pull: Pull, login: str) -> bool:
         """Whether the bots opened the pull request and made every commit of it, each
-        signed: the release app, whose token the bot has, Dependabot or Renovate.
-        Only in a job, which names the release app, and only where the settings made
-        the ruleset of the reviews, which the release app passes: a review that another
-        ruleset wants binds the bots too. A commit of anyone else waits for a review,
-        and so does one that a bot didn't commit, whose author anyone can write: GitHub
+        signed: the release app of login, whose token the bot has, which only a job
+        names, Dependabot or Renovate. A commit of anyone else waits for a person, and
+        so does one that a bot didn't commit, whose author anyone can write: GitHub
         checks the signature against the committer."""
-        if self.job is None or not self.job.reviews or pull.fork:
-            return False
-        bots = {self.job.login, *OTHER_BOTS}
+        bots = {login, *OTHER_BOTS}
         if pull.author not in bots:
             return False
         commits = self.comparison(pull).get("commits") or []
@@ -542,9 +601,11 @@ class Line:
 
     def mergeable_past_the_review(self, pull: Pull) -> bool:
         """Whether the pull request of the bots would merge but for the review that the
-        rules want: up to date, with its required checks passed."""
+        rules want: up to date, with its required checks passed. One that Renovate
+        merges itself waits for more, which renovate_merge looks at."""
         return (
-            pull.review == REVIEW_REQUIRED
+            not pull.every_check
+            and pull.review == REVIEW_REQUIRED
             and pull.passed(self.required)
             and self.made_by_the_bots(pull)
             and self.commits_behind(pull) == 0
@@ -554,8 +615,28 @@ class Line:
         """Merge a pull request of the bots that waits only for the review that the
         rules want, as the release app, which the ruleset of the reviews lets past it.
         GitHub still refuses the merge for every other rule of the branch, such as a
-        required check, and for a head that moved since the list. Squashed under its
-        title and description, as the settings name a squash merge."""
+        required check, and for a head that moved since the list."""
+        refusal = self.squash(pull)
+        if refusal is not None:
+            # GitHub didn't take it, as when the release app may not merge past the
+            # review: it waits for a person, and the next one takes its place.
+            self.wait(
+                pull,
+                f"it waits for an approving review, and GitHub didn't merge it as the "
+                f"release app: {code(refusal)}",
+            )
+            return
+        self.note(
+            pull,
+            f"up to date with {code(self.base)}, and its required checks passed: the "
+            "bots made it, so the bot merged it past the review that the rules want.",
+        )
+
+    def squash(self, pull: Pull) -> str | None:
+        """Merge its head as the release app, squashed under its title and description,
+        as the settings name a squash merge: nothing once GitHub merged it, or what
+        GitHub said when it didn't take the merge, as for a rule of the branch or a
+        head that moved since the list."""
         data = self.api.get(f"repos/{self.repo}/pulls/{pull.number}") or {}
         try:
             self.api.request(
@@ -572,19 +653,119 @@ class Line:
         except GitHubError as error:
             if error.unavailable or error.status not in (405, 409, 422):
                 raise
-            # GitHub didn't take it, as when the release app may not merge past the
-            # review: it waits for a person, and the next one takes its place.
-            self.wait(
-                pull,
-                f"it waits for an approving review, and GitHub didn't merge it as the "
-                f"release app: {code(error.message)}",
+            return error.message
+        return None
+
+    def runs_of_head(self, pull: Pull) -> list[Mapping[str, Json]]:
+        """The workflow runs of exactly its head, once per run of the bot."""
+        if pull.number not in self.runs_of_heads:
+            data = self.actions.get(
+                f"repos/{self.repo}/actions/runs?head_sha={pull.head}&per_page={PAGE}"
             )
-            return
+            self.runs_of_heads[pull.number] = [
+                run
+                for run in (data or {}).get("workflow_runs") or []
+                if run.get("head_sha") == pull.head
+            ]
+        return self.runs_of_heads[pull.number]
+
+    def still_runs(self, pull: Pull) -> str:
+        """The name of a workflow of its head that hasn't ended, or nothing: a job of it
+        may not have reported its check yet, such as one that waits for another."""
+        return next(
+            (
+                str(run.get("name") or run.get("id"))
+                for run in self.runs_of_head(pull)
+                if run.get("status") != "completed"
+            ),
+            "",
+        )
+
+    def fixes_kept(self, pull: Pull) -> str:
+        """The name of an artifact of fixes that a run of its head kept in its latest
+        attempt, or nothing: a bot commits them onto the branch, such as the fixture
+        bot of a project after its contract tests passed, and the checks of that
+        commit decide the merge."""
+        for run in self.runs_of_head(pull):
+            since = str(run.get("run_started_at") or NO_TIME)
+            data = self.actions.get(
+                f"repos/{self.repo}/actions/runs/{run.get('id')}/artifacts"
+                f"?per_page={PAGE}"
+            )
+            for artifact in (data or {}).get("artifacts") or []:
+                name = str(artifact.get("name") or "")
+                if (
+                    name.startswith(FIXES_ARTIFACT)
+                    and not artifact.get("expired")
+                    and str(artifact.get("created_at") or NO_TIME) >= since
+                ):
+                    return name
+        return ""
+
+    def renovate_merge(self, pull: Pull) -> bool:
+        """A pull request that Renovate merges itself, up to date with base and whose
+        checks ended: the bot merges it, or says why not, which leaves its place to the
+        next one; False while it is behind, which the line brings up to date, or while
+        its checks run behind the one in flight. It merges only once every check of its
+        head passed, the required ones among them, no run of its head still runs and
+        none of them kept fixes for a bot, and the bots made every commit of it, as
+        Renovate merges no branch that someone else changed."""
+        if self.commits_behind(pull):
+            return False
+        base = code(self.base)
+        reason = self.held(pull)
+        if reason:
+            self.wait(pull, reason)
+            return True
+        if pull.pending(self.required) or self.still_runs(pull):
+            # Its checks run behind the one in flight.
+            return False
+        if not pull.passed(self.required):
+            self.note(
+                pull,
+                f"up to date with {base}, and its checks ended, but not every one "
+                "passed, such as one that was cancelled or one that the rules require "
+                "and that never reported: the bot merges it once every check of its "
+                "head passed, and the next one takes its place.",
+            )
+            return True
+        if self.job is None:
+            self.note(
+                pull,
+                f"up to date with {base}, and every check of its head passed: Renovate "
+                "merges it itself, or the next run of the workflow of the bot.",
+            )
+            return True
+        if not self.bots_made(pull, self.job.login):
+            self.note(
+                pull,
+                f"up to date with {base}, and every check of its head passed, but not "
+                "every commit of it is a signed commit of the bots: Renovate merges no "
+                "branch that someone else changed, and nor does the bot, so it waits "
+                "for a person, and the next one takes its place.",
+            )
+            return True
+        kept = self.fixes_kept(pull)
+        if kept:
+            self.note(
+                pull,
+                f"up to date with {base}, and every check of its head passed, but a run "
+                f"of it kept {code(kept)}, fixes that a bot commits onto its branch: "
+                "the bot merges it once the checks of that commit passed, and the next "
+                "one takes its place.",
+            )
+            return True
+        refusal = self.squash(pull)
+        if refusal is not None:
+            self.wait(pull, f"GitHub didn't merge it: {code(refusal)}")
+            return True
         self.note(
             pull,
-            f"up to date with {code(self.base)}, and its required checks passed: the "
-            "bots made it, so the bot merged it past the review that the rules want.",
+            f"up to date with {base}, and every check of its head passed, also those "
+            "that no rule requires: Renovate merges it itself, rather than GitHub's "
+            "auto-merge, so the bot merged it.",
         )
+        return True
 
     def unresolved(self, pull: Pull) -> bool:
         owner, _, name = self.repo.partition("/")
@@ -923,10 +1104,14 @@ class Line:
             # What waits for an approval doesn't run yet, whatever else has reported.
             if pull.number in self.approvable:
                 continue
-            if not pull.pending(self.required) or pull.failed(self.required):
+            pending = pull.pending(self.required)
+            # One that Renovate merges itself waits for every workflow of its head.
+            if (not pending and not pull.every_check) or pull.failed(self.required):
                 continue
             try:
-                if self.commits_behind(pull) == 0 and not self.held(pull):
+                if self.commits_behind(pull) or self.held(pull):
+                    continue
+                if pending or self.still_runs(pull):
                     return pull
             except GitHubError as error:
                 self.refused(pull, error)
@@ -967,16 +1152,20 @@ class Line:
             failed = pull.failed(self.required)
             if failed:
                 names = ", ".join(code(name) for name in failed)
+                kind = "check" if pull.every_check else "required check"
                 self.note(
                     pull,
-                    f"the required check {names} failed: it waits for a fix, and the "
-                    "next one takes its place.",
+                    f"the {kind} {names} failed: it waits for a fix, and the next one "
+                    "takes its place.",
                 )
                 continue
             try:
                 if self.mergeable_past_the_review(pull):
                     # As auto-merge would, also while another one is in flight.
                     self.merge_past_the_review(pull)
+                    continue
+                # As Renovate would, also while another one is in flight.
+                if pull.every_check and self.renovate_merge(pull):
                     continue
             except GitHubError as error:
                 self.refused(pull, error)
@@ -1166,7 +1355,8 @@ class Line:
         lines += [
             f"{code(self.base)} takes a pull request only when it is up to date with "
             "it, so the bot brings one at a time up to date, in the order in which "
-            "auto-merge was turned on:",
+            "auto-merge was turned on, or in which one that Renovate merges itself was "
+            "opened:",
             "",
         ]
         lines += [

@@ -25,7 +25,10 @@ name: Update branches
 # release bot, unless a run of it that came since is still running (decision 0175).
 # Renovate's pull requests take their place in the line as well, which spares them the wait for
 # its next run: Renovate commits as the release app too, so it still takes the branch
-# for its own; one that conflicts with main it builds anew itself. A pull request from
+# for its own; one that conflicts with main it builds anew itself. One whose rule turns
+# GitHub's auto-merge off, which Renovate merges itself, takes its place by the time
+# when it was opened, and the bot merges it once every check of its head passed, also
+# those that no rule requires (decision 1400). A pull request from
 # a fork takes its place as well, once its author allows edits by maintainers; without
 # that, or with a commit that the rules of main refuse for its signature, it waits
 # outside the line, and the summary says so. GitHub holds the runs of each new head of
