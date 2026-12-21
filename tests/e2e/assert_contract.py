@@ -109,6 +109,11 @@ OTHER_NAMES = {"correspondents": "Contract Water", "document_types": "Contract r
 UNKNOWN_ID = 2**31 - 1
 NOTE_TERM = "remittance"
 NOTE = f"Paid by {NOTE_TERM} on the due date."
+# The first release of Paperless-ngx that sends the words of a note, note_highlights of a
+# result, only to an account that may view notes, and null to any other, which the note
+# still finds (paperless-ngx/paperless-ngx#15077); those before it send them to every
+# account that may view the document.
+NOTE_WORDS_NEED_VIEW = (3, 6, 2)
 # A document that a workflow lets the account view as Paperless adds it, as step 2 of
 # docs/configure.md sets it up; it isn't one of SEED, and the check deletes it again.
 RECEIPT = ("contract-receipt.txt", "Contract receipt", "2026-04-02")
@@ -831,14 +836,20 @@ def check_names(paperless, named, inbox, report):
     )
 
 
-def check_permissions(paperless, ids, viewer_id, viewer, report):
+def release(version):
+    """The numbers of a version of Paperless, such as (3, 6, 2) for 3.6.2."""
+    return tuple(int(number) for number in re.findall(r"\d+", version)[:3])
+
+
+def check_permissions(paperless, ids, viewer_id, viewer, report, version):
     """What each permission of the account of the token gives the search, as the table
     "What each permission gives the search" of docs/configure.md says: View for documents
     finds the documents that the account may view, View for correspondents and document
     types shows the names of those that it may view, the settings warn about those that
     the newest documents name and that it can't see, a note matches without View for
-    notes, and a workflow with the trigger Document Added and an action Assignment lets
-    the account view each new document. The table and this check change together."""
+    notes, whose words Paperless-ngx 3.6.2 and newer send only with it, and a workflow
+    with the trigger Document Added and an action Assignment lets the account view each
+    new document. The table and this check change together."""
     invoice = ids["Contract invoice"]
     correspondent = paperless.named("correspondents", CORRESPONDENT)
     document_type = paperless.named("document_types", DOCUMENT_TYPE)
@@ -902,10 +913,7 @@ def check_permissions(paperless, ids, viewer_id, viewer, report):
         "HTTP 403 without it; with it, the names of those that the account may view, so of another owner only once Permissions of the bulk editor lets it",
     )
 
-    notes = until(f"The account found no note for notes:{NOTE_TERM}", lambda: hits(paperless, viewer, f"notes:{NOTE_TERM}"))
-    highlights = notes[0]["__search_hit__"].get("note_highlights") or ""
-    expect(NOTE_TERM in excerpt(highlights), f"The search of the notes sends {highlights!r} to an account without the permission to view notes.")
-    report.passed("A note without View for notes", f"{code('notes:' + NOTE_TERM)} sends {code(highlights[:80])}")
+    check_notes(paperless, invoice, viewer_id, viewer, report, version)
 
     saved = save_settings(viewer)
     expect(saved.get("tokenWarnings") == [], f"The settings warn about the token of the account: {saved.get('tokenWarnings')!r}")
@@ -918,6 +926,35 @@ def check_permissions(paperless, ids, viewer_id, viewer, report):
     report.passed("The names in Nextcloud's results, with the token of the account", f"{code(sublines[0][:80])}")
 
     check_workflow(paperless, viewer_id, viewer, report)
+
+
+def check_notes(paperless, invoice, viewer_id, viewer, report, version):
+    """A search of the notes, notes:remittance, for an account without View for notes: it
+    finds the invoice, whose note has the word. Before Paperless-ngx 3.6.2, the result
+    holds the words of the note in note_highlights as well; from 3.6.2 on, it holds null
+    there, and the words only once the account may view notes."""
+    query = f"notes:{NOTE_TERM}"
+    found = until(f"The account found no note for {query}", lambda: hits(paperless, viewer, query))
+    expect([result["id"] for result in found] == [invoice], f"The account finds {[result['id'] for result in found]!r} for {query}, not the invoice {invoice}.")
+    highlights = found[0]["__search_hit__"].get("note_highlights")
+    if release(version) < NOTE_WORDS_NEED_VIEW:
+        expect(isinstance(highlights, str) and NOTE_TERM in excerpt(highlights), f"The search of the notes sends {highlights!r} to an account without the permission to view notes.")
+        report.passed("A note without View for notes", f"{code(query)} finds the invoice and sends {code(highlights[:80])}")
+        return
+
+    expect(highlights is None, f"The search of the notes sends {highlights!r} to an account without the permission to view notes, not null as Paperless-ngx 3.6.2 does.")
+    # The viewer may view notes for a moment, as an administrator grants it under
+    # Users & Groups: Paperless allows few new tokens a minute, so no new account.
+    granted = paperless.send(f"/api/users/{viewer_id}/", {"user_permissions": [*VIEWER_PERMISSIONS, "view_note"]}, method="PATCH")
+    expect(granted.status == 200, f"Paperless didn't let the viewer view notes (HTTP {granted.status}): {granted.body[:300]!r}")
+    try:
+        found = hits(paperless, viewer, query)
+        expect([result["id"] for result in found] == [invoice], f"The account that may view notes finds {[result['id'] for result in found]!r} for {query}, not the invoice {invoice}.")
+        highlights = found[0]["__search_hit__"].get("note_highlights")
+        expect(isinstance(highlights, str) and NOTE_TERM in excerpt(highlights), f"The search of the notes sends {highlights!r} to an account with the permission to view notes.")
+    finally:
+        paperless.send(f"/api/users/{viewer_id}/", {"user_permissions": VIEWER_PERMISSIONS}, method="PATCH")
+    report.passed("A note, without and with View for notes", f"{code(query)} finds the invoice: without the permission with {code('note_highlights')} null, with it {code(highlights[:80])}")
 
 
 def check_tags(paperless, ids, viewer, report):
@@ -1228,7 +1265,7 @@ def main():
         check_similar(paperless, ids, viewer, unknown, hidden, report)
         check_disallowed_host(paperless, line, disallowed_host_page, report)
         check_nextcloud(paperless, line, ids, version, api_version, shown, viewer, report)
-        check_permissions(paperless, ids, viewer_id, viewer, report)
+        check_permissions(paperless, ids, viewer_id, viewer, report, version)
         check_tags(paperless, ids, viewer, report)
         check_syntax(paperless, ids, line, report)
         check_parity(paperless, ids, line, viewer, stranger, report)

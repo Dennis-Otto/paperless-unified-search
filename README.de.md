@@ -463,7 +463,7 @@ Wähle im Datumsfilter der Suche von Nextcloud einen Zeitraum, etwa **Letzte 30 
 
 ### Was ein Treffer zeigt
 
-Jeder Treffer zeigt die Vorschau seiner Datei, wie es die Treffer von *Dateien* tun, sonst das Symbol des Dateityps. Unter seinem Titel nennt eine Zeile das Datum des Dokuments in deiner Sprache, etwa *Aug 12, 2026* auf Englisch und *12.08.2026* auf Deutsch, seinen Korrespondenten, seinen Typ und bis zu zwei seiner Tags, etwa *Bill · unpaid · tax 2026*, und dann die Wörter um den Begriff, die Paperless gefunden hat. Zwei Rechnungen desselben Korrespondenten verraten so auf einen Blick, welche *paid* ist. Hat nur eine Notiz des Dokuments gepasst, wie bei `notes:transfer`, zeigt die Zeile *Notiz:* und die Wörter der Notiz.
+Jeder Treffer zeigt die Vorschau seiner Datei, wie es die Treffer von *Dateien* tun, sonst das Symbol des Dateityps. Unter seinem Titel nennt eine Zeile das Datum des Dokuments in deiner Sprache, etwa *Aug 12, 2026* auf Englisch und *12.08.2026* auf Deutsch, seinen Korrespondenten, seinen Typ und bis zu zwei seiner Tags, etwa *Bill · unpaid · tax 2026*, und dann die Wörter um den Begriff, die Paperless gefunden hat. Zwei Rechnungen desselben Korrespondenten verraten so auf einen Blick, welche *paid* ist. Hat nur eine Notiz des Dokuments gepasst, wie bei `notes:transfer`, zeigt die Zeile *Notiz:* und die Wörter der Notiz, die Paperless-ngx 3.6.2 und neuer nur schicken, wenn das Konto des Tokens Notizen ansehen darf.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagrams/what-a-result-shows.de.dark.svg">
