@@ -15,12 +15,14 @@ name: After the checks
 # before each step of the tests of a browser. Only a failure of the code counts
 # (decision 1096): a job that failed outside it, in an action of another repository
 # such as the upload of an artifact, a post step, the set-up of the job or a runner
-# that hung after its work, as the runner's own lines of the log show, gets no row and
-# opens no issue; the summary lists it under "Outside the code". So does a job that
-# ran out of time after each of its steps had passed, whose runner never reported that
-# the job ended, a check that GitHub kept failing, which says so, and a job that only
-# sums up the jobs that it needs, as variants does: the one that failed has its own
-# row. Such a job says so, or its definition in the file of the workflow at the commit
+# that hung after its work, as the runner's own lines of the log show, or in a command
+# whose log shows that a registry or a host of the network failed, such as a 502 of
+# Docker Hub (decision 1381), gets no row and opens no issue; the summary lists it
+# under "Outside the code". So does a job that ran out of time after each of its
+# steps had passed, whose runner never reported that the job ended, a check that
+# GitHub kept failing, which says so, and a job that only sums up the jobs that it
+# needs, as variants does: the one that failed has its own row. Such a job says so,
+# or its definition in the file of the workflow at the commit
 # of the run shows it, with needs, an if with always() or !cancelled(), and a job that
 # it needs that failed or was cancelled (decision 1110). The PR coach's explanation of
 # a check is no error of the job's own. A failure outside the code that comes back for
@@ -822,7 +824,18 @@ jobs:
           SUMS_UP="this job only sums up the jobs that it needs"
           STOPPED="would reach every host, and it stops here instead"
           TIMED="has exceeded the maximum execution time"
-          export UNAVAILABLE SUMS_UP STOPPED
+          # What a registry or a host of the network answers, or how it can't be
+          # reached, in the log of a command, which no code of the repository writes:
+          # a status of 429 or 5xx of a registry to the docker or containerd that
+          # pulls an image from it, as in Dennis-Otto/paperless-sync#683, the limit of
+          # Docker Hub, and curl that can't resolve or reach a host with a domain, as
+          # in Dennis-Otto/paperless-unified-search#586. A host without a dot, such as
+          # localhost or a container of the job, is the code's own (decision 1381).
+          NETWORK='unexpected status (code [0-9]+ )?from [A-Z]+ request to https?://[^ ]+: (429|5[0-9][0-9])'
+          NETWORK+='|received unexpected HTTP status: (429|5[0-9][0-9])|toomanyrequests: |net/http: TLS handshake timeout'
+          NETWORK+='|curl: \([0-9]+\) (Could not resolve host: |Failed to connect to )[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z][A-Za-z]+([ :]|$)'
+          NETWORKED=", where a registry or a host of the network failed"
+          export UNAVAILABLE SUMS_UP STOPPED NETWORK NETWORKED
           # A failure of the code or one outside it (decision 1096). Each job that
           # failed in the first attempt, or ran out of time there, is judged by what
           # the bot reads anyway: its steps, its annotations, which carry the tests of
@@ -849,7 +862,10 @@ jobs:
           # runner's own lines, never by what a step prints: a command is the code, and
           # so is an action of the repository itself; an action of another repository,
           # a post step, the set-up of the job and a runner that hung after the work of
-          # the job are outside it. The sections of the PR coach and of the steps that
+          # the job are outside it, and so is a command whose section shows that a
+          # registry or a host of the network failed, by the words of NETWORK, which
+          # its own code doesn't write (decision 1381). The sections of the PR coach
+          # and of the steps that
           # said why they failed don't count, with their exits. A job without a log goes
           # by its steps that broke, and one that ran out of time without a step that
           # broke and without a log broke in its runner: a runner that is alive cancels
@@ -1056,6 +1072,7 @@ jobs:
                 open && /^##\[endgroup\]/ { open = 0; next }
                 open && /^shell: / { kind[n] = "code" }
                 open && /coach explain/ { drop[n] = 1 }
+                !open && $0 ~ ENVIRON["NETWORK"] { net[n] = 1 }
                 /^##\[error\]/ {
                   text = substr($0, 10)
                   if (index(text, ENVIRON["UNAVAILABLE"]) || index(text, ENVIRON["SUMS_UP"]) || index(text, ENVIRON["STOPPED"])) { drop[n] = 1 }
@@ -1067,7 +1084,11 @@ jobs:
                 END {
                   at = -1
                   for (i = 0; i <= n; i++) {
-                    if (!drop[i] && exited[i]) { print "code\t" head[i]; exit }
+                    if (!drop[i] && exited[i]) {
+                      if (net[i]) { print "outside\t" head[i] ENVIRON["NETWORKED"] }
+                      else { print "code\t" head[i] }
+                      exit
+                    }
                   }
                   for (i = 0; i <= n && at < 0; i++) {
                     if (!drop[i] && cancel[i]) { at = i }
@@ -1092,6 +1113,10 @@ jobs:
                       sub(/@.*/, "", parts[2])
                       if (tolower(parts[1] "/" parts[2]) != own) { side = "outside" }
                     }
+                  }
+                  if (side == "code" && net[at]) {
+                    print "outside\t" head[at] ENVIRON["NETWORKED"]
+                    exit
                   }
                   print side "\t" head[at]
                 }
@@ -1305,7 +1330,7 @@ jobs:
             {
               echo "### Outside the code"
               echo
-              echo "These jobs failed at first outside the code, in an action of another repository, a post step, the set-up of the job or the runner, and passed when they ran again. No test failed, and the issue of flaky tests leaves them out until such a failure comes back for the third time in 7 days."
+              echo "These jobs failed at first outside the code, in an action of another repository, a post step, the set-up of the job, the runner, a registry or a host of the network, and passed when they ran again. No test failed, and the issue of flaky tests leaves them out until such a failure comes back for the third time in 7 days."
               if [[ -n "$back" ]]; then
                 echo
                 echo "The runs before reached back only to $back, $short."
@@ -1366,7 +1391,7 @@ jobs:
                   fi
                 done <<<"$linked"
                 if [[ -z "$mine" ]]; then
-                  once gh issue close "$number" --comment "Every row of this issue failed outside the code, in an action of another repository, a post step, the set-up of a job or the runner, and passed when it ran again: no test failed, so there is nothing to fix here, and the flaky-test bot closes this issue. A failure of a test opens a new one, and so does a failure outside the code that comes back for the third time in 7 days."
+                  once gh issue close "$number" --comment "Every row of this issue failed outside the code, in an action of another repository, a post step, the set-up of a job, the runner, a registry or a host of the network, and passed when it ran again: no test failed, so there is nothing to fix here, and the flaky-test bot closes this issue. A failure of a test opens a new one, and so does a failure outside the code that comes back for the third time in 7 days."
                   echo "The issue of flaky tests held only failures outside the code, so the bot closed it." >> "$GITHUB_STEP_SUMMARY"
                 else
                   printf '%s\n' "$body" | tr -d '\r' | marked > "$RUNNER_TEMP/issue.md"

@@ -57,8 +57,8 @@ EXPECTED_RESULTS=3
 # release as a pull request, which runs the demo (.github/workflows/demo.yml), so that
 # a release that breaks the demo never reaches it unseen.
 # renovate: datasource=github-release-attachments depName=Dennis-Otto/paperless-sync
-PAPERLESS_SYNC_VERSION="v1.10.13"
-PAPERLESS_SYNC_SHA256="7abfc536232274f59ee9f1f9d9f845c2cc68525361e694fa1032004706001528"
+PAPERLESS_SYNC_VERSION="v1.10.14"
+PAPERLESS_SYNC_SHA256="d56da27ae549200fc9399d2066d944a5efae6ffa98f8068dbb54221fee3f8029"
 # The check of --check-access: the settings of Paperless Sync that the search reads, in
 # the order of the fixture, and a term that every letter of the demo holds.
 FIXTURE="${DEMO_DIR}/../tests/Unit/fixtures/paperless-sync-settings.json"

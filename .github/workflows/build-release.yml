@@ -352,7 +352,8 @@ jobs:
           if [[ "$RUNNER_OS" == Linux ]]; then
             sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
             command -v xvfb-run >/dev/null || sudo apt-get install --yes --no-install-recommends xvfb
-            xvfb-run --auto-servernum node scripts/e2e-app.mjs --installed
+            # A file of its own for the key of the screen, as in scripts/check.sh.
+            xvfb-run --auto-servernum --auth-file="$RUNNER_TEMP/screen-key" node scripts/e2e-app.mjs --installed
           else
             node scripts/e2e-app.mjs --installed
           fi
