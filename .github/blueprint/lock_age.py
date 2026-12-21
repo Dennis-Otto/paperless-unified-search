@@ -17,7 +17,8 @@ passes when a package-lock.json is beside it: each version that npm takes withou
 is in that lock file, whose versions the check dates (decision 1297). Any other change
 of a package.json holds the refresh. A version of main that the refresh replaces only
 with versions released before it, such as the fix of a vulnerability that npm's
-refresh resolves back, holds it for as long as it does, however old that version is.
+refresh resolves back when `blueprint.py locks --refresh` can't build it again from
+main (decision 1399), holds it for as long as it does, however old that version is.
 
 The refresh of Composer merges by itself with versions of any age (decision 0174):
 Composer has no cooldown, and the time of a version in composer.lock comes from
@@ -34,10 +35,10 @@ import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -55,6 +56,12 @@ PYPI = "https://pypi.org/pypi/"
 TIMEOUT = 30
 ATTEMPTS = 3
 PAUSE = 5
+# The notice of the check that says from when on each version that holds the refresh
+# is a week old, which the bot-health bot reads from the annotations of the check
+# (decision 1398).
+READY = "When the refresh may pass"
+READY_FORMAT = "%Y-%m-%d %H:%M"
+READY_AT = re.compile(r"is a week old from (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) UTC")
 
 
 @dataclass(frozen=True, order=True)
@@ -261,8 +268,9 @@ def added(
             continue
         # npm's refresh resolves each range anew from the versions a week old, and
         # takes back a young version that main got within the range, such as the fix
-        # of a vulnerability: the refresh holds for as long as it does, also once
-        # that version is a week old, until Renovate builds the refresh anew. Nothing
+        # of a vulnerability, when locks --refresh can't build it again from main: the
+        # refresh holds for as long as it does, also once that version is a week old,
+        # until Renovate builds the refresh anew. Nothing
         # dates a version of Composer, so nothing tells whether its refresh takes one
         # back.
         staying = {package for package, _ in new}
@@ -372,15 +380,34 @@ def major(version: str) -> str:
     return re.split(r"[^0-9]", version, maxsplit=1)[0]
 
 
+@dataclass(frozen=True)
+class Hold:
+    """What holds the refresh, in one sentence, and when the version that it names is
+    a week old, from which a new build of the refresh may pass; none for a version
+    whose release the check can't learn."""
+
+    text: str
+    old: datetime | None
+
+
 def young(
     versions: Iterable[Added],
     now: datetime,
     opener: Callable[..., Any] | None = None,
 ) -> list[str]:
+    """What holds the refresh, one sentence each, as holds() finds it."""
+    return [hold.text for hold in holds(versions, now, opener)]
+
+
+def holds(
+    versions: Iterable[Added],
+    now: datetime,
+    opener: Callable[..., Any] | None = None,
+) -> list[Hold]:
     """What holds the refresh: each version released less than a week before now, or
-    whose release the check can't learn, one sentence each; and each version of main
-    that the refresh replaces only with versions released before it, however old it
-    is, since the refresh would take it back, such as the fix of a vulnerability."""
+    whose release the check can't learn; and each version of main that the refresh
+    replaces only with versions released before it, however old it is, since the
+    refresh would take it back, such as the fix of a vulnerability."""
 
     def dated(version: Added) -> datetime | Undated:
         try:
@@ -392,29 +419,34 @@ def young(
     with ThreadPoolExecutor(max_workers=8) as pool:
         dates = dict(zip(unique, pool.map(dated, unique), strict=True))
 
-    def judge(version: Added) -> str:
+    def judge(version: Added) -> Hold | None:
         found = dates[version]
         if isinstance(found, Undated):
-            return f"{version}: the check can't learn its release: {found}."
+            return Hold(f"{version}: the check can't learn its release: {found}.", None)
         when = f"{found.astimezone(UTC):%Y-%m-%d %H:%M} UTC"
+        # A new build of the refresh, from the versions a week old by then, keeps a
+        # version of main from its week on.
+        old = found + AGE
         if version.replaced and taken_back(version, found):
-            return (
+            return Hold(
                 f"{version.file}: the refresh replaces {version.name} "
                 f"{version.version}, which main has and which came out {when}, with "
                 "a version released before it, and so would take back what main got, "
                 "such as the fix of a vulnerability; the refresh holds until Renovate "
-                "builds it anew."
+                "builds it anew.",
+                old,
             )
         if now - found >= AGE:
-            return ""
+            return None
         if version.replaced:
-            return (
+            return Hold(
                 f"{version.file}: the refresh replaces {version.name} "
                 f"{version.version}, which main has and which came out {when}, less "
                 "than a week ago, such as the fix of a vulnerability; the refresh "
-                "waits until it is a week old."
+                "waits until it is a week old.",
+                old,
             )
-        return f"{version}: released {when}, less than a week ago."
+        return Hold(f"{version}: released {when}, less than a week ago.", old)
 
     def taken_back(version: Added, came: datetime) -> bool:
         """Whether the refresh replaces version, of main, only with versions of the
@@ -436,17 +468,19 @@ def young(
             isinstance(other, datetime) and other < came for other in replacements
         )
 
-    return [found for found in map(judge, unique) if found]
+    return [found for found in map(judge, unique) if found is not None]
 
 
 @dataclass(frozen=True)
 class Found:
     """What the check found in a refresh: how many versions that a registry dates it
-    adds, what holds it, and the versions that nothing dates, those of Composer."""
+    adds, what holds it, the versions that nothing dates, those of Composer, and when
+    each version that holds it is a week old, if the check can date every one."""
 
     dated: int
     problems: list[str]
     undated: list[Added]
+    ready: datetime | None = None
 
 
 def check(
@@ -461,8 +495,40 @@ def check(
     only the refresh of Composer, on a branch of its own, may bring."""
     versions, problems = added(root, base, branch.startswith(COMPOSER_BRANCH))
     dated = [version for version in versions if version.manager in RELEASED]
+    held = holds(dated, now, opener)
+    old = [hold.old for hold in held if hold.old is not None]
     return Found(
         dated=sum(not version.replaced for version in dated),
-        problems=problems + young(dated, now, opener),
+        problems=problems + [hold.text for hold in held],
         undated=[version for version in versions if version.manager not in RELEASED],
+        # A file that the check can't read, and a version that it can't date, hold
+        # the refresh for as long as they are there.
+        ready=max(old) if held and not problems and len(old) == len(held) else None,
     )
+
+
+def ready_note(when: datetime) -> str:
+    """The notice of the check that each version that holds the refresh is a week
+    old from when on, to the minute after it, from which the bot-health bot asks
+    Renovate for a new build of the refresh (decision 1398)."""
+    minute = when.astimezone(UTC).replace(second=0, microsecond=0)
+    if minute < when:
+        minute += timedelta(minutes=1)
+    return (
+        f"::notice title={READY}::Each version that holds the refresh is a week old "
+        f"from {minute:{READY_FORMAT}} UTC: a new build of the refresh may pass from "
+        "then, and the nightly look of the bot-health bot then ticks the box for a "
+        "rebase of its pull request, so that Renovate builds it anew."
+    )
+
+
+def ready_of(annotation: Mapping[str, Any]) -> datetime | None:
+    """From when on the notice of ready_note(), an annotation of the check as
+    GitHub's API gives it, says that each version that holds the refresh is a week old;
+    none for any other annotation."""
+    if annotation.get("title") != READY:
+        return None
+    found = READY_AT.search(str(annotation.get("message") or ""))
+    if found is None:
+        return None
+    return datetime.strptime(found[1], READY_FORMAT).replace(tzinfo=UTC)

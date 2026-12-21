@@ -29,11 +29,16 @@ name: Bot health
 # bot-failure, since nothing fails there. The same look starts the blueprint bot when
 # the blueprint has a newer release than .copier-answers.yml names and the pull request
 # of the bot doesn't bring it yet, so that a repository that the Rollout doesn't start
-# gets it within a day. Runs of pull requests start nothing here, as the filter of the
-# branches leaves them out before GitHub makes a run, and neither does a run that GitHub
-# couldn't start, as in its outage of 9 November 2026: the nightly look runs it again
-# once. A look that GitHub keeps failing ends with a notice, not a failure (decision
-# 0136).
+# gets it within a day. It also ticks the box for a rebase of a pull request of
+# Renovate that Renovate leaves alone after a merge of main by a person (decision
+# 0144), and of a weekly refresh of the lock files that only the check of the age of
+# what it brings holds, once each version that the check named is a week old or main
+# moved on since a build at least 20 hours old, so that Renovate builds it anew before
+# its next weekly window (decision 1398). Runs of pull requests start nothing here, as
+# the filter of the branches leaves them out before GitHub makes a run, and neither
+# does a run that GitHub couldn't start, as in its outage of 9 November 2026: the
+# nightly look runs it again once. A look that GitHub keeps failing ends with a notice,
+# not a failure (decision 0136).
 # The bots of events, Area labels, Welcome, Dependabot maintenance and Commands, also
 # those of a pull request or of a fork, and the workflows that keep an issue of their
 # own, such as Newest Node, get neither a second try nor an issue here, unless
@@ -415,7 +420,8 @@ jobs:
       contents: read
       issues: write
       # Ticks the box for a rebase of a pull request of Renovate that Renovate leaves
-      # alone after a merge of main by a person (decision 0144).
+      # alone after a merge of main by a person (decision 0144), or of a refresh of
+      # the lock files that only the age of what it brings held (decision 1398).
       pull-requests: write
     steps:
       # GitHub's host of uploads too, which serves the uploaded social preview that the

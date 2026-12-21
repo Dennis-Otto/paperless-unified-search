@@ -2,8 +2,9 @@ name: Lint
 
 # The checks every repository of the blueprint shares: the workflows, the license
 # of every file (REUSE), the Markdown of every document with hints at its spelling
-# and style, the pictures of its diagrams, the sign-off of every commit (DCO), the
-# set-up of the issue assistant and a notice for each changed file of the blueprint.
+# and style, the pictures of its diagrams, the code of the blueprint with the tools of
+# the blueprint, the sign-off of every commit (DCO), the set-up of the issue
+# assistant and a notice for each changed file of the blueprint.
 # In every pull request, not after a merge: main takes a pull request only when it is
 # up to date, so a merge gives main the files that the pull request passed with. And
 # each week on main, for what no commit changes, such as a new rule of a tool: it fails
@@ -30,10 +31,10 @@ env:
 
 jobs:
   # Every linter in one job, which takes one runner instead of one each: the workflows,
-  # the license of every file, the Markdown, the set-up of the issue assistant, the
-  # sign-off of every commit, the files of the blueprint and the hints at the prose. Each step runs also when one
-  # before it failed, so that the check reports every linter at once, and the PR coach
-  # explains each one that failed.
+  # the license of every file, the Markdown, the code of the blueprint, the set-up of
+  # the issue assistant, the sign-off of every commit, the files of the blueprint and
+  # the hints at the prose. Each step runs also when one before it failed, so that the
+  # check reports every linter at once, and the PR coach explains each one that failed.
   lint:
     name: lint
     runs-on: ubuntu-24.04
@@ -125,6 +126,80 @@ jobs:
           docker run --rm --network none --user "$(id -u):$(id -g)" --volume "$PWD:/workdir" \
             "$MARKDOWNLINT" "**/*.md" || status=$?
           echo "::remove-matcher owner=markdownlint::"
+          exit "$status"
+      # The code of the blueprint, which the tools of the project leave out: here with
+      # the tools and the settings with which the blueprint checks it before its
+      # release. So a newer tool of the project, which Renovate brings, fails on no code
+      # that the project can't change, and the update of the blueprint brings each tool
+      # with the code. The blueprint checks its own code in scripts/check.sh.
+      # - The Python code in .github/, which the Ruff of a Python project leaves out by
+      #   .github/ruff.toml, in every kind of project with the Ruff of
+      #   .github/ruff-requirements.txt.
+      # - In a Node project, the files outside .github/, such as its scripts,
+      #   tsconfig.json and the JSON of the bots, which the Biome of the project leaves
+      #   out by biome.jsonc, with the Biome of .github/biome-package-lock.json and the
+      #   rules of biome.jsonc in .github/biome-blueprint.jsonc.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && hashFiles('.github/ruff-requirements.txt') != '' }}
+        timeout-minutes: 5
+        with:
+          # renovate: datasource=pypi depName=uv
+          version: "0.13.15"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && hashFiles('.github/biome-package-lock.json') != '' }}
+        timeout-minutes: 5
+        with:
+          node-version: 24
+      - name: Lint the code of the blueprint
+        id: blueprint-code
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && hashFiles('.github/ruff-requirements.txt', '.github/biome-package-lock.json') != '' }}
+        timeout-minutes: 5
+        run: |
+          status=0
+          if [[ -f .github/ruff-requirements.txt ]]; then
+            uv venv --quiet "$RUNNER_TEMP/ruff"
+            uv pip install --quiet --python "$RUNNER_TEMP/ruff" --require-hashes -r .github/ruff-requirements.txt
+            ruff="$RUNNER_TEMP/ruff/bin/ruff"
+            # The Python files of the blueprint that this kind of project has.
+            files=()
+            while IFS= read -r file; do
+              [[ "$file" != *.py || ! -f "$file" ]] || files+=("$file")
+            done < .github/blueprint/owned.txt
+            # The settings of .github/blueprint/, from whose folder above it the package
+            # is first-party, as in the blueprint; each file on the command line, which
+            # the exclusion of the settings leaves alone.
+            settings=(--no-cache --config .github/blueprint/ruff.toml --config "src = ['.github']")
+            found=0
+            "$ruff" format --check --diff "${settings[@]}" "${files[@]}" || found=1
+            "$ruff" check --output-format=github "${settings[@]}" "${files[@]}" || found=1
+            if ((found == 0)); then
+              echo "$("$ruff" --version), with which the blueprint checks its code, finds nothing in its ${#files[@]} Python files."
+            else
+              status=1
+            fi
+          fi
+          if [[ -f .github/biome-package-lock.json ]]; then
+            # Outside the checkout, from the lock: each package by its hash, and without
+            # the scripts of any of them.
+            mkdir "$RUNNER_TEMP/biome"
+            cp .github/biome-package.json "$RUNNER_TEMP/biome/package.json"
+            cp .github/biome-package-lock.json "$RUNNER_TEMP/biome/package-lock.json"
+            npm ci --prefix "$RUNNER_TEMP/biome" --ignore-scripts --no-audit --no-fund
+            biome="$RUNNER_TEMP/biome/node_modules/.bin/biome"
+            # The files of the blueprint outside .github/ that this kind of project has:
+            # Biome leaves out those of a language that it doesn't check, and Markdown
+            # and YAML, as biome.jsonc does.
+            files=()
+            while IFS= read -r file; do
+              [[ "$file" == .github/* || ! -f "$file" ]] || files+=("$file")
+            done < .github/blueprint/owned.txt
+            if "$biome" ci --error-on-warnings --config-path=.github/biome-blueprint.jsonc "${files[@]}"; then
+              version="$("$biome" --version)"
+              echo "Biome ${version#Version: }, with which the blueprint checks its files, finds nothing in them."
+            else
+              status=1
+            fi
+          fi
           exit "$status"
       # The labels, issue forms, workflows and notice of the issue assistant fit the
       # templates of its release: https://github.com/Dennis-Otto/issue-assistant
@@ -337,6 +412,7 @@ jobs:
             ${{ steps.allowed-actions.outcome == 'failure' && 'allowed-actions' || '' }}
             ${{ steps.reuse.outcome == 'failure' && 'reuse' || '' }}
             ${{ steps.markdown.outcome == 'failure' && 'markdown' || '' }}
+            ${{ steps.blueprint-code.outcome == 'failure' && 'blueprint-code' || '' }}
             ${{ steps.issue-assistant.outcome == 'failure' && 'issue-assistant' || '' }}
             ${{ steps.dco.outcome == 'failure' && 'dco' || '' }}
             ${{ steps.ownership.outcome == 'failure' && 'ownership' || '' }}

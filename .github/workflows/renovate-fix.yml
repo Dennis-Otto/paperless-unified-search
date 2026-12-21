@@ -1,0 +1,784 @@
+name: Renovate fix
+
+# The fix of a Renovate update. A pull request of Renovate whose required check failed
+# for good in the code of the project, such as a test, the lint or the types after an
+# update that changed how a dependency behaves, used to wait for a person, who wrote
+# the fix by hand in a pull request of their own. The bots after the checks start this
+# workflow then, with the run that failed, and its three jobs keep apart what reads
+# untrusted text from what may write (decision 1409):
+#
+# - decide reads the run, the pull request and the rules of main with the token of its
+#   job, and judges each required job that failed by the rules of the flaky-test bot
+#   (decisions 1096 and 1381): one that broke outside the code, a check that only
+#   dependency-review holds, such as the age of a refresh of the lock files, a check
+#   that passes again, a head that the engine tried already, an open fix of the same
+#   update and the cap of the day leave the update to a person, and the summary says
+#   why. Otherwise it writes the context of the engine: the task and its rules, the
+#   pull request as Renovate wrote it, with the release notes, and the errors and the
+#   end of the log of each job that broke.
+# - engine reads the head of the pull request and that context with the AI engine of
+#   the issue assistant, in the environment issue-assistant, which holds the key of the
+#   engine and no other secret, with a token that only reads, behind Harden-Runner. The
+#   engine may change the files of the checkout and runs nothing; the job keeps the
+#   files that it changed as an artifact and writes nothing to GitHub.
+# - apply runs no code of the pull request and checks out main alone: blueprint.py
+#   takes the files as data, and only when each is a plain text file that decides
+#   nothing of what a workflow runs, runs with no rights and belongs to the project,
+#   not to the blueprint, and the fix weakens no check and stays under its limits. The
+#   release app then commits the fix onto bot/renovate-fix/<name>, a branch from the
+#   head of Renovate's, so that it holds the update and the fix, and opens its pull
+#   request, titled fix(deps): let <package> <version> pass, which merges itself once
+#   every required check passes; Renovate then closes its own, as main has its version.
+#   Renovate's branch takes no commit (decision 0104). A change that the guard refuses
+#   opens nothing, and the summary names each file and why.
+#
+# One try for each head of Renovate, and at most four in a day; the variable
+# RENOVATE_FIX set to off turns the bot off, and so does ISSUE_ASSISTANT_AI set to off,
+# as does the label no-bot-fixes on the pull request of Renovate. Without the key of
+# the engine, the run says which secret to set. https://github.com/Dennis-Otto/repo-blueprint
+
+on:
+  # By the bots after the checks, when a required check of a pull request of Renovate
+  # failed for good; by hand with the run of such a check.
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The run of a check of a pull request of Renovate that failed for good
+        type: string
+        required: true
+      attempt:
+        description: The attempt of that run that failed
+        type: string
+        default: "1"
+      branch:
+        description: The branch of Renovate that the run checked, for the concurrency of the bot
+        type: string
+        default: ""
+      head:
+        description: The head of that branch, which the title of the run names
+        type: string
+        default: ""
+
+run-name: Renovate fix of ${{ inputs.branch }} at ${{ inputs.head }}
+
+permissions: {}
+
+# One run for each branch of Renovate at a time; a newer one waits for it.
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.branch || inputs.run }}
+  cancel-in-progress: false
+
+env:
+  GH_TELEMETRY: "false"
+  # Each call of its API asks for the version of the REST API that the steps are
+  # written for (decision 0125).
+  API_VERSION_HEADER: "X-GitHub-Api-Version: 2022-11-28"
+  # What every step of a bot here that calls GitHub runs first, with eval "$OUTAGE":
+  # one copy for every step, which needs no checkout, as a checkout fails in an outage
+  # too (decision 0155). GitHub answers a call now and then with an error of its own,
+  # a 5xx, or not in time, and for minutes in an outage, as on 8 and 9 November 2026:
+  # tried runs a call of gh again then, four times in all, 10, 20 and 40 seconds
+  # apart, and prints what it printed only once it worked; once runs a call that
+  # writes, such as a comment, only once, as GitHub may have done it before it
+  # failed. Any other error, such as a refusal, stops either at once; the last one
+  # stays in $RUNNER_TEMP/gh-errors, and given_up says whether it was GitHub's. When
+  # GitHub keeps failing, the trap ends the step with a notice instead of a failure:
+  # the next event or the bot-health bot catches up, and a person has nothing to do
+  # (decision 0136), and leaves $RUNNER_TEMP/github-sat-out for the steps after it,
+  # as a job that sat out an outage passed nothing. A step says in INSTEAD what it
+  # does instead, if it does more than nothing.
+  OUTAGE: |
+    outage="$RUNNER_TEMP/github-unavailable"
+    unavailable() {
+      local status=$?
+      if ((status)) && [[ -e "$outage" ]]; then
+        echo "::notice title=GitHub is unavailable::GitHub kept failing ($(head -n 1 "$RUNNER_TEMP/gh-errors")), as in an outage of GitHub (https://www.githubstatus.com), so ${INSTEAD:-the bot did nothing this time}; its next run catches up. Nothing to do for a person."
+        touch "$RUNNER_TEMP/github-sat-out"
+        exit 0
+      fi
+    }
+    trap unavailable EXIT
+    calls() {
+      local waits="$1" wait output
+      shift
+      rm -f "$outage"
+      for wait in $waits; do
+        if output="$("$@" 2>"$RUNNER_TEMP/gh-errors")"; then
+          printf '%s\n' "$output"
+          return 0
+        fi
+        if ! grep -qiE 'HTTP 5[0-9]{2}|timeout|timed out|connection reset|unexpected EOF' "$RUNNER_TEMP/gh-errors"; then
+          cat "$RUNNER_TEMP/gh-errors" >&2
+          return 1
+        fi
+        if ((wait == 0)); then
+          touch "$outage"
+          cat "$RUNNER_TEMP/gh-errors" >&2
+          return 1
+        fi
+        echo "GitHub failed, so gh tries again in $wait seconds: $(head -n 1 "$RUNNER_TEMP/gh-errors")" >&2
+        sleep "$wait"
+      done
+    }
+    tried() { calls "10 20 40 0" "$@"; }
+    once() { calls 0 "$@"; }
+    given_up() { [[ -e "$outage" ]]; }
+
+jobs:
+  decide:
+    name: decide whether the engine writes a fix
+    if: "!github.event.repository.fork"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # The run of the check, its jobs, their logs and annotations; the pull request,
+    # its files and the checks of its head; the rules of main and the runs of this
+    # workflow, which count the tries.
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: read
+    outputs:
+      go: ${{ steps.decide.outputs.go }}
+      pull: ${{ steps.decide.outputs.pull }}
+      head: ${{ steps.decide.outputs.head }}
+      branch: ${{ steps.decide.outputs.branch }}
+      engine: ${{ steps.decide.outputs.engine }}
+      model: ${{ steps.decide.outputs.model }}
+    steps:
+      - name: Block every host that the job doesn't need
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          disable-sudo-and-containers: true
+          allowed-endpoints: >-
+            api.github.com:443
+            github.com:443
+            results-receiver.actions.githubusercontent.com:443
+      - name: Make sure that Harden-Runner blocks
+        id: blocks
+        # Harden-Runner goes on without its agent when the agent can't be downloaded, as
+        # in GitHub's outage of 8 November 2026, or doesn't start: the job would reach
+        # every host. It stops here instead, so that it can run again (decision 0134).
+        timeout-minutes: 1
+        run: |
+          # The agent writes Initialized into its status once its firewall stands, and
+          # runs as the service agent until the end of the job; one that is there may
+          # still be starting. One that took its changes back says so in its log, and
+          # no status will come.
+          log=/home/agent/agent.log
+          for _ in {1..30}; do
+            [[ -e /home/agent/agent.status || ! -e /home/agent/agent ]] && break
+            grep -qs 'Reverted changes' "$log" && break
+            sleep 1
+          done
+          status="$(cat /home/agent/agent.status 2>/dev/null || true)"
+          # Before its firewall stands, the agent looks up each host that it allows, and
+          # takes itself away again when a lookup fails at dns.google and then at
+          # cloudflare-dns.com, which it asks since Harden-Runner v2.24.0; its log names
+          # the host.
+          lookup="$(grep -s -m 1 'Error resolving allowed domain' "$log" || true)"
+          if [[ ! -d /home/agent/ ]]; then
+            # Harden-Runner returns before it makes the folder of the agent when
+            # StepSecurity says that it is unavailable, or the repository skips it.
+            why="didn't install its agent, as StepSecurity said that it is unavailable or the repository skips it (the log of its step says which),"
+          elif [[ ! -e /home/agent/agent ]]; then
+            why="couldn't download its agent, mostly in an outage of GitHub (https://www.githubstatus.com),"
+          elif [[ -n "$lookup" ]]; then
+            # The agent names the host that failed at both resolvers in a line of its
+            # own; a host that only dns.google failed may have resolved at the second.
+            # An older agent names it after "resolve domain" when the resolver answered
+            # with an error, and after "name=" when no resolver could be reached.
+            both="$(grep -s -m 1 -F 'cloudflare-dns.com failed to resolve ' "$log" || true)"
+            second='cloudflare-dns\.com failed to resolve ([^ :]+):'
+            pattern='resolve domain ([^ ,]+)|name=([^&" ]+)'
+            what="a single lookup of a host that it allows failed"
+            if [[ "$both" =~ $second ]]; then
+              host="${BASH_REMATCH[1]}"
+              what="the lookup of ${host%.}, a host that it allows, failed at both of its resolvers"
+            elif [[ "$lookup" =~ $pattern ]]; then
+              host="${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}"
+              what="a single lookup of ${host%.}, a host that it allows, failed"
+            fi
+            why="has an agent that took itself away again because $what, which is no outage,"
+          elif [[ "$status" != Initialized ]]; then
+            why="has an agent that didn't start,"
+          elif ! systemctl is-active --quiet agent; then
+            why="has an agent that stopped,"
+          else
+            echo "Harden-Runner blocks every host that the job doesn't name."
+            exit 0
+          fi
+          echo "The status of the agent: ${status:-none}"
+          [[ -z "$lookup" ]] || echo "The log of the agent: $lookup"
+          echo "::error title=Harden-Runner doesn't block::Harden-Runner $why so this job would reach every host, and it stops here instead. That is no problem of the change: run the job again."
+          exit 1
+      - name: Wait until Harden-Runner lets the hosts through
+        # The runner may have asked for an address past Harden-Runner, which then blocks
+        # that address for as long as systemd-resolved keeps it, up to a minute.
+        timeout-minutes: 4
+        env:
+          HOSTS: >-
+            api.github.com:443
+            github.com:443
+            results-receiver.actions.githubusercontent.com:443
+        run: |
+          deadline=$(($(date +%s) + 120))
+          for endpoint in $HOSTS; do
+            host="${endpoint%:*}"
+            port="${endpoint##*:}"
+            # A wildcard names no host to ask, and a job may leave out a host that keeps it
+            # waiting although none of its steps needs it at once.
+            [[ "$host" == '*.'* || " $SKIP_WAIT " == *" $endpoint "* ]] && continue
+            # Each host on its own port, by HTTP on 80 and by HTTPS on any other. Only a host
+            # that curl can't resolve, or can't reach in time, is blocked: one that answers at
+            # all, in whatever protocol, is through.
+            scheme=https
+            [[ "$port" == 80 ]] && scheme=http
+            while true; do
+              status=0
+              curl --silent --head --connect-timeout 3 --max-time 5 --output /dev/null "$scheme://$host:$port/" || status=$?
+              case "$status" in
+                6 | 7 | 28) ;;
+                *) break ;;
+              esac
+              if (($(date +%s) >= deadline)); then
+                echo "::warning::Harden-Runner still blocks $endpoint after two minutes; a step that needs it will fail, and the job can run again."
+                break
+              fi
+              echo "Harden-Runner still blocks $endpoint, waiting 3 s."
+              sleep 3
+            done
+          done
+      # The default branch, for blueprint.py and the settings of the issue assistant.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            blueprint
+      - name: Decide whether the engine writes a fix
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run }}
+          ATTEMPT: ${{ inputs.attempt }}
+          OWN_RUN: ${{ github.run_id }}
+        run: |
+          set -o pipefail
+          # Repositories have the copy that the blueprint keeps current; the blueprint
+          # has the original.
+          tool=.github/blueprint.py
+          [[ -f "$tool" ]] || tool=blueprint.py
+          python3 "$tool" --repo "$GITHUB_REPOSITORY" renovate-fix decide "$RUN" --attempt "${ATTEMPT:-1}" --own-run "$OWN_RUN" --folder "$RUNNER_TEMP/context" --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep the context of the engine
+        if: steps.decide.outputs.go == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: renovate-fix-context
+          path: ${{ runner.temp }}/context/
+          if-no-files-found: error
+          retention-days: 3
+      - name: Wait until Harden-Runner has removed Docker
+        # Harden-Runner removes Docker with apt-get in the background; a job that ends
+        # before it finishes hangs in "Cleaning up orphan processes" until its timeout.
+        if: always()
+        run: |
+          for _ in {1..120}; do
+            pgrep -x 'apt-get|dpkg' >/dev/null || exit 0
+            sleep 1
+          done
+          echo "::warning::Harden-Runner still removes Docker after two minutes; the job may hang until its timeout."
+
+  engine:
+    # A try of the engine for the head is a run of this job that didn't skip: decide
+    # finds it by this name.
+    name: write the fix of ${{ needs.decide.outputs.head }}
+    needs: decide
+    if: needs.decide.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # The key of the engine, the only secret here; the environment of the issue
+    # assistant, which only the default branch may use.
+    environment:
+      name: issue-assistant
+      deployment: false
+    # The token only reads: the engine gets it, as its action asks for one, and the job
+    # writes nothing to GitHub.
+    permissions:
+      contents: read
+    outputs:
+      collected: ${{ steps.collect.outputs.collected }}
+    steps:
+      # GitHub for the checkout and Bun, npm for the packages of the action, Anthropic
+      # for Claude Code and its API, and the artifacts.
+      - name: Block every host that the job doesn't need
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          disable-sudo-and-containers: true
+          allowed-endpoints: >-
+            api.github.com:443
+            github.com:443
+            registry.npmjs.org:443
+            api.anthropic.com:443
+            claude.ai:443
+            downloads.claude.ai:443
+            release-assets.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+      - name: Make sure that Harden-Runner blocks
+        id: blocks
+        # Harden-Runner goes on without its agent when the agent can't be downloaded, as
+        # in GitHub's outage of 8 November 2026, or doesn't start: the job would reach
+        # every host. It stops here instead, so that it can run again (decision 0134).
+        timeout-minutes: 1
+        run: |
+          # The agent writes Initialized into its status once its firewall stands, and
+          # runs as the service agent until the end of the job; one that is there may
+          # still be starting. One that took its changes back says so in its log, and
+          # no status will come.
+          log=/home/agent/agent.log
+          for _ in {1..30}; do
+            [[ -e /home/agent/agent.status || ! -e /home/agent/agent ]] && break
+            grep -qs 'Reverted changes' "$log" && break
+            sleep 1
+          done
+          status="$(cat /home/agent/agent.status 2>/dev/null || true)"
+          # Before its firewall stands, the agent looks up each host that it allows, and
+          # takes itself away again when a lookup fails at dns.google and then at
+          # cloudflare-dns.com, which it asks since Harden-Runner v2.24.0; its log names
+          # the host.
+          lookup="$(grep -s -m 1 'Error resolving allowed domain' "$log" || true)"
+          if [[ ! -d /home/agent/ ]]; then
+            # Harden-Runner returns before it makes the folder of the agent when
+            # StepSecurity says that it is unavailable, or the repository skips it.
+            why="didn't install its agent, as StepSecurity said that it is unavailable or the repository skips it (the log of its step says which),"
+          elif [[ ! -e /home/agent/agent ]]; then
+            why="couldn't download its agent, mostly in an outage of GitHub (https://www.githubstatus.com),"
+          elif [[ -n "$lookup" ]]; then
+            # The agent names the host that failed at both resolvers in a line of its
+            # own; a host that only dns.google failed may have resolved at the second.
+            # An older agent names it after "resolve domain" when the resolver answered
+            # with an error, and after "name=" when no resolver could be reached.
+            both="$(grep -s -m 1 -F 'cloudflare-dns.com failed to resolve ' "$log" || true)"
+            second='cloudflare-dns\.com failed to resolve ([^ :]+):'
+            pattern='resolve domain ([^ ,]+)|name=([^&" ]+)'
+            what="a single lookup of a host that it allows failed"
+            if [[ "$both" =~ $second ]]; then
+              host="${BASH_REMATCH[1]}"
+              what="the lookup of ${host%.}, a host that it allows, failed at both of its resolvers"
+            elif [[ "$lookup" =~ $pattern ]]; then
+              host="${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}"
+              what="a single lookup of ${host%.}, a host that it allows, failed"
+            fi
+            why="has an agent that took itself away again because $what, which is no outage,"
+          elif [[ "$status" != Initialized ]]; then
+            why="has an agent that didn't start,"
+          elif ! systemctl is-active --quiet agent; then
+            why="has an agent that stopped,"
+          else
+            echo "Harden-Runner blocks every host that the job doesn't name."
+            exit 0
+          fi
+          echo "The status of the agent: ${status:-none}"
+          [[ -z "$lookup" ]] || echo "The log of the agent: $lookup"
+          echo "::error title=Harden-Runner doesn't block::Harden-Runner $why so this job would reach every host, and it stops here instead. That is no problem of the change: run the job again."
+          exit 1
+      - name: Wait until Harden-Runner lets the hosts through
+        # The runner may have asked for an address past Harden-Runner, which then blocks
+        # that address for as long as systemd-resolved keeps it, up to a minute.
+        timeout-minutes: 4
+        env:
+          HOSTS: >-
+            api.github.com:443
+            github.com:443
+            registry.npmjs.org:443
+            api.anthropic.com:443
+            claude.ai:443
+            downloads.claude.ai:443
+            release-assets.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+        run: |
+          deadline=$(($(date +%s) + 120))
+          for endpoint in $HOSTS; do
+            host="${endpoint%:*}"
+            port="${endpoint##*:}"
+            # A wildcard names no host to ask, and a job may leave out a host that keeps it
+            # waiting although none of its steps needs it at once.
+            [[ "$host" == '*.'* || " $SKIP_WAIT " == *" $endpoint "* ]] && continue
+            # Each host on its own port, by HTTP on 80 and by HTTPS on any other. Only a host
+            # that curl can't resolve, or can't reach in time, is blocked: one that answers at
+            # all, in whatever protocol, is through.
+            scheme=https
+            [[ "$port" == 80 ]] && scheme=http
+            while true; do
+              status=0
+              curl --silent --head --connect-timeout 3 --max-time 5 --output /dev/null "$scheme://$host:$port/" || status=$?
+              case "$status" in
+                6 | 7 | 28) ;;
+                *) break ;;
+              esac
+              if (($(date +%s) >= deadline)); then
+                echo "::warning::Harden-Runner still blocks $endpoint after two minutes; a step that needs it will fail, and the job can run again."
+                break
+              fi
+              echo "Harden-Runner still blocks $endpoint, waiting 3 s."
+              sleep 3
+            done
+          done
+      - name: Check that the engine has its key
+        id: key
+        env:
+          KEY_SET: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' || secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          if [[ "$KEY_SET" == true ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "::warning::The environment issue-assistant has no secret CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY, which the engine claude needs to write the fix of a Renovate update; the update waits for a person."
+          {
+            echo "### The engine has no key"
+            echo
+            echo "The engine claude of the issue assistant writes the fix of a Renovate update with the secret CLAUDE_CODE_OAUTH_TOKEN, or ANTHROPIC_API_KEY, of the environment issue-assistant, which this repository lacks; the update waits for a person. \`python3 .github/blueprint.py checklist\` names what is left, and the variable RENOVATE_FIX set to off turns the bot off."
+          } >> "$GITHUB_STEP_SUMMARY"
+      # The branch of Renovate's pull request, which the job runs nothing of.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.key.outputs.ready == 'true'
+        with:
+          ref: ${{ needs.decide.outputs.branch }}
+          persist-credentials: false
+      - name: Make sure that the checkout is the head that failed
+        id: head
+        if: steps.key.outputs.ready == 'true'
+        env:
+          HEAD: ${{ needs.decide.outputs.head }}
+        run: |
+          if [[ "$(git rev-parse HEAD)" == "$HEAD" ]]; then
+            echo "same=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Renovate moved its branch on from $HEAD, so the engine writes no fix: the checks of the new head decide." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Download the context of the engine
+        if: steps.head.outputs.same == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: renovate-fix-context
+          path: .renovate-fix
+      # The files of git as the checkout left them, outside the reach of the engine,
+      # for the list of what it changed: its action writes its own settings into
+      # .git/config.
+      - name: Keep the files of git apart
+        if: steps.head.outputs.same == 'true'
+        run: cp -a .git "$RUNNER_TEMP/git"
+      - name: Write the fix with Claude
+        id: claude
+        if: steps.head.outputs.same == 'true'
+        # A fix that the engine didn't finish is none: the job keeps nothing then.
+        continue-on-error: true
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        env:
+          DISABLE_TELEMETRY: "1"
+          DISABLE_ERROR_REPORTING: "1"
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          # The bots after the checks start the workflow with the token of their job.
+          allowed_bots: github-actions
+          prompt: >-
+            A pull request of Renovate failed a required check in the code of this
+            project. Make its checks pass, as the system prompt says; everything about
+            the failure is in .renovate-fix/.
+          # --restricted removes every tool that runs code or reaches the network,
+          # ignores settings files and confines the file tools to the checkout;
+          # --tools leaves the tools that read and write files, never those of git,
+          # and nothing ever prompts. The task and its rules come first, as the system
+          # prompt, and the engine stops at its turns.
+          claude_args: |
+            --restricted
+            --tools "Read,Grep,Glob,Edit,Write"
+            --allowedTools "Read,Grep,Glob,Edit,Write"
+            --disallowedTools "Read(./.git/**)" "Edit(./.git/**)" "Write(./.git/**)"
+            --permission-mode acceptEdits
+            --permission-prompts none
+            --append-system-prompt-file .renovate-fix/task.md
+            --max-turns 80
+            ${{ needs.decide.outputs.model && format('--model {0}', needs.decide.outputs.model) || '' }}
+      - name: Tell that the engine wrote no fix
+        if: steps.claude.outcome == 'failure'
+        run: |
+          echo "::warning::The engine stopped before it finished the fix, as at its last turn or when its key was refused; the update waits for a person, and the log of the step Write the fix with Claude says why."
+          echo "The engine stopped before it finished the fix; the update waits for a person." >> "$GITHUB_STEP_SUMMARY"
+      # Without the engine's key, the token or the engine itself: git with the files of
+      # the checkout, no hook and no setting that the engine could have written.
+      - name: Collect the files that the engine changed
+        id: collect
+        if: steps.claude.outcome == 'success'
+        run: |
+          set -o pipefail
+          out="$RUNNER_TEMP/fix"
+          mkdir -p "$out/files"
+          : > "$out/deleted"
+          : > "$out/other"
+          while IFS= read -r -d '' entry; do
+            status="${entry:0:2}"
+            path="${entry:3}"
+            # The context and its summary, the settings that the action of the engine
+            # writes for itself, and a path that no line can hold.
+            [[ "$path" == .renovate-fix/* || "$path" == .claude/* ]] && continue
+            if [[ "$path" == *$'\n'* ]]; then
+              echo "(a path with a line break)" >> "$out/other"
+            elif [[ "$status" == *D* ]]; then
+              printf '%s\n' "$path" >> "$out/deleted"
+            elif [[ -f "$path" && ! -L "$path" && "$(realpath -- "$path")" == "$PWD/$path" ]]; then
+              mkdir -p "$out/files/$(dirname -- "$path")"
+              cp -- "$path" "$out/files/$path"
+            else
+              printf '%s\n' "$path" >> "$out/other"
+            fi
+          done < <(git --git-dir="$RUNNER_TEMP/git" --work-tree=. -c core.fsmonitor=false -c core.hooksPath=/dev/null status --porcelain=v1 -z --untracked-files=all --no-renames)
+          if [[ -f .renovate-fix/summary.md && ! -L .renovate-fix/summary.md ]]; then
+            head -c 20000 .renovate-fix/summary.md > "$out/summary.md"
+          fi
+          echo "collected=true" >> "$GITHUB_OUTPUT"
+          echo "The engine changed $(find "$out/files" -type f | wc -l) files and deleted $(wc -l < "$out/deleted")." >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the files that the engine changed
+        if: steps.collect.outputs.collected == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: renovate-fix-change
+          path: ${{ runner.temp }}/fix/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+      - name: Wait until Harden-Runner has removed Docker
+        # Harden-Runner removes Docker with apt-get in the background; a job that ends
+        # before it finishes hangs in "Cleaning up orphan processes" until its timeout.
+        if: always()
+        run: |
+          for _ in {1..120}; do
+            pgrep -x 'apt-get|dpkg' >/dev/null || exit 0
+            sleep 1
+          done
+          echo "::warning::Harden-Runner still removes Docker after two minutes; the job may hang until its timeout."
+
+  apply:
+    name: open the pull request of the fix
+    needs: [decide, engine]
+    if: needs.engine.outputs.collected == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # The environment holds the private key of the release app; only main may use it.
+    environment:
+      name: release
+      deployment: false
+    permissions:
+      contents: read
+    steps:
+      - name: Block every host that the job doesn't need
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          disable-sudo-and-containers: true
+          allowed-endpoints: >-
+            api.github.com:443
+            github.com:443
+            results-receiver.actions.githubusercontent.com:443
+      - name: Make sure that Harden-Runner blocks
+        id: blocks
+        # Harden-Runner goes on without its agent when the agent can't be downloaded, as
+        # in GitHub's outage of 8 November 2026, or doesn't start: the job would reach
+        # every host. It stops here instead, so that it can run again (decision 0134).
+        timeout-minutes: 1
+        run: |
+          # The agent writes Initialized into its status once its firewall stands, and
+          # runs as the service agent until the end of the job; one that is there may
+          # still be starting. One that took its changes back says so in its log, and
+          # no status will come.
+          log=/home/agent/agent.log
+          for _ in {1..30}; do
+            [[ -e /home/agent/agent.status || ! -e /home/agent/agent ]] && break
+            grep -qs 'Reverted changes' "$log" && break
+            sleep 1
+          done
+          status="$(cat /home/agent/agent.status 2>/dev/null || true)"
+          # Before its firewall stands, the agent looks up each host that it allows, and
+          # takes itself away again when a lookup fails at dns.google and then at
+          # cloudflare-dns.com, which it asks since Harden-Runner v2.24.0; its log names
+          # the host.
+          lookup="$(grep -s -m 1 'Error resolving allowed domain' "$log" || true)"
+          if [[ ! -d /home/agent/ ]]; then
+            # Harden-Runner returns before it makes the folder of the agent when
+            # StepSecurity says that it is unavailable, or the repository skips it.
+            why="didn't install its agent, as StepSecurity said that it is unavailable or the repository skips it (the log of its step says which),"
+          elif [[ ! -e /home/agent/agent ]]; then
+            why="couldn't download its agent, mostly in an outage of GitHub (https://www.githubstatus.com),"
+          elif [[ -n "$lookup" ]]; then
+            # The agent names the host that failed at both resolvers in a line of its
+            # own; a host that only dns.google failed may have resolved at the second.
+            # An older agent names it after "resolve domain" when the resolver answered
+            # with an error, and after "name=" when no resolver could be reached.
+            both="$(grep -s -m 1 -F 'cloudflare-dns.com failed to resolve ' "$log" || true)"
+            second='cloudflare-dns\.com failed to resolve ([^ :]+):'
+            pattern='resolve domain ([^ ,]+)|name=([^&" ]+)'
+            what="a single lookup of a host that it allows failed"
+            if [[ "$both" =~ $second ]]; then
+              host="${BASH_REMATCH[1]}"
+              what="the lookup of ${host%.}, a host that it allows, failed at both of its resolvers"
+            elif [[ "$lookup" =~ $pattern ]]; then
+              host="${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}"
+              what="a single lookup of ${host%.}, a host that it allows, failed"
+            fi
+            why="has an agent that took itself away again because $what, which is no outage,"
+          elif [[ "$status" != Initialized ]]; then
+            why="has an agent that didn't start,"
+          elif ! systemctl is-active --quiet agent; then
+            why="has an agent that stopped,"
+          else
+            echo "Harden-Runner blocks every host that the job doesn't name."
+            exit 0
+          fi
+          echo "The status of the agent: ${status:-none}"
+          [[ -z "$lookup" ]] || echo "The log of the agent: $lookup"
+          echo "::error title=Harden-Runner doesn't block::Harden-Runner $why so this job would reach every host, and it stops here instead. That is no problem of the change: run the job again."
+          exit 1
+      - name: Wait until Harden-Runner lets the hosts through
+        # The runner may have asked for an address past Harden-Runner, which then blocks
+        # that address for as long as systemd-resolved keeps it, up to a minute.
+        timeout-minutes: 4
+        env:
+          HOSTS: >-
+            api.github.com:443
+            github.com:443
+            results-receiver.actions.githubusercontent.com:443
+        run: |
+          deadline=$(($(date +%s) + 120))
+          for endpoint in $HOSTS; do
+            host="${endpoint%:*}"
+            port="${endpoint##*:}"
+            # A wildcard names no host to ask, and a job may leave out a host that keeps it
+            # waiting although none of its steps needs it at once.
+            [[ "$host" == '*.'* || " $SKIP_WAIT " == *" $endpoint "* ]] && continue
+            # Each host on its own port, by HTTP on 80 and by HTTPS on any other. Only a host
+            # that curl can't resolve, or can't reach in time, is blocked: one that answers at
+            # all, in whatever protocol, is through.
+            scheme=https
+            [[ "$port" == 80 ]] && scheme=http
+            while true; do
+              status=0
+              curl --silent --head --connect-timeout 3 --max-time 5 --output /dev/null "$scheme://$host:$port/" || status=$?
+              case "$status" in
+                6 | 7 | 28) ;;
+                *) break ;;
+              esac
+              if (($(date +%s) >= deadline)); then
+                echo "::warning::Harden-Runner still blocks $endpoint after two minutes; a step that needs it will fail, and the job can run again."
+                break
+              fi
+              echo "Harden-Runner still blocks $endpoint, waiting 3 s."
+              sleep 3
+            done
+          done
+      - name: Download the files that the engine changed
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: renovate-fix-change
+          path: ${{ runner.temp }}/fix
+      # Without the release app of the owner, the run names what is missing rather than
+      # fail at the token; every workflow has this step, the same but for its variables.
+      - name: Check that the release app is set up
+        id: release-app
+        env:
+          CLIENT_ID: ${{ vars.RELEASE_AUTOMATION_CLIENT_ID }}
+          KEY_SET: ${{ secrets.RELEASE_AUTOMATION_PRIVATE_KEY != '' }}
+          # Who needs the app and for what, what happens without it, and whether the
+          # run fails then.
+          BOT: the fix bot of Renovate updates
+          TASK: commit the fix that the engine wrote and open its pull request
+          WITHOUT: the update waits for a person
+          REQUIRED: "false"
+        run: |
+          if [[ -z "$CLIENT_ID" ]]; then
+            missing="names no release app in the variable RELEASE_AUTOMATION_CLIENT_ID"
+          elif [[ "$KEY_SET" != true ]]; then
+            missing="has no private key of its release app in the secret RELEASE_AUTOMATION_PRIVATE_KEY of the environment release"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          level=warning
+          if [[ "$REQUIRED" == true ]]; then
+            level=error
+          fi
+          echo "::$level::This repository $missing, which $BOT needs to $TASK; $WITHOUT."
+          {
+            echo "### ${BOT^} needs the release app of the owner"
+            echo
+            echo "This repository $missing, which $BOT needs to $TASK; $WITHOUT. The release app is a GitHub App of the owner, whose token may do what the token of a job can't: start the checks of a pull request, change a workflow and apply the settings."
+            echo
+            echo "\`python3 .github/blueprint.py app register\` registers the app, sets its private key and opens the pull request that names it in \`.github/repository.toml\`; \`python3 .github/blueprint.py checklist\` shows what is left, such as its installation and the settings. Once they are done, $BOT can $TASK in its next run."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$REQUIRED" == true ]]; then
+            exit 1
+          fi
+      - name: Create a token of the release app
+        id: app
+        continue-on-error: true
+        if: steps.release-app.outputs.ready == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_AUTOMATION_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_AUTOMATION_PRIVATE_KEY }}
+          # The commit, the branch and the pull request of the fix, and its auto-merge.
+          # The branch starts at the head of Renovate's, which may change a workflow,
+          # as an update of an action does, and GitHub takes such a branch only from
+          # a token that may change workflows; the fix itself never changes one.
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+      # In an outage, GitHub fails the token of the app too, after its own three more
+      # tries: the bot sits it out with a notice, while a token that GitHub refuses as
+      # it answers fails the job (decision 0155).
+      - name: Tell an outage of GitHub from a refused token
+        if: steps.app.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          eval "$OUTAGE"
+          tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO" --jq .full_name > /dev/null
+          echo "::error title=The release app gave no token::GitHub answers, but refused the token of the release app; the log of the step that asked for it has its answer. Most often the app isn't installed on this repository or lacks a permission that the bot asks for, or the secret RELEASE_AUTOMATION_PRIVATE_KEY of the environment release holds the key of another app. A short outage of GitHub that ended a moment ago looks the same: if none of these holds, the next run tells them apart."
+          exit 1
+      # The default branch, without the token.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.app.outputs.token != ''
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            blueprint
+      - name: Open the pull request of the fix
+        if: steps.app.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PULL: ${{ needs.decide.outputs.pull }}
+          HEAD: ${{ needs.decide.outputs.head }}
+          APP: ${{ steps.app.outputs.app-slug }}
+          ENGINE: ${{ needs.decide.outputs.engine }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -o pipefail
+          tool=.github/blueprint.py
+          [[ -f "$tool" ]] || tool=blueprint.py
+          python3 "$tool" --repo "$GITHUB_REPOSITORY" renovate-fix apply --pull "$PULL" --head "$HEAD" --app "$APP" --engine "$ENGINE" --url "$URL" --folder "$RUNNER_TEMP/fix" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Wait until Harden-Runner has removed Docker
+        # Harden-Runner removes Docker with apt-get in the background; a job that ends
+        # before it finishes hangs in "Cleaning up orphan processes" until its timeout.
+        if: always()
+        run: |
+          for _ in {1..120}; do
+            pgrep -x 'apt-get|dpkg' >/dev/null || exit 0
+            sleep 1
+          done
+          echo "::warning::Harden-Runner still removes Docker after two minutes; the job may hang until its timeout."

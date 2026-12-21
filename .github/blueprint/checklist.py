@@ -19,6 +19,7 @@ from blueprint.best_practices import SITE as BEST_PRACTICES
 from blueprint.bootstrap import PUSH_AS_GH, SIGNING
 from blueprint.github import Api, GitHubError
 from blueprint.migrate import KEEP, moved_lines
+from blueprint.renovate_fix import ENGINE_CONFIG, ENGINE_SECRETS, ENGINES, engine_of
 from blueprint.settings import (
     BRANCH,
     CLASSIC_PROTECTION,
@@ -562,6 +563,49 @@ def workflows_step(api: Api, repo: str, root: Path) -> list[Step]:
     ]
 
 
+RENOVATE_FIX = "The fix of Renovate updates has its AI engine"
+
+
+def renovate_fix_step(
+    root: Path, variables: dict[str, str], secrets_missing: Sequence[Drift]
+) -> list[Step]:
+    """Whether the fix of Renovate updates can write a fix: with the engine of the
+    issue assistant that has a step in renovate-fix.yml, and its key. None where the
+    variables turn it off, or where the repository has no issue assistant."""
+    off = [
+        name
+        for name in ("RENOVATE_FIX", "ISSUE_ASSISTANT_AI")
+        if variables.get(name) == "off"
+    ]
+    if off or not (root / ENGINE_CONFIG).is_file():
+        return []
+    engine, _ = engine_of(root)
+    turn_off = (
+        'or set RENOVATE_FIX = "off" under [variables] of'
+        " .github/repository.project.toml, so that a person fixes each update"
+    )
+    if engine not in ENGINES:
+        return [
+            Step(
+                RENOVATE_FIX,
+                False,
+                f"The engine {engine or 'none'} of {ENGINE_CONFIG} writes no fix of a"
+                f" Renovate update, only {', '.join(sorted(ENGINES))} does: name it under"
+                f" [engine], {turn_off}.",
+            )
+        ]
+    missing = [
+        item.manual
+        for item in secrets_missing
+        if item.setting.split(" ")[1] in ENGINE_SECRETS
+    ]
+    how = (
+        f"The engine {engine} needs its key in the environment issue-assistant, as the"
+        f" issue assistant does: {'; '.join(missing)}; {turn_off}."
+    )
+    return [Step(RENOVATE_FIX, not missing, how if missing else "")]
+
+
 def checklist(
     api: Api,
     repo: str,
@@ -622,6 +666,7 @@ def checklist(
             str(settings.variables.get("RELEASE_APP", "")).strip(),
             no_release_app_by_choice(settings.variables),
         ),
+        *renovate_fix_step(root, settings.variables, secrets_missing),
         bot_tools_allowed(root),
         *moved_step(root),
         Step(
