@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.8.3](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.8.2...v1.8.3) (2026-12-21)
+
+### Bug fixes
+
+- From Paperless-ngx 3.6.2 on, Paperless sends the words of a note only to an account that may view notes. A result that only its note matched, such as for `notes:transfer`, then showed without those words, since neither the account that the settings create nor the one that the documentation recommended could view notes. **Create the search account and save** and `occ paperless_unified_search:setup --create-account` now give the new account **View** for **Note**, and the documentation recommends it for an account that you set up by hand. The settings, `occ paperless_unified_search:test` and `check` now warn when the account of the token may not view notes. An account that you set up before keeps its permissions: in Paperless, open **Users & Groups**, edit the account, such as `nextcloud-search` or `nextcloud`, tick **View** for **Note** under **Permissions**, save, and then select **Test connection and save** again.
+
 ## [1.8.2](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.8.1...v1.8.2) (2026-11-18)
 
 ### Bug fixes
