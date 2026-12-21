@@ -202,7 +202,7 @@ jobs:
           echo "CodeQL $cli of the action, which the runner doesn't have, is downloaded through the API." >> "$GITHUB_STEP_SUMMARY"
       - name: Initialize the analysis
         if: vars.CODE_SCANNING != 'off'
-        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           tools: ${{ steps.bundle.outputs.tools || 'linked' }}
           languages: javascript-typescript, actions
@@ -210,7 +210,7 @@ jobs:
           queries: security-extended
       - name: Analyze
         if: vars.CODE_SCANNING != 'off'
-        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           # The results of each language as <language>.sarif, uploaded below.
           output: ${{ runner.temp }}/codeql
@@ -244,7 +244,7 @@ jobs:
           done
       - name: Upload the results
         if: vars.CODE_SCANNING != 'off'
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: ${{ runner.temp }}/codeql
       - name: Wait until Harden-Runner has removed Docker
