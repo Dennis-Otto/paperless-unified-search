@@ -98,7 +98,7 @@ $perUserArchives = static function () use ($_, $l): void {
 		<details id="paperless-unified-search-account" class="paperless-unified-search-account">
 			<summary><?php p($l->t('No token yet? Create the search account in Paperless')); ?></summary>
 			<p id="paperless-unified-search-account-hint" class="settings-hint">
-				<?php p($l->t('Creates the user %s in Paperless, which is neither Superuser nor Admin and may only view documents, correspondents, document types, tags and its UI settings, and saves the settings with its token. The token of a superuser that you enter here only sets up the account: it is neither stored nor logged.', [\OCA\PaperlessUnifiedSearch\Service\SearchAccountSetup::USERNAME])); ?>
+				<?php p($l->t('Creates the user %s in Paperless, which is neither Superuser nor Admin and may only view documents, correspondents, document types, tags, notes, users and its UI settings, and saves the settings with its token. The token of a superuser that you enter here only sets up the account: it is neither stored nor logged.', [\OCA\PaperlessUnifiedSearch\Service\SearchAccountSetup::USERNAME])); ?>
 			</p>
 			<p>
 				<label for="paperless-unified-search-superuser-token"><?php p($l->t('API token of a superuser of Paperless')); ?></label>

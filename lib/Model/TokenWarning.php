@@ -13,10 +13,11 @@ namespace OCA\PaperlessUnifiedSearch\Model;
  * What the account of the API token may do in Paperless beyond what the search needs, or
  * may not do of what the results show, as Paperless names it in its answer to
  * /api/ui_settings/. The search only reads: it needs to view documents, to view
- * correspondents, document types and tags for their names in the results, and to view
- * users for the archives that Paperless Sync gives each owner. A token that
- * may do more lets whoever gets hold of it do the same; one that may do less shows
- * results without the names. Each is a warning, never an error: the search works either way.
+ * correspondents, document types and tags for their names in the results, to view notes
+ * for the words of a note that a result matched, and to view users for the archives that
+ * Paperless Sync gives each owner. A token that may do more lets whoever gets hold of it
+ * do the same; one that may do less shows results without the names or the words of
+ * their notes. Each is a warning, never an error: the search works either way.
  */
 enum TokenWarning: string {
 	/** A superuser of Paperless, who may change and delete every document. */
@@ -48,6 +49,13 @@ enum TokenWarning: string {
 	 * show it (ConfigService::shownTokenWarnings()).
 	 */
 	case HidesUsers = 'hides_users';
+	/**
+	 * An account that may not view notes, so that a result that only its note matched, as
+	 * for notes:transfer, shows without the words of its note: Paperless-ngx 3.6.2 and
+	 * newer send them only to an account that may view notes (paperless-ngx#15077), and
+	 * find the document by its note all the same.
+	 */
+	case HidesNotes = 'hides_notes';
 
 	/**
 	 * The permissions of Django on documents beyond viewing them, as Paperless names them
@@ -107,6 +115,9 @@ enum TokenWarning: string {
 		}
 		if (!isset($granted['view_user'])) {
 			$warnings[] = self::HidesUsers;
+		}
+		if (!isset($granted['view_note'])) {
+			$warnings[] = self::HidesNotes;
 		}
 
 		return $warnings;

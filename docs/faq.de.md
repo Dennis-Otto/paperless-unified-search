@@ -40,7 +40,7 @@ Nur wenn der Benutzer es will: mit eingeschaltetem **Verbundene Dienste durchsuc
 
 ## Kann ich das API-Token meines eigenen Paperless-Kontos verwenden?
 
-Es funktioniert, aber wer das Token eines Administrators von Paperless in die Hände bekommt, kann jedes Dokument ändern und löschen, und die Einstellungen warnen davor unter dem Token. Gib der Suche ein eigenes Konto, das nur Dokumente, Korrespondenten, Dokumenttypen, Tags und seine UI-Einstellungen ansehen darf, wie [Konfigurieren](configure.de.md#ein-paperless-konto-für-die-suche) zeigt: Der Test der Verbindung warnt dann vor nichts, und das Konto findet weiterhin jedes Dokument, das du es ansehen lässt.
+Es funktioniert, aber wer das Token eines Administrators von Paperless in die Hände bekommt, kann jedes Dokument ändern und löschen, und die Einstellungen warnen davor unter dem Token. Gib der Suche ein eigenes Konto, das nur Dokumente, Korrespondenten, Dokumenttypen, Tags, Notizen und seine UI-Einstellungen ansehen darf, wie [Konfigurieren](configure.de.md#ein-paperless-konto-für-die-suche) zeigt: Der Test der Verbindung warnt dann vor nichts, und das Konto findet weiterhin jedes Dokument, das du es ansehen lässt.
 
 ## Funktioniert es in den Nextcloud-Apps für iOS und Android?
 

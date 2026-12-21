@@ -20,8 +20,8 @@ use PHPUnit\Framework\TestCase;
  * among them.
  */
 final class TokenWarningTest extends TestCase {
-	/** What the search needs: to view documents, correspondents, document types, tags and users. */
-	private const VIEWS = ['view_document', 'view_correspondent', 'view_documenttype', 'view_tag', 'view_user'];
+	/** What the search needs: to view documents, correspondents, document types, tags, notes and users. */
+	private const VIEWS = ['view_document', 'view_correspondent', 'view_documenttype', 'view_tag', 'view_note', 'view_user'];
 
 	/**
 	 * @return array<string, array{array<string, mixed>, list<TokenWarning>}>
@@ -31,7 +31,7 @@ final class TokenWarningTest extends TestCase {
 
 		return [
 			'an account that may view what the search needs' => [['user' => $user, 'permissions' => self::VIEWS], []],
-			'one that may also view its UI settings and notes' => [['user' => $user, 'permissions' => [...self::VIEWS, 'view_uisettings', 'view_note']], []],
+			'one that may also view its UI settings' => [['user' => $user, 'permissions' => [...self::VIEWS, 'view_uisettings']], []],
 			// A superuser may do everything, so the other warnings would only repeat it.
 			'a superuser' => [['user' => ['is_staff' => true, 'is_superuser' => true] + $user, 'permissions' => []], [TokenWarning::Superuser]],
 			'a staff account' => [['user' => ['is_staff' => true] + $user, 'permissions' => self::VIEWS], [TokenWarning::Staff]],
@@ -46,15 +46,19 @@ final class TokenWarningTest extends TestCase {
 			'one that may view groups and add them' => [['user' => $user, 'permissions' => [...self::VIEWS, 'view_group', 'add_group']], []],
 			// Changing a tag or a note changes no document of the search.
 			'one that may change tags and notes' => [['user' => $user, 'permissions' => [...self::VIEWS, 'change_tag', 'add_note']], []],
-			'one that may not view correspondents' => [['user' => $user, 'permissions' => ['view_document', 'view_documenttype', 'view_tag', 'view_user']], [TokenWarning::HidesCorrespondents]],
-			'one that may not view document types' => [['user' => $user, 'permissions' => ['view_document', 'view_correspondent', 'view_tag', 'view_user']], [TokenWarning::HidesDocumentTypes]],
-			'one that may not view tags' => [['user' => $user, 'permissions' => ['view_document', 'view_correspondent', 'view_documenttype', 'view_user']], [TokenWarning::HidesTags]],
+			'one that may not view correspondents' => [['user' => $user, 'permissions' => ['view_document', 'view_documenttype', 'view_tag', 'view_note', 'view_user']], [TokenWarning::HidesCorrespondents]],
+			'one that may not view document types' => [['user' => $user, 'permissions' => ['view_document', 'view_correspondent', 'view_tag', 'view_note', 'view_user']], [TokenWarning::HidesDocumentTypes]],
+			'one that may not view tags' => [['user' => $user, 'permissions' => ['view_document', 'view_correspondent', 'view_documenttype', 'view_note', 'view_user']], [TokenWarning::HidesTags]],
 			// The archives that Paperless Sync gives each owner need them (decision 0013).
-			'one that may not view users' => [['user' => $user, 'permissions' => ['view_document', 'view_correspondent', 'view_documenttype', 'view_tag']], [TokenWarning::HidesUsers]],
-			'one that may view documents alone' => [['user' => $user, 'permissions' => ['view_document']], [TokenWarning::HidesCorrespondents, TokenWarning::HidesDocumentTypes, TokenWarning::HidesTags, TokenWarning::HidesUsers]],
+			'one that may not view users' => [['user' => $user, 'permissions' => ['view_document', 'view_correspondent', 'view_documenttype', 'view_tag', 'view_note']], [TokenWarning::HidesUsers]],
+			// Paperless-ngx 3.6.2 and newer send the words of a note only with it.
+			'one that may not view notes' => [['user' => $user, 'permissions' => ['view_document', 'view_correspondent', 'view_documenttype', 'view_tag', 'view_user']], [TokenWarning::HidesNotes]],
+			// Adding or changing a note doesn't let an account view one.
+			'one that may add and change notes but not view them' => [['user' => $user, 'permissions' => ['view_document', 'view_correspondent', 'view_documenttype', 'view_tag', 'view_user', 'add_note', 'change_note']], [TokenWarning::HidesNotes]],
+			'one that may view documents alone' => [['user' => $user, 'permissions' => ['view_document']], [TokenWarning::HidesCorrespondents, TokenWarning::HidesDocumentTypes, TokenWarning::HidesTags, TokenWarning::HidesUsers, TokenWarning::HidesNotes]],
 			'a staff account that may change documents and view nothing else' => [
 				['user' => ['is_staff' => true] + $user, 'permissions' => ['change_document']],
-				[TokenWarning::Staff, TokenWarning::ChangesDocuments, TokenWarning::HidesCorrespondents, TokenWarning::HidesDocumentTypes, TokenWarning::HidesTags, TokenWarning::HidesUsers],
+				[TokenWarning::Staff, TokenWarning::ChangesDocuments, TokenWarning::HidesCorrespondents, TokenWarning::HidesDocumentTypes, TokenWarning::HidesTags, TokenWarning::HidesUsers, TokenWarning::HidesNotes],
 			],
 			// Only true makes a superuser or staff, and only a text names a permission.
 			'a user without the flags' => [['user' => [], 'permissions' => self::VIEWS], []],

@@ -1515,7 +1515,7 @@ PYTHON
 		"GET /api/documents/?query=mobiletest&fields=id&created__date__gte=2026-08-01 HTTP/1.1 200|GET /api/documents/?query=mobiletest&fields=id&created__date__gte=2026-08-01 HTTP/1.1 200|GET /api/documents/?query=mobiletest&fields=id HTTP/1.1 401" \
 		"$(tail -n +2 "${WORK}/journal" | grep --invert-match '^account ' | paste -s -d "|")"
 	expect "the accounts of the tokens of the mock, as /api/ui_settings/ names them" \
-		"account superuser=False staff=False view_document,view_correspondent,view_documenttype,view_tag,view_user,view_uisettings|account superuser=True staff=True add_document,change_document,delete_document,view_document,view_correspondent,view_documenttype,view_tag,view_user,view_uisettings" \
+		"account superuser=False staff=False view_document,view_correspondent,view_documenttype,view_tag,view_note,view_user,view_uisettings|account superuser=True staff=True add_document,change_document,delete_document,view_document,view_correspondent,view_documenttype,view_tag,view_user,view_uisettings" \
 		"$(grep '^account ' "${WORK}/journal" | paste -s -d "|")"
 else
 	echo "Python 3.9 or newer is not installed here; the CI tests the journal of the mock."

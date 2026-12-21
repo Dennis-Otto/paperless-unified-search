@@ -129,6 +129,7 @@
 		hides_tags: () => translate('The account of the API token may not view tags in Paperless, so results show without them. Give the account the permission View for Tags.'),
 		hides_names_of_others: () => translate('The account of the API token may not view some correspondents, document types or tags in Paperless, which another user owns, so results show without them. Select them in their lists in Paperless and add the account under Permissions, View.'),
 		hides_users: () => translate('The account of the API token may not view users in Paperless, so the search shows only the files of the archive account, not the documents that Paperless Sync puts into the files of each user. Give the account the permission View for Users.'),
+		hides_notes: () => translate('The account of the API token may not view notes in Paperless, so from Paperless-ngx 3.6.2 on, a result that only its note matched shows without the words of the note. Give the account the permission View for Notes.'),
 	}
 
 	// The text of the warnings of the settings about the account of the token, without a
