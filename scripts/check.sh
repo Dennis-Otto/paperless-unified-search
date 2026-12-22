@@ -598,7 +598,11 @@ if [[ -f .github/a11y/check.test.mjs ]]; then
   if ((${node_major:-0} < 24)); then
     echo "Node 24 or newer is not installed here; the CI tests the accessibility check."
   else
-    npm ci --prefix .github/a11y --ignore-scripts --no-audit --no-fund --silent
+    # A download that stalls ends after 30 seconds, not after the five minutes of npm's
+    # own limit, and npm that gives up on it gets a second try (decision 1440).
+    export NPM_CONFIG_FETCH_TIMEOUT=30000
+    npm ci --prefix .github/a11y --ignore-scripts --no-audit --no-fund --loglevel=error ||
+      npm ci --prefix .github/a11y --ignore-scripts --no-audit --no-fund --loglevel=error
     if node --input-type=module -e 'const { launch } = await import("./.github/a11y/check.mjs"); await (await launch()).close();' 2>/dev/null; then
       node --test --experimental-test-coverage \
         --test-coverage-include=.github/a11y/check.mjs \

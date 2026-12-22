@@ -13,6 +13,7 @@ drops.
 from __future__ import annotations
 
 import base64
+import itertools
 import re
 import shlex
 import subprocess
@@ -43,6 +44,24 @@ PENDING = "<!-- blueprint-bot: auto-merge to turn on -->"
 MERGE_WAITS = (5, 15)
 # The lines that start and end a conflict of `copier update --conflict inline`.
 MARKERS = re.compile(rb"^(?:<{7}|>{7}) ", re.MULTILINE)
+# The three lines of such a conflict, as `git merge-file` writes them for Copier: the
+# lines of this repository come first, those of the blueprint after the divider.
+OURS = b"<<<<<<< before updating"
+DIVIDER = b"======="
+THEIRS = b">>>>>>> after updating"
+# An action pinned to a commit, with its version in a comment, as the blueprint and
+# Renovate write it: `uses: owner/repo/path@<sha> # v1.2.3`.
+ACTION_PIN = re.compile(
+    r"(?P<head>.*\buses: (?P<name>[^\s@]+)@)(?P<sha>[0-9a-f]{40})"
+    r"(?P<mark> # (?P<v>v?))(?P<version>\d+(?:\.\d+)*)(?P<tail>\s*)"
+)
+# An image pinned to its digest, with its version as its tag, or such a version alone
+# behind a key: `name:v1.2.3@sha256:<digest>`, `renovate-version: 45.47.0@sha256:…`. A
+# tag with more around its version, such as ubuntu-24.04, names no version here.
+IMAGE_PIN = re.compile(
+    r"(?P<head>.*[: ])(?P<version>v?\d+(?:\.\d+)*)(?P<suffix>-[0-9A-Za-z.]+)?"
+    r"@sha256:(?P<sha>[0-9a-f]{64})(?P<tail>.*)"
+)
 # The modes of git: no file, a file, an executable file.
 ABSENT = "000000"
 REGULAR = "100644"
@@ -175,6 +194,164 @@ def dropped_changes(
 
 
 @dataclass(frozen=True)
+class Pin:
+    """A conflict whose two sides pin the same action or image at different versions,
+    such as after this repository's own Renovate moved past the blueprint: the update
+    keeps the higher one, which the checks of its pull request check as any change."""
+
+    path: str
+    name: str
+    # The version that this repository had, and the one that the blueprint brings, as
+    # each side writes it.
+    ours: str
+    theirs: str
+    # Whether the version of this repository is the higher one.
+    ours_kept: bool
+
+    @property
+    def kept(self) -> str:
+        return self.ours if self.ours_kept else self.theirs
+
+    def describe(self) -> str:
+        return (
+            f"`{self.path}`: `{self.name}` {self.ours} (repository) vs {self.theirs}"
+            f" (blueprint) -> kept {self.kept}"
+        )
+
+
+def pin_of(line: str) -> tuple[str, str, str, tuple[int, ...]] | None:
+    """What a line pins: the line without its version and its commit or digest, which
+    names the same thing at the same place, the name of the thing, the version as the
+    line writes it and its order; None for any other line."""
+    if match := ACTION_PIN.fullmatch(line):
+        return (
+            f"{match['head']}{match['mark']}{match['tail']}",
+            match["name"],
+            f"{match['v']}{match['version']}",
+            version_order(match["version"]),
+        )
+    if match := IMAGE_PIN.fullmatch(line):
+        suffix = match["suffix"] or ""
+        head = match["head"]
+        return (
+            f"{head}\0{suffix}\0{match['tail']}",
+            re.split(r"[\s\"'=]", head.rstrip().rstrip(":"))[-1],
+            f"{match['version']}{suffix}",
+            version_order(match["version"]),
+        )
+    return None
+
+
+def version_order(version: str) -> tuple[int, ...]:
+    """The order of a version, part by part as numbers, so that 4.39.10 comes after
+    4.39.9; the zeros at its end count as left out, so that v4 is v4.0.0."""
+    parts = [int(part) for part in version.removeprefix("v").split(".")]
+    while len(parts) > 1 and parts[-1] == 0:
+        parts.pop()
+    return tuple(parts)
+
+
+def higher_pin(path: str, ours: bytes, theirs: bytes) -> Pin | None:
+    """The pin of two lines of a conflict, one of each side, when both pin the same
+    thing at the same place and their versions differ; None for any other lines, such
+    as two commits of the same version."""
+    try:
+        mine, other = ours.decode("utf-8"), theirs.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    first, second = pin_of(mine.rstrip("\r\n")), pin_of(other.rstrip("\r\n"))
+    if first is None or second is None or first[:2] != second[:2]:
+        return None
+    if first[3] == second[3]:
+        return None
+    return Pin(path, first[1], first[2], second[2], first[3] > second[3])
+
+
+def settled_hunk(
+    path: str, ours: Sequence[bytes], theirs: Sequence[bytes]
+) -> tuple[list[bytes], list[Pin]] | None:
+    """The lines of a conflict whose two sides differ only in the versions of pins,
+    each pin at its higher version, and those pins; None for any other conflict. Git
+    joins two conflicts fewer than three lines apart into one, such as the pins of
+    Harden-Runner and of the checkout at the start of a job, with the lines between
+    them on both sides."""
+    if len(ours) != len(theirs):
+        return None
+    lines: list[bytes] = []
+    pins: list[Pin] = []
+    for mine, other in zip(ours, theirs, strict=True):
+        if mine == other:
+            lines.append(mine)
+            continue
+        pin = higher_pin(path, mine, other)
+        if pin is None:
+            return None
+        lines.append(mine if pin.ours_kept else other)
+        pins.append(pin)
+    return (lines, pins) if pins else None
+
+
+def conflict_at(bare: Sequence[bytes], index: int) -> tuple[int, int] | None:
+    """The divider and the end of the conflict that starts at the line index: the
+    next two marker lines after its start; None where none starts there."""
+    if bare[index] != OURS:
+        return None
+    following = (
+        (at, bare[at])
+        for at in range(index + 1, len(bare))
+        if bare[at] in (OURS, DIVIDER, THEIRS)
+    )
+    (divider, first), (end, second) = itertools.islice(
+        itertools.chain(following, [(0, b""), (0, b"")]), 2
+    )
+    return (divider, end) if (first, second) == (DIVIDER, THEIRS) else None
+
+
+def settle_pins(path: str, content: bytes) -> tuple[bytes, list[Pin]]:
+    """The file with each conflict of pins resolved to their higher versions, and
+    those pins; every other conflict stays as it is."""
+    lines = content.splitlines(keepends=True)
+    bare = [line.rstrip(b"\r\n") for line in lines]
+    settled: list[bytes] = []
+    pins: list[Pin] = []
+    index = 0
+    while index < len(lines):
+        conflict = conflict_at(bare, index)
+        found = conflict and settled_hunk(
+            path,
+            lines[index + 1 : conflict[0]],
+            lines[conflict[0] + 1 : conflict[1]],
+        )
+        if not conflict or not found:
+            settled.append(lines[index])
+            index += 1
+            continue
+        settled += found[0]
+        pins += found[1]
+        index = conflict[1] + 1
+    return b"".join(settled), pins
+
+
+def resolve_pins(root: Path) -> tuple[Pin, ...]:
+    """Resolve the conflicts of pins in each text file that `copier update` staged in
+    the checkout at root, in the file and in the index: the update then waits for a
+    person only for the conflicts that are left."""
+    pins: list[Pin] = []
+    for change in staged_changes(root):
+        if change.deleted or change.binary:
+            continue
+        content = blob(root, change.blob)
+        if not MARKERS.search(content):
+            continue
+        settled, found = settle_pins(change.path, content)
+        if found:
+            (root / change.path).write_bytes(settled)
+            git(root, "add", "--", change.path)
+            pins += found
+    return tuple(pins)
+
+
+@dataclass(frozen=True)
 class Update:
     """What `copier update` staged in the checkout of main."""
 
@@ -191,13 +368,20 @@ class Update:
     # The files that the update deletes or replaces, which this repository had
     # changed: no marker shows that the change is gone.
     dropped: tuple[str, ...] = ()
+    # The conflicts of pins that resolve_pins resolved to the higher version.
+    pins: tuple[Pin, ...] = ()
 
     @classmethod
     def read(
-        cls, root: Path, source: str = SOURCE, rendered: Path | None = None
+        cls,
+        root: Path,
+        source: str = SOURCE,
+        rendered: Path | None = None,
+        pins: tuple[Pin, ...] = (),
     ) -> Update:
         """What is staged in the checkout at root; rendered is a folder with what the
-        blueprint rendered for the version before, with the answers of the repository."""
+        blueprint rendered for the version before, with the answers of the repository,
+        and pins the conflicts of pins that the bot resolved there."""
         changes = staged_changes(root)
         return cls(
             source=source,
@@ -213,6 +397,7 @@ class Update:
                 if not change.deleted and MARKERS.search(blob(root, change.blob))
             ),
             dropped=dropped_changes(root, changes, rendered),
+            pins=pins,
         )
 
     @property
@@ -815,6 +1000,18 @@ def describe(
             "",
             *(f"- [ ] `{path}`" for path in update.conflicts),
         ]
+    if update.pins:
+        lines += [
+            "",
+            "### Pins kept at the higher version",
+            "",
+            "This repository moved these pins as well, such as by its own Renovate, so"
+            " the update conflicted only in their versions: the bot kept the higher"
+            " version of each, and the checks of this pull request check it like every"
+            " other change.",
+            "",
+            *(f"- {pin.describe()}" for pin in update.pins),
+        ]
     if update.dropped:
         deleted = {change.path for change in update.changes if change.deleted}
         lines += [
@@ -1007,7 +1204,7 @@ def update_pull_request(
     request to it; the answer says what happened. Rendered is the folder with what the
     blueprint rendered for the version before, which tells the changes of the
     repository that the update drops."""
-    update = Update.read(root, source, rendered)
+    update = Update.read(root, source, rendered, resolve_pins(root))
     if not update.changes:
         return f"The blueprint's {update.after} changes nothing in this repository."
     pull = open_pull(api, repo)
@@ -1055,4 +1252,16 @@ def update_pull_request(
         )
     if update.waits:
         text += ", auto-merge off"
-    return text + "."
+    return text + "." + pins_note(update.pins)
+
+
+def pins_note(pins: Sequence[Pin]) -> str:
+    """The pins that the update kept at the higher version, for the log and the
+    summary of the job."""
+    if not pins:
+        return ""
+    return (
+        "\nThe update kept the higher version of each pin that this repository and the"
+        " blueprint had moved apart:\n"
+        + "\n".join(f"- {pin.describe()}" for pin in pins)
+    )

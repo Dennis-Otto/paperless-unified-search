@@ -4116,18 +4116,19 @@ def main(
             )
             return 0
         if arguments.command == "update-commit":
-            print(
-                update_pull_request(
-                    api,
-                    repo,
-                    root,
-                    app=arguments.app,
-                    automerge=arguments.automerge != "off",
-                    run_id=arguments.run_id,
-                    source=arguments.source,
-                    rendered=arguments.rendered,
-                )
+            done = update_pull_request(
+                api,
+                repo,
+                root,
+                app=arguments.app,
+                automerge=arguments.automerge != "off",
+                run_id=arguments.run_id,
+                source=arguments.source,
+                rendered=arguments.rendered,
             )
+            print(done)
+            # The summary of the job says what the update did, and which pins it kept.
+            to_summary(done)
             return 0
         if arguments.command in REPOSITORY_COMMANDS:
             return REPOSITORY_COMMANDS[arguments.command](api, repo, arguments, root)
