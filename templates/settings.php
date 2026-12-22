@@ -327,8 +327,11 @@ $perUserArchives = static function () use ($_, $l): void {
 									<?php if ($event['advice'] === '') { ?>
 										<?php p($event['error']); ?>
 									<?php } else { ?>
-										<?php p($event['advice']); ?>
-										<span class="paperless-unified-search-event-detail"><?php p($event['error']); ?></span>
+										<?php /* One box for both: on a phone, the cell lays out the name of its column and one box beside it. */ ?>
+										<div>
+											<?php p($event['advice']); ?>
+											<span class="paperless-unified-search-event-detail"><?php p($event['error']); ?></span>
+										</div>
 									<?php } ?>
 								</td>
 								<td role="cell" data-label="<?php p($columns['duration']); ?>"><?php p($l->t('%s ms', [(string)$event['durationMs']])); ?></td>

@@ -64,13 +64,16 @@ final class UserTags {
 	 * The names of the tags that each user with a line may see, by their user IDs, as the
 	 * lines write them: each name once, whatever its case, and of two lines of one user, which
 	 * Paperless Sync refuses to save, the later one, as it reads them. A line without an
-	 * equals sign, a user or a tag counts for nobody.
+	 * equals sign, a user or a tag counts for nobody. Bytes that aren't UTF-8, as occ
+	 * config:app:set may have stored them, spoil only the name that holds them: they would
+	 * fail the pattern of the line breaks, and without any line every user would meet every
+	 * document.
 	 *
 	 * @return array<string, non-empty-list<string>>
 	 */
 	public static function parse(string $value): array {
 		$lines = [];
-		foreach (preg_split('/\R/u', $value) ?: [] as $line) {
+		foreach (preg_split('/\R/u', mb_scrub($value, 'UTF-8')) ?: [] as $line) {
 			$parts = explode('=', $line, 2);
 			$user = trim($parts[0]);
 			$names = count($parts) === 2 ? self::namesIn($parts[1]) : [];

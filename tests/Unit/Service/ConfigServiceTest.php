@@ -260,14 +260,17 @@ final class ConfigServiceTest extends TestCase {
 	/**
 	 * occ and the settings page show each warning about the account of the token in its
 	 * order; that the account may not view users matters only with the archives of each
-	 * owner, whose users the search reads.
+	 * owner, whose users the search reads, and that it may not view tags costs the users with
+	 * a line of Tags that a user may see every document, which the warning then says.
 	 *
-	 * @return array<string, array{?string, list<TokenWarning>}>
+	 * @return array<string, array{?string, string, list<TokenWarning>}>
 	 */
 	public static function shownTokenWarnings(): array {
 		return [
-			'without the archives of each owner' => [null, [TokenWarning::Superuser, TokenWarning::HidesTags]],
-			'with the archives of each owner' => ['per-user', [TokenWarning::HidesUsers, TokenWarning::Superuser, TokenWarning::HidesTags]],
+			'without the archives of each owner' => [null, '', [TokenWarning::Superuser, TokenWarning::HidesTags]],
+			'with the archives of each owner' => ['per-user', '', [TokenWarning::HidesUsers, TokenWarning::Superuser, TokenWarning::HidesTags]],
+			'with a user with tags' => [null, 'katja = Katja', [TokenWarning::Superuser, TokenWarning::HidesTagsOfUsers]],
+			'with a line without tags' => ['per-user', 'katja =', [TokenWarning::HidesUsers, TokenWarning::Superuser, TokenWarning::HidesTags]],
 		];
 	}
 
@@ -275,8 +278,8 @@ final class ConfigServiceTest extends TestCase {
 	 * @param list<TokenWarning> $shown
 	 */
 	#[DataProvider('shownTokenWarnings')]
-	public function testShowsTheWarningsAboutTheTokenThatMatter(?string $ownership, array $shown): void {
-		$config = $this->settings([])->seed('paperless_sync', 'target_user', 'sync', true);
+	public function testShowsTheWarningsAboutTheTokenThatMatter(?string $ownership, string $userTags, array $shown): void {
+		$config = $this->settings([])->seed('paperless_sync', 'target_user', 'sync', true)->seed('paperless_sync', 'user_tags', $userTags, true);
 		if ($ownership !== null) {
 			$config->seed('paperless_sync', 'ownership', $ownership, true);
 		}

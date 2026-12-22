@@ -46,7 +46,9 @@ import {
 	PERSONAL,
 	PERSONAL_SCOPE,
 	SETTINGS,
+	SAVED_SEARCHES_STATUS,
 	SETTINGS_SCOPE,
+	STATUS,
 	chooseAlwaysSearch,
 	saveSearches,
 	connectedServices,
@@ -416,6 +418,45 @@ async function save(page, name, milliseconds) {
 	console.log(`Took ${name}.`)
 }
 
+// Makes the window so tall that the page shows everything from its top down to the end of
+// the element, with a margin in pixels below it, and goes back to the top. The settings of
+// Nextcloud scroll inside their page, which draws only the part that its window shows: a
+// picture of an element taller than that part held the background of the page in place of
+// the rest, and the button of the navigation over its first letter.
+async function growDownTo(page, element, margin = 24) {
+	const height = await element.evaluate((end, below) => {
+		let box = end.parentElement
+		while (box !== document.scrollingElement && !['auto', 'scroll'].includes(getComputedStyle(box).overflowY)) {
+			box = box.parentElement
+		}
+		box.scrollTo({ top: 0, behavior: 'instant' })
+		// The frame of the page below the part that scrolls stays as it is.
+		const frame = box === document.scrollingElement ? 0 : window.innerHeight - box.getBoundingClientRect().bottom
+		return Math.ceil(end.getBoundingClientRect().bottom + below + frame)
+	}, margin)
+	const size = page.viewportSize()
+	await page.setViewportSize({ width: size.width, height: Math.max(size.height, height) })
+	await settle(page)
+}
+
+// A block of the settings alone, as a whole. It fails when a part of the block lies outside
+// the part of the page that the window shows, where the picture would hold something else.
+async function saveBlock(page, block, name) {
+	await growDownTo(page, block)
+	// Away from the tables, whose rows light up under the pointer.
+	await page.mouse.move(0, 0)
+	await settle(page)
+	const hidden = await block.evaluate((element) => {
+		const { left, top, right, bottom } = element.getBoundingClientRect()
+		return [[left + 1, top + 1], [right - 1, bottom - 1]].filter(([x, y]) => !element.contains(document.elementFromPoint(x, y)))
+	})
+	if (hidden.length > 0) {
+		throw new Error(`${name} would show something else than the block of the settings at ${JSON.stringify(hidden)}.`)
+	}
+	await block.screenshot({ path: join(OUT, name), animations: 'disabled' })
+	console.log(`Took ${name}.`)
+}
+
 // The open search alone, for the social preview: the box of its field, the element of
 // the field or around it that draws the field, and the panel of its results, which the
 // field names as the list that it controls, as a combobox does. Everything else of the
@@ -606,6 +647,8 @@ async function personalSettings(browser, session, theme) {
 	await page.locator(PERSONAL_SCOPE).waitFor()
 	await chooseAlwaysSearch(page, true)
 	await saveSearches(page, 'correspondent:"tax office"\ntag:unpaid')
+	// From the tags at the top of the section down to the message of the last save.
+	await growDownTo(page, page.locator(SAVED_SEARCHES_STATUS))
 	// Away from the checkbox, which lights up under the pointer.
 	await page.mouse.move(0, 0)
 	await save(page, `13-personal-settings${suffix}.png`)
@@ -738,10 +781,18 @@ async function smartPicker(browser, session, theme) {
 	await picker.getByRole('option', { name: /^Electricity invoice - August 2026/ }).click()
 	// The viewer of the PDF in the preview: Nextcloud 35.0.3 gives its frame no class,
 	// the versions before named it widget-file.
-	await page.frameLocator('iframe.widget-file, .widget-custom iframe[src*="/apps/files_pdfviewer/"]')
-		.locator('.page[data-loaded="true"]').first().waitFor({ timeout: 30000 })
-	await page.mouse.move(0, 0)
-	await save(page, `08-smart-picker-link${suffix}.png`, 1500)
+	const preview = 'iframe.widget-file, .widget-custom iframe[src*="/apps/files_pdfviewer/"]'
+	await page.frameLocator(preview).locator('.page[data-loaded="true"]').first().waitFor({ timeout: 30000 })
+	// Without that class, the preview has no height in Nextcloud 35.0.3 and 35.0.4, and the
+	// note shows an empty line in place of the file. The pictures in the repository, from the
+	// versions before, stay then, as scripts/screenshots.sh copies only those taken here.
+	const { height } = await page.locator(preview).first().boundingBox()
+	if (height >= 200) {
+		await page.mouse.move(0, 0)
+		await save(page, `08-smart-picker-link${suffix}.png`, 1500)
+	} else {
+		console.log(`Left 08-smart-picker-link${suffix}.png as it is: Nextcloud shows the preview of the link only ${height} pixels high.`)
+	}
 	await page.context().close()
 }
 
@@ -763,10 +814,11 @@ async function share(browser, session, theme) {
 	await page.context().close()
 }
 
-// The settings after a save, down to the message of success below the buttons.
+// The settings after a save, from the URL at their top down to the message of success below
+// the buttons.
 async function settings(browser, session, theme) {
 	const suffix = theme === 'dark' ? '-dark' : ''
-	const page = await newPage(browser, session, { viewport: { width: 1600, height: 1000 }, colorScheme: theme })
+	const page = await newPage(browser, session, { viewport: { width: 1280, height: 1000 }, colorScheme: theme })
 	await page.goto(`${BASE_URL}${SETTINGS}`)
 	await page.locator(SETTINGS_SCOPE).waitFor()
 	await page.locator('#paperless-unified-search-save').click()
@@ -779,18 +831,13 @@ async function settings(browser, session, theme) {
 		input.defaultValue = 'http://paperless:8000'
 		input.value = input.defaultValue
 	})
+	await growDownTo(page, page.locator(STATUS), 16)
 	// The navigation of the settings, #app-navigation-vue in Nextcloud 35.0.3.
 	await page.locator(':is(#app-navigation, #app-navigation-vue) a[href$="/settings/admin/paperless_unified_search"]')
 		.scrollIntoViewIfNeeded()
 	await save(page, `03-admin-settings${suffix}.png`)
 	// The history of the problems of the search, which scripts/screenshots.sh sets up.
-	const problems = page.locator('.paperless-unified-search-diagnostics')
-	await problems.scrollIntoViewIfNeeded()
-	// Away from the table, whose rows light up under the pointer.
-	await page.mouse.move(0, 0)
-	await settle(page)
-	await problems.screenshot({ path: join(OUT, `06-search-problems${suffix}.png`), animations: 'disabled' })
-	console.log(`Took 06-search-problems${suffix}.png.`)
+	await saveBlock(page, page.locator('.paperless-unified-search-diagnostics'), `06-search-problems${suffix}.png`)
 	await page.context().close()
 }
 
@@ -816,13 +863,7 @@ async function trySearch(browser, session, theme) {
 	await page.locator('#paperless-unified-search-try-user').fill(ADMIN)
 	await page.locator('#paperless-unified-search-try').click()
 	await page.locator('.paperless-unified-search-documents').waitFor()
-	const block = page.locator('.paperless-unified-search-try')
-	await block.scrollIntoViewIfNeeded()
-	// Away from the table, whose rows light up under the pointer.
-	await page.mouse.move(0, 0)
-	await settle(page)
-	await block.screenshot({ path: join(OUT, `10-try-a-search${suffix}.png`), animations: 'disabled' })
-	console.log(`Took 10-try-a-search${suffix}.png.`)
+	await saveBlock(page, page.locator('.paperless-unified-search-try'), `10-try-a-search${suffix}.png`)
 	await page.context().close()
 }
 

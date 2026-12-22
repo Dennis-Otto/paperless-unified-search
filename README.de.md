@@ -196,7 +196,21 @@ Tippe `/` in einer Notiz von Text und wähle *Paperless-Dokumente*: Der Picker f
 
 ### Paperless in jeder deiner Suchen
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/13-personal-settings-dark.png">
+  <img alt="Der Abschnitt Paperless der persönlichen Einstellungen von Jamie: oben die Tags, deren Dokumente Jamie finden darf, darunter Meine Paperless-Dokumente immer durchsuchen, ausgewählt und gespeichert, und Benachrichtige mich über neue Dokumente mit zwei gespeicherten Suchen" src="https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/13-personal-settings.png">
+</picture>
+
 Mit **Meine Paperless-Dokumente immer durchsuchen** in den persönlichen Einstellungen bezieht jede deiner Suchen Paperless ohne den Schalter *Verbundene Dienste durchsuchen* ein, den Nextcloud auf jeder Seite, die lädt, ausschaltet.
+
+### Über neue Dokumente benachrichtigt
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/18-notification-dark.png">
+  <img alt="Die Benachrichtigungen von Jamie: 2 neue Dokumente in Paperless, mit ihren Titeln, Water bill - October 2026 und Tax assessment 2025" src="https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/18-notification.png">
+</picture>
+
+Nextcloud sagt dir Bescheid, wenn Paperless ein Dokument hinzufügt, das du in denselben Einstellungen gewünscht hast, jedes oder nur die, die deine gespeicherten Suchen finden, sobald du seine Datei öffnen kannst.
 
 ### Das Archiv, nur lesend geteilt
 
@@ -481,6 +495,8 @@ Jeder Treffer zeigt die Vorschau seiner Datei, wie es die Treffer von *Dateien* 
 ### In Talk, Text, Deck und Mail
 
 Der Smart Picker von Nextcloud findet Paperless-Dokumente ebenfalls, wo immer du schreibst: Tippe `/` in Text oder Collectives, oder öffne den Smart Picker in einer Unterhaltung von Talk, einer Karte von Deck oder einer Nachricht von Mail. Wähle **Paperless-Dokumente**, suche und wähle einen Treffer: Der Picker fügt den Link auf seine Datei ein. Alle, die diese Datei öffnen können, sehen ihre Vorschau; alle anderen sehen nur den Link.
+
+Nextcloud 35.0.3 und 35.0.4 zeigen die Vorschau eines PDFs in Text ohne ihre Höhe, als leere Zeile mit dem Menü **⋮**. Das ist ein Fehler der Vorschau von Nextcloud selbst: **In einem neuen Tab öffnen** in diesem Menü öffnet die Datei, und **Nur Text** zeigt den Link anstelle der Zeile.
 
 Der Picker sucht über denselben Anbieter wie die Suche von Nextcloud, also listet er dieselben Dokumente. Er fragt Paperless, sobald du **Paperless-Dokumente** gewählt und einen Begriff getippt hast, ohne den Schalter **Verbundene Dienste durchsuchen**: Die Wahl ist dieselbe Zustimmung.
 

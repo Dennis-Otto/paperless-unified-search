@@ -15,6 +15,12 @@ Paperless documents show in the global search of Nextcloud for every user who ca
 --8<-- "README.md:usage"
 
 <figure markdown="span">
+  ![The section Paperless of the personal settings of Jamie: at its top the tags whose documents Jamie may find, below them Always search my Paperless documents, selected and saved, and Notify me about new documents with two saved searches](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/13-personal-settings.png#only-light)
+  ![The section Paperless of the personal settings of Jamie: at its top the tags whose documents Jamie may find, below them Always search my Paperless documents, selected and saved, and Notify me about new documents with two saved searches](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/13-personal-settings-dark.png#only-dark)
+  <figcaption>The section Paperless of the personal settings</figcaption>
+</figure>
+
+<figure markdown="span">
   ![The search for invoice with Search connected services switched on and the date filter set to the custom range from 7/1/2026 to 7/31/2026: Paperless documents lists the home insurance renewal of Jul 21, 2026 and the internet invoice of Jul 3, 2026, but not the electricity invoice of August, and Files finds none of the files, which were added later](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/12-date-filter.png#only-light)
   ![The search for invoice with Search connected services switched on and the date filter set to the custom range from 7/1/2026 to 7/31/2026: Paperless documents lists the home insurance renewal of Jul 21, 2026 and the internet invoice of Jul 3, 2026, but not the electricity invoice of August, and Files finds none of the files, which were added later](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/12-date-filter-dark.png#only-dark)
   <figcaption>The search narrowed to July 2026 with a custom range</figcaption>
@@ -45,6 +51,12 @@ Paperless documents show in the global search of Nextcloud for every user who ca
 </figure>
 
 --8<-- "README.md:notifications"
+
+<figure markdown="span">
+  ![The notifications of Jamie: 2 new documents in Paperless, with their titles, Water bill - October 2026 and Tax assessment 2025](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/18-notification.png#only-light)
+  ![The notifications of Jamie: 2 new documents in Paperless, with their titles, Water bill - October 2026 and Tax assessment 2025](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/18-notification-dark.png#only-dark)
+  <figcaption>A notification about new documents</figcaption>
+</figure>
 
 ## Why the switch is off after a reload
 

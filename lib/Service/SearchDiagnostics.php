@@ -14,7 +14,6 @@ use OCA\PaperlessUnifiedSearch\Exception\PaperlessRequestException;
 use OCA\PaperlessUnifiedSearch\Model\DiagnosticsHistory;
 use OCA\PaperlessUnifiedSearch\Model\SearchEvent;
 use OCP\AppFramework\Utility\ITimeFactory;
-use OCP\Http\Client\LocalServerException;
 use OCP\IAppConfig;
 use OCP\ICache;
 use OCP\ICacheFactory;
@@ -72,26 +71,14 @@ final class SearchDiagnostics {
 	}
 
 	/**
-	 * The cause of a failure: the one of the app, or, for a request to Paperless without an
-	 * answer, the one that the error of the HTTP client names, as the test of the connection
-	 * names it: a code of cURL or Nextcloud's refusal of the address, also inside another error.
+	 * The cause of a failure, as the test of the connection names it: the one of the app, or,
+	 * for a request to Paperless, also the one that another error holds or that the error of
+	 * the HTTP client names. An error of the files has none, whatever its message says.
 	 */
 	private static function causeOf(string $step, Throwable $error): ?PaperlessRequestException {
-		if ($error instanceof PaperlessRequestException) {
-			return $error;
-		}
-
-		if ($step !== SearchEvent::STEP_PAPERLESS) {
-			return null;
-		}
-
-		for ($cause = $error; $cause !== null; $cause = $cause->getPrevious()) {
-			if ($cause instanceof LocalServerException || preg_match('/\bcURL error \d+\b/', $cause->getMessage()) === 1) {
-				return PaperlessRequestException::unanswered($error);
-			}
-		}
-
-		return null;
+		return $step === SearchEvent::STEP_PAPERLESS || $error instanceof PaperlessRequestException
+			? PaperlessRequestException::within($error)
+			: null;
 	}
 
 	/**

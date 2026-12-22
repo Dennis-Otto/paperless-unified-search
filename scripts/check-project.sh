@@ -12,9 +12,9 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-# The Markdown files that match the patterns, found as scripts/check.sh finds its files:
-# new files that git doesn't track yet as well, but no tracked file deleted in the checkout.
-markdown() {
+# The files that match the patterns, found as scripts/check.sh finds its files: new files
+# that git doesn't track yet as well, but no tracked file deleted in the checkout.
+files() {
   git ls-files --cached --others --exclude-standard "$@" | sort -u |
     while IFS= read -r file; do
       if [[ -f "$file" ]]; then printf '%s\n' "$file"; fi
@@ -97,7 +97,7 @@ if [[ "$probe" != $'screenshots/a-dark.png\nscreenshots/b.png' ]]; then
   echo "The check of the pictures reads \"$probe\" from a picture with a fragment and one with a query, not their paths: fix the check."
   exit 1
 fi
-mapfile -t showing < <(markdown README.md README.de.md 'docs/*.md')
+mapfile -t showing < <(files README.md README.de.md 'docs/*.md')
 shown_pictures=0
 missing_pictures=0
 for document in "${showing[@]}"; do
@@ -208,7 +208,7 @@ if [[ "$(sections README.md)" != "$(sections README.de.md)" ]]; then
   echo "Mark each section of README.md in README.de.md too, with the same name and at the same place."
   exit 1
 fi
-mapfile -t german < <(markdown 'docs/*.de.md')
+mapfile -t german < <(files 'docs/*.de.md')
 for page in "${german[@]}"; do
   if [[ ! -f "${page%.de.md}.md" ]]; then
     echo "$page has no English twin ${page%.de.md}.md, whose German version it would be."
@@ -272,7 +272,7 @@ website_screenshots() {
 missing_screenshots() {
   comm -23 <(screenshots_of README.md) <(website_screenshots "$@")
 }
-mapfile -t english < <(markdown 'docs/*.md' | grep -v '\.de\.md$')
+mapfile -t english < <(files 'docs/*.md' | grep -v '\.de\.md$')
 # The check itself: it finds a screenshot that a page leaves out, here the settings on a
 # phone, without the line of docs/index.md that shows them in the gallery. It finds that
 # one besides those that the pages leave out already, such as a new screenshot of
@@ -480,7 +480,7 @@ description() {
       gsub(/^"|"$/, ""); print; exit
     }' "$1"
 }
-mapfile -t pages < <(markdown 'docs/*.md')
+mapfile -t pages < <(files 'docs/*.md')
 descriptions=()
 for page in "${pages[@]}"; do
   if ! text="$(description "$page")"; then
@@ -503,40 +503,52 @@ fi
 echo "The ${#pages[@]} page(s) of the website each have a description of their own."
 
 printf '\n== %s\n' "Diagrams"
-# Every Mermaid diagram of the documentation runs from top to bottom, so that it keeps
-# its size in the narrow column of a phone, and has a title and a description that
-# screen readers read out instead of the picture (accTitle and accDescr). A sequence
-# diagram has no direction and only needs the two.
-mapfile -t documents < <(markdown '*.md')
-# Without files, awk would wait for its standard input.
-if ((${#documents[@]} == 0)); then
-  echo "No Markdown files found; run the check from the checkout of the repository."
+# Every diagram of the documentation, a Mermaid source in docs/diagrams/ that
+# scripts/diagrams.sh draws, runs from top to bottom, so that it keeps its size in the
+# narrow column of a phone, and has a title and a description that screen readers read
+# out instead of the picture (accTitle and accDescr), from which its alt text comes. A
+# sequence diagram has no direction and only needs the two.
+diagrams_are_readable() {
+  awk '
+    function finish() {
+      if (source == "") { return }
+      diagrams++
+      if (!title) { print source ": the diagram has no accTitle: line"; problems++ }
+      if (!text) { print source ": the diagram has no accDescr: line"; problems++ }
+    }
+    FNR == 1 { finish(); source = FILENAME; title = 0; text = 0 }
+    /^[ \t]*accTitle[ \t]*:/ { title = 1 }
+    /^[ \t]*accDescr[ \t]*[:{]/ { text = 1 }
+    /^[ \t]*(flowchart|graph|direction)[ \t]+(LR|RL)([ \t;]|$)/ {
+      print FILENAME ":" FNR ": the diagram runs from left to right; let it run from top to bottom (TB)"
+      problems++
+    }
+    END {
+      finish()
+      if (problems > 0) { exit 1 }
+      printf "The %d diagram(s) run from top to bottom, each with a title and a description.\n", diagrams
+    }
+  ' "$@"
+}
+# The check itself: it refuses a source from left to right without a title and a
+# description. It read only the mermaid blocks of the Markdown before, passed the last
+# of them as 0 diagrams, and never saw a source.
+probe="$(mktemp)"
+printf 'flowchart LR\n  a --> b\n' >"$probe"
+found="$(diagrams_are_readable "$probe" || true)"
+rm -f "$probe"
+if [[ "$(grep -cE 'no accTitle|no accDescr|from left to right' <<<"$found")" != 3 ]]; then
+  echo "The check of the diagrams finds \"$found\" in a diagram from left to right without a title and a description: fix the check."
   exit 1
 fi
-if ! awk '
-  FNR == 1 { inside = 0 }
-  !inside && /^[ \t]*```mermaid[ \t]*$/ {
-    inside = 1; start = FNR; title = 0; text = 0; diagrams++
-    next
-  }
-  inside && /^[ \t]*```[ \t]*$/ {
-    inside = 0
-    if (!title) { print FILENAME ":" start ": the diagram has no accTitle: line"; problems++ }
-    if (!text) { print FILENAME ":" start ": the diagram has no accDescr: line"; problems++ }
-    next
-  }
-  inside && /^[ \t]*accTitle[ \t]*:/ { title = 1 }
-  inside && /^[ \t]*accDescr[ \t]*[:{]/ { text = 1 }
-  inside && /^[ \t]*(flowchart|graph|direction)[ \t]+(LR|RL)([ \t;]|$)/ {
-    print FILENAME ":" FNR ": the diagram runs from left to right; let it run from top to bottom (TB)"
-    problems++
-  }
-  END {
-    if (problems > 0) { exit 1 }
-    printf "The %d diagram(s) run from top to bottom, each with a title and a description.\n", diagrams
-  }
-' "${documents[@]}"; then
-  echo "Let each diagram run from top to bottom (flowchart TB) and give it accTitle: and accDescr: lines, as the diagrams of README.md do."
+mapfile -t diagrams < <(files 'docs/diagrams/*.mmd')
+# Without files, awk would wait for its standard input.
+if ((${#diagrams[@]} == 0)); then
+  echo "No diagram found in docs/diagrams/; run the check from the checkout of the repository."
+  exit 1
+fi
+if ! diagrams_are_readable "${diagrams[@]}"; then
+  echo "Let each diagram run from top to bottom (flowchart TB) and give it accTitle: and accDescr: lines, as docs/diagrams/how-a-search-finds-its-documents.mmd does."
   exit 1
 fi
 

@@ -36,6 +36,14 @@ enum TokenWarning: string {
 	/** An account that may not view tags, so results show without them. */
 	case HidesTags = 'hides_tags';
 	/**
+	 * The same account while Paperless Sync lets some users see only the documents with some
+	 * tags: these users find no document at all, as the search can't tell the IDs of their
+	 * tags (decision 0015). The app shows it in place of HidesTags then
+	 * (ConfigService::shownTokenWarnings()); of() never finds it, and the settings never
+	 * store it.
+	 */
+	case HidesTagsOfUsers = 'hides_tags_of_users';
+	/**
 	 * An account that may view correspondents, document types and tags, but not all of those of
 	 * the newest documents, which another user owns, so results show without them. The
 	 * test of the connection finds it by asking for their names, not in

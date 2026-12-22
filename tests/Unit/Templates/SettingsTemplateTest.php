@@ -421,14 +421,16 @@ final class SettingsTemplateTest extends TestCase {
 	/**
 	 * A problem whose cause the app knows says in the column Error what failed and what to
 	 * do, as the test of the connection says it, and below it the error as it is, for a bug
-	 * report; one without a cause shows the error alone, as before.
+	 * report; one without a cause shows the error alone, as before. Both stand in one box: a
+	 * phone lays out a cell as the name of its column and one box beside it, and squeezed the
+	 * error below that name while it was a box of its own.
 	 */
 	public function testAProblemWithACauseShowsItsAdviceAboveTheError(): void {
 		$history = $this->history('10/12/26, 8:05:00 AM', '');
 		$history['events'][0]['advice'] = 'Paperless did not answer in time. Check that it runs and is not overloaded, then try again.';
 		[, $page] = $this->render(new PublicConfig(self::STORED, true, false), $history);
 
-		$details = (new DOMXPath($page))->query('//table[contains(@class, "paperless-unified-search-events")]/tbody/tr/td/span[contains(@class, "paperless-unified-search-event-detail")]');
+		$details = (new DOMXPath($page))->query('//table[contains(@class, "paperless-unified-search-events")]/tbody/tr/td[count(*) = 1 and normalize-space(text()) = ""]/div/span[contains(@class, "paperless-unified-search-event-detail")]');
 		self::assertNotFalse($details);
 		self::assertCount(1, $details);
 		$detail = $details->item(0);

@@ -196,7 +196,21 @@ Type `/` in a note of Text and choose *Paperless documents*: the picker finds th
 
 ### Paperless in every search of your own
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/13-personal-settings-dark.png">
+  <img alt="The section Paperless of the personal settings of Jamie: at its top the tags whose documents Jamie may find, below them Always search my Paperless documents, selected and saved, and Notify me about new documents with two saved searches" src="https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/13-personal-settings.png">
+</picture>
+
 With **Always search my Paperless documents** in the personal settings, every search of yours includes Paperless without the switch *Search connected services*, which Nextcloud turns off on every page that loads.
+
+### Notified about new documents
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/18-notification-dark.png">
+  <img alt="The notifications of Jamie: 2 new documents in Paperless, with their titles, Water bill - October 2026 and Tax assessment 2025" src="https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/18-notification.png">
+</picture>
+
+Nextcloud tells you when Paperless adds a document that you asked for in the same settings, every one or only those that your saved searches find, once you can open its file.
 
 ### The archive, shared read-only
 
@@ -481,6 +495,8 @@ Each result shows the preview of its file, as the results of *Files* do, or else
 ### In Talk, Text, Deck and Mail
 
 Nextcloud's smart picker finds Paperless documents too, wherever you write: type `/` in Text or Collectives, or open the smart picker in a conversation of Talk, a card of Deck or a message of Mail. Choose **Paperless documents**, search, and pick a result: the picker inserts the link to its file. Everyone who can open that file sees its preview; anyone else sees only the link.
+
+Nextcloud 35.0.3 and 35.0.4 show the preview of a PDF in Text without its height, as an empty line with the menu **⋮**. That is a fault of Nextcloud's own preview: **Open in new tab** in that menu opens the file, and **Text only** shows the link in place of the line.
 
 The picker searches through the same provider as Nextcloud's search, so it lists the same documents. It asks Paperless once you have chosen **Paperless documents** and typed a term, without the switch **Search connected services**: choosing it is the same consent.
 
