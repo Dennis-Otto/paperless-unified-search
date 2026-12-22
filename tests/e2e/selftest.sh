@@ -250,6 +250,7 @@ cat >"${fake}/tests/e2e/run.sh" <<'SCRIPT'
 version="${NEXTCLOUD_IMAGE#nextcloud:}"
 version="${version%%[.-]*}"
 echo "Image of ${version}: ${NEXTCLOUD_IMAGE}"
+echo "Database of ${version}: ${E2E_DATABASE}"
 case "${version}" in
 	33) echo "Log of 33 on port ${E2E_PORT}, project ${E2E_PROJECT_NAME}, sizes ${E2E_FLOW_SIZES}" ;;
 	34) echo "Log of 34, sizes ${E2E_FLOW_SIZES}" && exit 1 ;;
@@ -366,6 +367,19 @@ expect "run-all.sh with the phone of the only version" 0 "$(run_all env E2E_VERS
 expect_in "the sizes of the only version with E2E_PHONE=newest" "sizes laptop phone" "${WORK}/log"
 expect "run-all.sh with the phone of every version" 0 "$(run_all env E2E_VERSIONS=33 E2E_PHONE=all)"
 expect_in "the sizes with E2E_PHONE=all" "sizes laptop phone" "${WORK}/log"
+# The oldest of several versions on MariaDB, whatever their order, and one alone on SQLite.
+expect "run-all.sh with the databases of two versions" 0 "$(run_all env E2E_VERSIONS="36 33")"
+expect_in "the database of the oldest version" "Database of 33: mysql" "${WORK}/log"
+expect_in "the database of another version" "Database of 36: sqlite" "${WORK}/log"
+expect_in "the note about the databases" "Nextcloud 33 keeps its data in MariaDB (E2E_DATABASE=mixed)." "${WORK}/log"
+expect "the downloads with the MariaDB of the oldest version" 1 "$(grep --count --fixed-strings -- 'pus_e2e_33 --file' "${WORK}/docker.log" || true)"
+expect "the downloads of MariaDB" 1 "$(grep --count --fixed-strings -- '--profile mysql pull' "${WORK}/docker.log" || true)"
+expect "run-all.sh with MariaDB for every version" 0 "$(run_all env E2E_VERSIONS=36 E2E_DATABASE=mysql)"
+expect_in "the database of the only version with E2E_DATABASE=mysql" "Database of 36: mysql" "${WORK}/log"
+expect "run-all.sh with one version" 0 "$(run_all env E2E_VERSIONS=33)"
+expect_in "the database of the only version" "Database of 33: sqlite" "${WORK}/log"
+expect "run-all.sh with an E2E_DATABASE that isn't one" 1 "$(run_all env E2E_VERSIONS=33 E2E_DATABASE=oracle)"
+expect_in "the message about an E2E_DATABASE that isn't one" "E2E_DATABASE is oracle, but must be mixed" "${WORK}/log"
 expect "run-all.sh with an E2E_PHONE that isn't one" 1 "$(run_all env E2E_VERSIONS=33 E2E_PHONE=oldest)"
 expect_in "the message about an E2E_PHONE that isn't one" "E2E_PHONE is oldest, but must be all" "${WORK}/log"
 # The required check sets E2E_PHONE=newest for a pull request alone.

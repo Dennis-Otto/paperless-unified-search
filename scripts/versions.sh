@@ -42,6 +42,10 @@ README.md             ^- Nextcloud {min} to {max}$
 README.md             ^- PHP {php} or newer
 README.de.md          ^- Nextcloud {min} bis {max}$
 README.de.md          ^- PHP {php} oder neuer
+docs/index.md         ^Nextcloud {min} to {max}
+docs/index.de.md      ^Nextcloud {min} bis {max}
+docs/docker.md        ^  image: nextcloud:{max}-apache$
+docs/docker.de.md     ^  image: nextcloud:{max}-apache$
 docs/install.md       ^| **Nextcloud** | {min} to {max} |$
 docs/install.md       ^| **PHP** | {php} or newer
 docs/install.de.md    ^| **Nextcloud** | {min} bis {max} |$

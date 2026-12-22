@@ -14,6 +14,7 @@
 #   E2E_IMAGES=floating bash tests/e2e/run-all.sh
 #   E2E_PHONE=newest bash tests/e2e/run-all.sh
 #   E2E_UPGRADE=newest bash tests/e2e/run-all.sh
+#   E2E_DATABASE=mysql bash tests/e2e/run-all.sh
 #
 # E2E_IMAGES names the image of each version. pinned, the default, which e2e.yml sets for
 # a pull request and a push, is the line of nextcloud-images.txt, which names a release
@@ -35,6 +36,10 @@
 # on the port 19000 + <version>: all, the default, every version; newest, which e2e.yml
 # sets for a pull request, the newest of them; none, no version. A version passes only
 # when both pass; an upgrade that upgrade.sh skips, as before the first release, passes.
+#
+# E2E_DATABASE names the database of Nextcloud: mixed, the default, MariaDB with the oldest
+# of several versions and SQLite with the others, so that every run searches the files in
+# both; sqlite or mysql, that one with every version. The upgrades run on SQLite.
 #
 # Each version writes its log to a file of its own, and so does each upgrade, which the
 # script prints once all are done, in a group of the log of GitHub Actions each. A
@@ -70,6 +75,7 @@ VERSION_TIMEOUT="${E2E_VERSION_TIMEOUT:-600}"
 PHONE="${E2E_PHONE:-all}"
 UPGRADE="${E2E_UPGRADE:-all}"
 IMAGES="${E2E_IMAGES:-pinned}"
+DATABASE="${E2E_DATABASE:-mixed}"
 LOW_SPACE_MB="${E2E_LOW_SPACE_MB:-1024}"
 LOG_DIR="$(mktemp -d)"
 versions=()
@@ -83,6 +89,7 @@ results=()
 durations=()
 releases=()
 sizes=()
+databases=()
 # The upgrade of each version: 1 when it runs, its result, its time and the release
 # that it upgraded from.
 upgrades=()
@@ -182,6 +189,10 @@ if [[ "${UPGRADE}" != all && "${UPGRADE}" != newest && "${UPGRADE}" != none ]]; 
 	echo "E2E_UPGRADE is ${UPGRADE}, but must be all, for the upgrade with every version, newest, for the upgrade with the newest version alone, or none." >&2
 	exit 1
 fi
+if [[ "${DATABASE}" != mixed && "${DATABASE}" != sqlite && "${DATABASE}" != mysql ]]; then
+	echo "E2E_DATABASE is ${DATABASE}, but must be mixed, for MariaDB with the oldest of several versions, sqlite or mysql." >&2
+	exit 1
+fi
 if [[ ! "${VERSION_TIMEOUT}" =~ ^[1-9][0-9]*$ ]]; then
 	echo "E2E_VERSION_TIMEOUT is ${VERSION_TIMEOUT}, but must be a number of seconds, such as 600." >&2
 	exit 1
@@ -222,9 +233,13 @@ done
 # The sizes of the search dialog in flow.mjs for each version (run.sh), and whether
 # upgrade.sh runs with it.
 newest="${versions[0]}"
+oldest="${versions[0]}"
 for version in "${versions[@]}"; do
 	if ((10#${version} > 10#${newest})); then
 		newest="${version}"
+	fi
+	if ((10#${version} < 10#${oldest})); then
+		oldest="${version}"
 	fi
 done
 for index in "${!versions[@]}"; do
@@ -238,6 +253,13 @@ for index in "${!versions[@]}"; do
 	else
 		upgrades[index]=0
 	fi
+	databases[index]="${DATABASE}"
+	if [[ "${DATABASE}" == mixed ]]; then
+		databases[index]=sqlite
+		if ((${#versions[@]} > 1)) && [[ "${versions[index]}" == "${oldest}" ]]; then
+			databases[index]=mysql
+		fi
+	fi
 done
 
 if ((${#versions[@]} == 1)); then
@@ -247,6 +269,11 @@ else
 fi
 for index in "${!versions[@]}"; do
 	echo "Nextcloud ${versions[index]} runs from the ${image_kinds[index]} image ${images[index]}."
+done
+for index in "${!versions[@]}"; do
+	if [[ "${databases[index]}" == mysql ]]; then
+		echo "Nextcloud ${versions[index]} keeps its data in MariaDB (E2E_DATABASE=${DATABASE})."
+	fi
 done
 if [[ "${PHONE}" == newest ]]; then
 	echo "The search dialog runs on a phone only against Nextcloud ${newest}, and on a laptop against every version (E2E_PHONE=newest)."
@@ -293,8 +320,12 @@ SECONDS=0
 # this is about ten seconds faster than downloading the browser along with them. A
 # download that fails is left to the run of its version, whose log then says why.
 for index in "${!versions[@]}"; do
+	profile=()
+	if [[ "${databases[index]}" == mysql ]]; then
+		profile=(--profile mysql)
+	fi
 	NEXTCLOUD_IMAGE="${images[index]}" \
-		"${DOCKER_BIN}" compose --project-name "pus_e2e_${versions[index]}" --file "${SCRIPT_DIR}/compose.yaml" \
+		"${DOCKER_BIN}" compose --project-name "pus_e2e_${versions[index]}" --file "${SCRIPT_DIR}/compose.yaml" "${profile[@]}" \
 		pull --quiet >/dev/null 2>&1 &
 	downloads+=("$!")
 done
@@ -317,6 +348,7 @@ for index in "${!versions[@]}"; do
 		NEXTCLOUD_IMAGE="${images[index]}" \
 		E2E_SKIP_PLAYWRIGHT_PULL=1 \
 		E2E_FLOW_SIZES="${sizes[index]}" \
+		E2E_DATABASE="${databases[index]}" \
 		"${deadline[@]}" bash "${SCRIPT_DIR}/run.sh" >"${LOG_DIR}/e2e-${version}.log" 2>&1 &
 	pids+=("$!")
 	run_scripts+=(run.sh)

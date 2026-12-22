@@ -30,6 +30,27 @@ services:
       interval: 60s
       timeout: 10s
 
+  # The database of a run with E2E_DATABASE=mysql, as most installations of Nextcloud have
+  # one: how it compares text, orders rows and locks them differs from SQLite, which the
+  # other runs use. Its profile keeps it out of those. Its data stays in memory.
+  mariadb:
+    image: mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+    profiles: [mysql]
+    command: ["--transaction-isolation=READ-COMMITTED"]
+    environment:
+      MARIADB_DATABASE: nextcloud
+      MARIADB_USER: nextcloud
+      MARIADB_PASSWORD: e2e-only-password
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      start_period: 120s
+      start_interval: 1s
+      interval: 60s
+      timeout: 10s
+
   nextcloud:
     image: ${NEXTCLOUD_IMAGE:-nextcloud:35.0.4-apache@sha256:f5c16074b7ddf0b82f2a66083470067198480dfdf20eb3026b832cb0b70922f0}
     depends_on:
