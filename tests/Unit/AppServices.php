@@ -43,7 +43,7 @@ trait AppServices {
 	/**
 	 * What Paperless answers to /api/ui_settings/, what the account of the token may do,
 	 * or the error of that request: by default, that it may view documents,
-	 * correspondents, document types, tags and users, and nothing else.
+	 * correspondents, document types, tags, notes and users, and nothing else.
 	 */
 	private IResponse|Throwable|null $privileges = null;
 

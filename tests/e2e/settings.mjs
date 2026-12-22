@@ -19,7 +19,7 @@
 // network of the Compose project.
 
 import { chromium } from 'playwright-core'
-import { BASE_URL, SETTINGS, SETTINGS_SCOPE, STATUS, expectStatus, signIn } from './ui.mjs'
+import { BASE_URL, SETTINGS, SETTINGS_SCOPE, STATUS, expectStatus, signIn, watchAppScripts } from './ui.mjs'
 
 const USER = process.env.E2E_USER ?? 'e2e-admin'
 const URL_FIELD = '#paperless-unified-search-url'
@@ -162,6 +162,7 @@ const browser = await chromium.launch()
 try {
 	const session = await signIn(browser, USER)
 	const context = await browser.newContext({ storageState: session, viewport: { width: 1280, height: 900 } })
+	const expectNoErrors = watchAppScripts(context)
 	const page = await context.newPage()
 	page.setDefaultTimeout(TIMEOUT)
 	await page.goto(`${BASE_URL}${SETTINGS}`)
@@ -316,6 +317,7 @@ try {
 	expectForm(await form(page), CONFIGURED, 'The settings after saving')
 	expectEqual(await page.locator(TOKEN_FIELD).inputValue(), '', 'The token field after saving')
 	console.log('Settings page, saved: the URL as stored, and Disconnect.')
+	expectNoErrors()
 	await context.close()
 } finally {
 	await browser.close()
