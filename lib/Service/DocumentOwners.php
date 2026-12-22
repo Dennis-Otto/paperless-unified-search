@@ -12,7 +12,6 @@ namespace OCA\PaperlessUnifiedSearch\Service;
 use OCA\PaperlessUnifiedSearch\AppInfo\AppConstants;
 use OCA\PaperlessUnifiedSearch\Exception\PaperlessRequestException;
 use OCA\PaperlessUnifiedSearch\Exception\RequestFailure;
-use OCP\ICache;
 use OCP\ICacheFactory;
 use OCP\IGroupManager;
 use OCP\IUser;
@@ -24,16 +23,16 @@ use Throwable;
  * The user of Nextcloud whose own files stand for a document besides those of the archive
  * account, when Paperless Sync gives each user the documents that their user of Paperless
  * owns, with or without those that it may view (decision 0013): the user whom Paperless
- * Sync gives the owner of the document, by its
- * rules. A user of Paperless gets the user of Nextcloud that its table Paperless users with
- * another Nextcloud ID names, or else the one with its ID, whatever the case; with a group
- * in its settings, only a member of it; and two users of Paperless with one user of
- * Nextcloud get neither, since Paperless Sync doesn't guess which one is meant.
+ * Sync gives the owner of the document, by its rules. A user of Paperless gets the user of
+ * Nextcloud that its table Paperless users with another Nextcloud ID names, or else the one
+ * with its ID, whatever the case; with a group in its settings, only a member of it; and
+ * two users of Paperless with one user of Nextcloud get neither, since Paperless Sync
+ * doesn't guess which one is meant.
  *
  * A file of such a user counts only for the documents of that user's owner: whoever renames
  * their own file after a document of another owner gives it a marker that counts for none.
- * The usernames of Paperless come from /api/users/, which the cache of Nextcloud keeps for
- * ten minutes, for every search of that time. Without them, as for an account that may not
+ * The usernames of Paperless come from /api/users/, which the cache of Nextcloud, or else
+ * the process (LookupCache), keeps for ten minutes, for every search of that time. Without them, as for an account that may not
  * view users, the search shows only the files of the archive account, as before, and the
  * list rests for a while, so that every search doesn't wait for it, until the settings are
  * saved or occ paperless_unified_search:check looks again (forget()).
@@ -50,7 +49,7 @@ final class DocumentOwners {
 	/** The seconds that the list rests after a request without answer. */
 	private const UNANSWERED_TTL = 60;
 
-	private ?ICache $cache = null;
+	private ?LookupCache $cache = null;
 
 	/** @psalm-suppress PossiblyUnusedMethod */
 	public function __construct(
@@ -379,8 +378,8 @@ final class DocumentOwners {
 		return hash('sha256', $this->configService->getUrl() . ' ' . $this->configService->getToken());
 	}
 
-	private function getCache(): ICache {
-		return $this->cache ??= $this->cacheFactory->createDistributed(AppConstants::APP_ID);
+	private function getCache(): LookupCache {
+		return $this->cache ??= new LookupCache($this->cacheFactory->createDistributed(AppConstants::APP_ID));
 	}
 
 	private static function usersKey(string $server): string {

@@ -28,12 +28,19 @@ export E2E_PORT
 # shares in Nextcloud as they are.
 export MSYS2_ARG_CONV_EXCL="/mock/;/Base/;/Archive;datadir=/;--path=/;path=/${MSYS2_ARG_CONV_EXCL:+;${MSYS2_ARG_CONV_EXCL}}"
 
+# The log of Nextcloud, or nothing while it hasn't written one.
+nextcloud_log() {
+	"${COMPOSE[@]}" exec -T nextcloud sh -c 'test ! -f /var/www/html/data/nextcloud.log || cat /var/www/html/data/nextcloud.log'
+}
+
 cleanup() {
 	status=$?
 	trap - EXIT
 	if [[ "${status}" -ne 0 ]]; then
 		"${COMPOSE[@]}" ps || true
 		"${COMPOSE[@]}" logs --no-color --tail 200 || true
+		# Why Nextcloud answered with an error is in its own log alone.
+		nextcloud_log | "${COMPOSE[@]}" exec -T paperless-mock python /mock/assert_log.py errors || true
 	fi
 	rm -rf "${TMP_DIR}"
 	if [[ -n "${PLAYWRIGHT_PULL}" ]]; then
@@ -108,8 +115,8 @@ upload_pdf() {
 			"${BASE_URL}/remote.php/dav/files/$1/$2" >/dev/null
 }
 
-# The checks in Chromium, inside the network of the Compose project: axe-core checks
-# the pages of the app (accessibility.mjs), which also checks what the settings page
+# The checks in Chromium, inside the network of the Compose project: axe-core (axe.mjs)
+# checks the pages of the app (accessibility.mjs), which also checks what the settings page
 # does, flow.mjs goes through the search dialog as a person does, and settings.mjs
 # checks the messages of the settings page and Disconnect, last, as it disconnects. The
 # files of the checks reach the browser through standard input, so that npm leaves
@@ -121,7 +128,7 @@ browser_checks() {
 		wait "${PLAYWRIGHT_PULL}" || true
 		PLAYWRIGHT_PULL=""
 	fi
-	tar -C "${SCRIPT_DIR}" -cf - package.json package-lock.json ui.mjs sizes.mjs accessibility.mjs flow.mjs settings.mjs \
+	tar -C "${SCRIPT_DIR}" -cf - package.json package-lock.json ui.mjs sizes.mjs axe.mjs accessibility.mjs flow.mjs settings.mjs \
 		| "${DOCKER_BIN}" run --rm --interactive \
 			--network "${PROJECT_NAME}_default" \
 			--env NPM_CONFIG_UPDATE_NOTIFIER=false \
@@ -490,8 +497,25 @@ for login in e2e-user anonymous; do
 		--data-urlencode 'user=e2e-admin' \
 		"${SETTINGS_URL}/try"
 done
+# Nor may another site do it with the browser of an administrator: a request with neither
+# the request token of the page nor the header OCS-APIRequest, which no other site can send,
+# gets 412.
+for method in POST DELETE; do
+	status="$(curl --silent --show-error \
+		--user "e2e-admin:${PASSWORD}" \
+		--header 'Accept: application/json' \
+		--request "${method}" \
+		--data-urlencode 'url=http://other-host:8080' \
+		--output "${TMP_DIR}/answer.json" \
+		--write-out '%{http_code}' \
+		"${SETTINGS_URL}")"
+	if [[ "${status}" != 412 ]]; then
+		echo "Nextcloud answered a ${method} of the settings from another site with HTTP ${status} instead of 412." >&2
+		exit 1
+	fi
+done
 if [[ "$(occ config:app:get paperless_unified_search paperless_url)" != 'http://paperless-mock:8080' ]]; then
-	echo "A request of a user who isn't an administrator changed the settings." >&2
+	echo "A request of a user who isn't an administrator, or of another site, changed the settings." >&2
 	exit 1
 fi
 
@@ -866,15 +890,33 @@ BASE="${BASE_URL}/remote.php/dav/files/e2e-user/Base"
 INBOX="${BASE}/Inbox"
 expect_status 201 'Creating the folder Base' --user "e2e-user:${PASSWORD}" --request MKCOL "${BASE}"
 expect_status 201 'Creating the folder Base/Inbox' --user "e2e-user:${PASSWORD}" --request MKCOL "${INBOX}"
+# The ID of the share that Nextcloud answered in the file $1 with.
 share_id() {
-	"${COMPOSE[@]}" exec -T paperless-mock python -c 'import json, sys; print(json.load(sys.stdin)["ocs"]["data"]["id"])' <"${TMP_DIR}/answer.json"
+	"${COMPOSE[@]}" exec -T paperless-mock python -c 'import json, sys; print(json.load(sys.stdin)["ocs"]["data"]["id"])' <"$1"
 }
-expect_status 200 'Sharing the folder Base with e2e-writer read-only' 	--user "e2e-user:${PASSWORD}" 	--request POST 	--data-urlencode 'path=/Base' 	--data-urlencode 'shareType=0' 	--data-urlencode 'shareWith=e2e-writer' 	--data-urlencode 'permissions=1' 	"${BASE_URL}/ocs/v2.php/apps/files_sharing/api/v1/shares"
-BASE_SHARE="$(share_id)"
-expect_status 200 'Sharing the folder Base/Inbox with e2e-writer with write permission' 	--user "e2e-user:${PASSWORD}" 	--request POST 	--data-urlencode 'path=/Base/Inbox' 	--data-urlencode 'shareType=0' 	--data-urlencode 'shareWith=e2e-writer' 	--data-urlencode 'permissions=15' 	"${BASE_URL}/ocs/v2.php/apps/files_sharing/api/v1/shares"
-WRITER_SHARE="$(share_id)"
-printf '%s
-' 'Not document 999.' 	| curl --fail-with-body --silent --show-error 		--user "e2e-writer:${PASSWORD}" 		--upload-file - 		"${BASE_URL}/remote.php/dav/files/e2e-writer/Inbox/Forged%20%5BP999%5D.txt" >/dev/null
+expect_status 200 'Sharing the folder Base with e2e-writer read-only' \
+	--user "e2e-user:${PASSWORD}" \
+	--request POST \
+	--data-urlencode 'path=/Base' \
+	--data-urlencode 'shareType=0' \
+	--data-urlencode 'shareWith=e2e-writer' \
+	--data-urlencode 'permissions=1' \
+	"${BASE_URL}/ocs/v2.php/apps/files_sharing/api/v1/shares"
+BASE_SHARE="$(share_id "${TMP_DIR}/answer.json")"
+expect_status 200 'Sharing the folder Base/Inbox with e2e-writer with write permission' \
+	--user "e2e-user:${PASSWORD}" \
+	--request POST \
+	--data-urlencode 'path=/Base/Inbox' \
+	--data-urlencode 'shareType=0' \
+	--data-urlencode 'shareWith=e2e-writer' \
+	--data-urlencode 'permissions=15' \
+	"${BASE_URL}/ocs/v2.php/apps/files_sharing/api/v1/shares"
+WRITER_SHARE="$(share_id "${TMP_DIR}/answer.json")"
+printf '%s\n' 'Not document 999.' \
+	| curl --fail-with-body --silent --show-error \
+		--user "e2e-writer:${PASSWORD}" \
+		--upload-file - \
+		"${BASE_URL}/remote.php/dav/files/e2e-writer/Inbox/Forged%20%5BP999%5D.txt" >/dev/null
 search e2e-writer 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15' "${TMP_DIR}/writable.json"
 assert_response no-results "${TMP_DIR}/writable.json"
 occ paperless_unified_search:search e2e-writer mobiletest --explain --json >"${TMP_DIR}/explain-writable.json"
@@ -884,11 +926,15 @@ assert_occ try "${TMP_DIR}/answer.json" e2e-writer 123=not_shared 999=writable
 search e2e-other 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15' "${TMP_DIR}/still-shared.json"
 assert_response shared "${TMP_DIR}/still-shared.json"
 occ paperless_unified_search:check >"${TMP_DIR}/check-writable.txt"
-assert_occ shares "${TMP_DIR}/check-writable.txt" '! Shared: 2 users.' 	'/Base/Inbox is shared with the user e2e-writer with write permission, so the search shows e2e-writer none of the documents in it. Share it read-only.'
+assert_occ shares "${TMP_DIR}/check-writable.txt" '! Shared: 2 users.' \
+	'/Base/Inbox is shared with the user e2e-writer with write permission, so the search shows e2e-writer none of the documents in it. Share it read-only.'
 occ setupchecks --output=json >"${TMP_DIR}/setupchecks-writable.json" || true
 assert_occ setupcheck "${TMP_DIR}/setupchecks-writable.json" warning 'The archive account e2e-user shares /Base/Inbox with write permission'
 for share in "${WRITER_SHARE}" "${BASE_SHARE}"; do
-	expect_status 200 "Removing the share ${share} with e2e-writer" 		--user "e2e-user:${PASSWORD}" 		--request DELETE 		"${BASE_URL}/ocs/v2.php/apps/files_sharing/api/v1/shares/${share}"
+	expect_status 200 "Removing the share ${share} with e2e-writer" \
+		--user "e2e-user:${PASSWORD}" \
+		--request DELETE \
+		"${BASE_URL}/ocs/v2.php/apps/files_sharing/api/v1/shares/${share}"
 done
 expect_status 204 'Deleting the forged file' --user "e2e-user:${PASSWORD}" --request DELETE "${INBOX}/Forged%20%5BP999%5D.txt"
 occ paperless_unified_search:check >"${TMP_DIR}/check-read-only.txt"
@@ -1169,6 +1215,20 @@ if ! grep --quiet --fixed-strings 'created__date__gte=2026-08-01&created__date__
 	exit 1
 fi
 
+# Access follows the share: once the archive account takes the share of the file of 123
+# back, neither the search nor the dashboard shows the document to e2e-other any more, with
+# the next request, and the archive account still finds it.
+expect_status 200 'Taking back the share of the file of 123' \
+	--user "e2e-user:${PASSWORD}" \
+	--request DELETE \
+	"${BASE_URL}/ocs/v2.php/apps/files_sharing/api/v1/shares/$(share_id "${TMP_DIR}/share.json")"
+search e2e-other 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15' "${TMP_DIR}/unshared.json"
+assert_response no-results "${TMP_DIR}/unshared.json"
+dashboard e2e-other items "${TMP_DIR}/widget-taken-back.json"
+assert_dashboard empty "${TMP_DIR}/widget-taken-back.json" 'None of the newest Paperless documents has a file that you can open.'
+search e2e-user 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15' "${TMP_DIR}/still-owned.json"
+assert_response browser "${TMP_DIR}/still-owned.json"
+
 # Paperless fails with HTTP 500 for e2e-error, and the connection of the first search
 # for e2e-drop breaks off without an answer. The first search shows no document and
 # goes into the history of the problems of the search; the second shows its document,
@@ -1359,8 +1419,12 @@ if grep --fixed-strings 'query=' "${TMP_DIR}/job-requests.txt" >/dev/null; then
 fi
 assert_notifications e2e-jamie one 'Letter of the tax office'
 
-phase "Check the log of Nextcloud"
-"${COMPOSE[@]}" exec -T nextcloud sh -c 'test ! -f /var/www/html/data/nextcloud.log || cat /var/www/html/data/nextcloud.log' \
-	| "${COMPOSE[@]}" exec -T paperless-mock python /mock/assert_log.py
+phase "Check the requests to Paperless"
+# The steps above believed each answer of the mock: parity.py compares every kind of these
+# requests with a real Paperless in the contract tests.
+mock_journal | "${COMPOSE[@]}" exec -T paperless-mock python /mock/parity.py journal
 
-echo "Docker E2E passed in ${SECONDS} s: the set-up, the repair step that removes the last failure of version 0.3.0, the test, the explained search and the check of occ, the warnings of occ and of the overview about a token of a superuser and about the archives of Paperless Sync for each user, the own files of the user of the owner of a document, which no renamed file of another user replaces, the warning of the overview, settings for administrators only, the token only for its server, the local network only with the switch of the app, the causes of a failed connection in German and formal German, access filtering by the archive account and its shares, the smart picker and the links it inserts, the dashboard widget with the newest documents that a user can open at one request to Paperless a minute, also in French, trusted mode, the choice of a user to include Paperless in every search of their own, which the administrators can disallow, browser, iOS, and Android contracts, a result with the preview of its file only for who can open it, its date and the name of its provider in English, German and French, its correspondent, its type and its tags, pages of results filled across pages of Paperless, a user whom Paperless Sync lets see only the documents with a tag, also through a share of the folder and their own copy, documents similar to one with like:, the date filter in the timezone of the user, an unfinished query in the simple mode of Paperless 3 and a page past the last one outside the history, a failed and a retried request to Paperless in the history of the problems of the search and its clearing, Try a search for administrators only with the IDs, titles, tags and verdicts alone, the settings page in the browser with its accessibility on a laptop and a phone, its messages and Disconnect, the search dialog with a result that opens the Viewer on a laptop and a phone, and the documents similar to a file from its menu in Files."
+phase "Check the log of Nextcloud"
+nextcloud_log | "${COMPOSE[@]}" exec -T paperless-mock python /mock/assert_log.py provoked
+
+echo "Docker E2E passed in ${SECONDS} s; tests/e2e/README.md says what it covers."

@@ -18,6 +18,8 @@ GERMAN_SUBLINE = SUBLINE.replace("Aug 26, 2026", "26.08.2026")
 FRENCH_SUBLINE = SUBLINE.replace("Aug 26, 2026", "26 août 2026")
 # The name of the provider, which the search shows above its results, in each language.
 NAMES = {"french": "Documents Paperless", "german": "Paperless-Dokumente"}
+ENGLISH_NAME = "Paperless documents"
+PROVIDER_NAMES = {ENGLISH_NAME, *NAMES.values()}
 
 
 def fail(message):
@@ -29,9 +31,10 @@ mode = sys.argv[1]
 data = payload.get("ocs", {}).get("data")
 
 if mode == "no-results":
-    entries = data.get("entries", []) if isinstance(data, dict) else []
-    if entries:
-        fail(f"Expected no results, got {entries!r}")
+    # The answer of a search that found nothing, and not one of another shape, such as that
+    # of an error, which holds no result either.
+    if not isinstance(data, dict) or data.get("entries") != [] or data.get("isPaginated") is not False or data.get("name") not in PROVIDER_NAMES:
+        fail(f"Expected the answer of a search without results, got {payload!r}")
     sys.exit(0)
 
 if mode in ("external", "trusted"):
@@ -62,7 +65,7 @@ if mode == "picker":
     )
     if provider is None:
         fail(f"The smart picker offers no Paperless documents: {providers!r}")
-    if provider.get("title") != "Paperless documents":
+    if provider.get("title") != ENGLISH_NAME:
         fail(f"Unexpected title in the smart picker: {provider!r}")
     if provider.get("search_providers_ids") != ["paperless_unified_search_documents"]:
         fail(f"The smart picker doesn't search through the search provider: {provider!r}")
@@ -133,7 +136,7 @@ if entry.get("title") != "Mobile viewer test":
 subline = {"german": GERMAN_SUBLINE, "french": FRENCH_SUBLINE}.get(mode, SUBLINE)
 if entry.get("subline") != subline:
     fail(f"Expected the subline {subline!r}, got {entry!r}")
-name = NAMES.get(mode, "Paperless documents")
+name = NAMES.get(mode, ENGLISH_NAME)
 if data.get("name") != name:
     fail(f"Expected the provider name {name!r}, got {data.get('name')!r}")
 

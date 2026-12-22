@@ -12,9 +12,10 @@
 	'use strict'
 
 	// The translation of Nextcloud, which every page of its settings loads. The texts end
-	// up as textContent, so the values of {placeholders} stay unescaped.
+	// up as textContent, so the values of {placeholders} stay as they are, neither escaped
+	// nor cleaned as HTML.
 	function translate(text, vars) {
-		return window.t('paperless_unified_search', text, vars, undefined, { escape: false })
+		return window.t('paperless_unified_search', text, vars, undefined, { escape: false, sanitize: false })
 	}
 
 	// The answer as JSON, or null for anything else, such as the HTML page that Nextcloud
@@ -155,20 +156,29 @@
 		button.addEventListener('click', async function() {
 			button.disabled = true
 			showStatus(status, translate('Saving…'), 'pending')
+			const sent = { every: every.checked, terms: terms.value }
 			try {
 				const payload = await post(root.dataset.alertsUrl, {
-					everyDocument: every.checked,
-					terms: terms.value.split('\n'),
+					everyDocument: sent.every,
+					terms: sent.terms.split('\n'),
 				}, (answer) => typeof answer?.everyDocument === 'boolean' && Array.isArray(answer?.terms))
-				every.checked = payload.everyDocument
-				terms.disabled = payload.everyDocument
-				// The searches as the server keeps them, without blank lines and repeats.
-				terms.value = payload.terms.join('\n')
+				// The server asks Paperless whether it can read each new search, which takes a
+				// while: what the user changed meanwhile stays, for the next save.
+				const changed = every.checked !== sent.every || terms.value !== sent.terms
+				if (!changed) {
+					every.checked = payload.everyDocument
+					terms.disabled = payload.everyDocument
+					// The searches as the server keeps them, without blank lines and repeats.
+					terms.value = payload.terms.join('\n')
+				}
 				let message = translate('Saved. You get no notifications about new documents.')
 				if (payload.checked === false) {
 					message = translate('Saved, but Paperless could not check your new searches. A search that Paperless can\'t read finds no documents.')
 				} else if (payload.everyDocument || payload.terms.length > 0) {
 					message = translate('Saved. You get a notification about the next new documents.')
+				}
+				if (changed) {
+					message += ' ' + translate('What you changed meanwhile is not saved yet.')
 				}
 				showStatus(status, message, 'success')
 			} catch (error) {

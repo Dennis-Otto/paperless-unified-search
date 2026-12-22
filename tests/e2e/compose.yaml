@@ -20,11 +20,15 @@ services:
           - other-host
           # The name that the animation of the set-up types, as in a local network.
           - paperless.lan
+    # The tests wait for the health of a container only while it starts. After that, a check
+    # every two seconds would start Python all through the tests, on the CPUs that three
+    # versions of Nextcloud and their browsers share.
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
-      interval: 2s
-      timeout: 2s
-      retries: 30
+      start_period: 120s
+      start_interval: 1s
+      interval: 60s
+      timeout: 10s
 
   nextcloud:
     image: ${NEXTCLOUD_IMAGE:-nextcloud:35.0.4-apache@sha256:f5c16074b7ddf0b82f2a66083470067198480dfdf20eb3026b832cb0b70922f0}
@@ -48,9 +52,10 @@ services:
       - ../../:${E2E_APP_PATH:-/var/www/html/custom_apps/paperless_unified_search}:ro
     healthcheck:
       test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1/status.php >/dev/null || exit 1"]
-      interval: 3s
-      timeout: 3s
-      retries: 60
+      start_period: 240s
+      start_interval: 2s
+      interval: 60s
+      timeout: 10s
 
 volumes:
   nextcloud_html:

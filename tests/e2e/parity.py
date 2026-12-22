@@ -13,14 +13,22 @@ pages, the text of an answer that isn't JSON, and the markup of an excerpt.
 
 Paperless-ngx 2 differs from the mock, which speaks as Paperless-ngx 3, in the few points
 of KNOWN; an entry that stops being true is a difference, too, so the list can't go stale.
+
+Neither can the list of the requests. At its end, run.sh pipes the journal of the mock into
+
+    python parity.py journal
+
+which fails on each request that this module doesn't send to both: the end-to-end tests
+would believe an answer of the mock that nobody compared with one of Paperless.
 tests/e2e/selftest.sh tests this module without Docker.
 """
 
 import json
 import re
+import sys
 from dataclasses import dataclass, field
 from urllib.error import HTTPError
-from urllib.parse import quote_plus, urlencode
+from urllib.parse import parse_qs, quote_plus, urlencode, urlparse
 from urllib.request import ProxyHandler, Request, build_opener
 
 import mock_server
@@ -55,6 +63,16 @@ NULLABLE = {"correspondent", "document_type", "owner", "note_highlights", "corre
 EXCERPTS = {"highlights", "note_highlights"}
 # The settings of the web interface of Paperless, which the app doesn't read.
 UNCOMPARED = "settings."
+
+# The fields of a document that the app asks for, by what it reads them for: a search, the
+# dashboard, the owners and the tags, the new documents of the notifications, the ones that
+# a saved search finds, and the names that the account of the token may not see. By the
+# names of their constants in lib/Service/PaperlessApiService.php, from which
+# paperless-contract.sh reads them.
+FIELDS = ("SEARCH_FIELDS", "RECENT_FIELDS", "OWNER_FIELDS", "NEW_FIELDS", "MATCH_FIELDS", "NAMES_CHECK_FIELDS")
+
+# What the mock answers for the tests alone, without a Paperless behind it.
+OWN_PATHS = {"/health"}
 
 # What Paperless-ngx 2 says other than the mock, which speaks as Paperless-ngx 3, by the
 # line of Paperless and the point that differs. The app reads both.
@@ -94,6 +112,8 @@ class Archive:
     correspondent: int
     document_type: int
     tag: int
+    # A user of Paperless, by name.
+    username: str
 
 
 # The mock as the container of the mock reaches it, with what mock_server.py holds.
@@ -110,6 +130,7 @@ MOCK = Archive(
     correspondent=3,
     document_type=1,
     tag=2,
+    username="admin",
 )
 
 
@@ -174,12 +195,16 @@ def code(text):
     return "`" + cell(text).replace("`", "'") + "`"
 
 
-def requests_of_the_app(fields, recent_fields, owner_fields):
-    """What the app sends to Paperless, from lib/Service/PaperlessApiService.php, and what
-    makes Paperless refuse it. Not the points where the mock is stricter on purpose, to
-    notice a mistake of the app: a request without fields and an unknown field to order by."""
-    search = {"page": 1, "page_size": 25, "fields": fields}
-    pages = {"query": "{several}", "page_size": 1, "fields": fields}
+def requests_of_the_app(fields):
+    """What the app sends to Paperless, from lib/Service/PaperlessApiService.php and
+    lib/Service/SearchAccountSetup.php, and what makes Paperless refuse it, with the fields
+    of the documents by the names of FIELDS. Not the points where the mock is stricter on
+    purpose, to notice a mistake of the app: a request without fields and an unknown field
+    to order by."""
+    search = {"page": 1, "page_size": 25, "fields": fields["SEARCH_FIELDS"]}
+    pages = {"query": "{several}", "page_size": 1, "fields": fields["SEARCH_FIELDS"]}
+    recent_fields, owner_fields = fields["RECENT_FIELDS"], fields["OWNER_FIELDS"]
+    newest_ids = {"ordering": "-id", "page": 1, "page_size": 100, "fields": fields["NEW_FIELDS"]}
     within = {"created__date__gte": "2000-01-01", "created__date__lte": "2100-12-31"}
     return [
         Ask("A search", DOCUMENTS, {"query": "{several}", **search}),
@@ -190,13 +215,15 @@ def requests_of_the_app(fields, recent_fields, owner_fields):
         Ask("The simple mode", DOCUMENTS, {"text": "{several}", **search}, lines=("3",)),
         Ask("A query still being typed", DOCUMENTS, {"query": "{several} created:[2026 to", **search}, lines=("3",)),
         Ask("A search within dates", DOCUMENTS, {"query": "{several}", **within, **search}),
+        # As the search of a user whom Paperless Sync lets see only the documents with a tag.
+        Ask("A search among the documents with a tag", DOCUMENTS, {"query": "{several}", "tags__id__in": f"{{tag}},{UNKNOWN_ID}", **search}),
         # Without a term, as Paperless-ngx 2 fails a search from no date with a text of its own.
         Ask("A list from no date", DOCUMENTS, {"created__date__gte": "tomorrow", **search}),
         Ask("The first page", DOCUMENTS, {**pages, "page": 1}),
         Ask("A page in the middle", DOCUMENTS, {**pages, "page": 2}),
         Ask("The last page", DOCUMENTS, {**pages, "page": 3}),
         Ask("A page past the last", DOCUMENTS, {**pages, "page": 4}),
-        Ask("A search of many pages", DOCUMENTS, {"query": "{paged}", "page_size": 1, "page": 1, "fields": fields}),
+        Ask("A search of many pages", DOCUMENTS, {**pages, "query": "{paged}", "page": 1}),
         Ask("The test of the connection", DOCUMENTS, {"page": 1, "page_size": 1, "fields": "id"}),
         # Paperless-ngx 3 lists the IDs of every document in version 9 alone, in the field all.
         Ask("The test of the connection before Paperless named its version", DOCUMENTS, {"page": 1, "page_size": 1, "fields": "id"}, accept=OLDEST_ACCEPT, lines=("3",)),
@@ -208,13 +235,35 @@ def requests_of_the_app(fields, recent_fields, owner_fields):
         Ask("The newest documents of an owner", DOCUMENTS, {"ordering": "-added", "page": 1, "page_size": 25, "fields": recent_fields, "owner__id__in": UNKNOWN_ID}),
         # As findDocumentOwners() asks for the owners of every document for occ check.
         Ask("The owners of the documents", DOCUMENTS, {"ordering": "id", "page": 1, "page_size": 1000, "fields": owner_fields}),
+        # As the test of the connection looks for names that the account may not see.
+        Ask("The names of the newest documents", DOCUMENTS, {"ordering": "-added", "page": 1, "page_size": 25, "fields": fields["NAMES_CHECK_FIELDS"]}),
+        # As the job of the notifications asks for the new documents, and for those of them
+        # that a saved search finds, which the personal settings try before they save it.
+        Ask("The newest documents by their IDs", DOCUMENTS, newest_ids),
+        Ask("The new documents of the last days", DOCUMENTS, {**newest_ids, "added__date__gte": "2000-01-01"}),
+        Ask("The new documents that a saved search finds", DOCUMENTS, {"query": "{several}", "id__in": f"{{document}},{UNKNOWN_ID}", "page": 1, "page_size": 2, "fields": fields["MATCH_FIELDS"]}),
+        Ask("A saved search before it is stored", DOCUMENTS, {"query": "{several}", "page": 1, "page_size": 1, "fields": fields["MATCH_FIELDS"]}),
         Ask("The names of correspondents", "/api/correspondents/", {"id__in": f"{{correspondent}},{UNKNOWN_ID}", "page_size": 2}),
         Ask("The names of types", "/api/document_types/", {"id__in": f"{{document_type}},{UNKNOWN_ID}", "page_size": 2}),
         Ask("The names of tags", "/api/tags/", {"id__in": f"{{tag}},{UNKNOWN_ID}", "page_size": 2}),
+        # As the tags of a user of Paperless Sync need them, and as the set-up of the search
+        # account lets the account view each of them.
+        Ask("Every correspondent", "/api/correspondents/", {"page": 1, "page_size": 1000}),
+        Ask("Every type", "/api/document_types/", {"page": 1, "page_size": 1000}),
+        Ask("Every tag", "/api/tags/", {"page": 1, "page_size": 1000}),
         Ask("The users", "/api/users/", {"page": 1, "page_size": 1000}, token="superuser"),
+        # As the set-up of the search account looks for a user and a workflow of its names.
+        Ask("The user of a name", "/api/users/", {"username__iexact": "{username}", "page": 1, "page_size": 100}, token="superuser"),
+        Ask("No user of a name", "/api/users/", {"username__iexact": NOTHING, "page": 1, "page_size": 100}, token="superuser"),
+        Ask("The workflows", "/api/workflows/", {"page": 1, "page_size": 100}, token="superuser"),
         Ask("What an account may do", "/api/ui_settings/"),
         Ask("What a superuser may do", "/api/ui_settings/", token="superuser"),
+        # As the search asks for the document of like:412 before the ones similar to it, which
+        # shows them only to a user who may see that document (#403).
+        Ask("The document of a term like:", DOCUMENTS, {"id__in": "{document}", "page": 1, "page_size": 1, "fields": owner_fields}),
+        Ask("A hidden document of a term like:", DOCUMENTS, {"id__in": "{hidden}", "page": 1, "page_size": 1, "fields": owner_fields}, token="stranger"),
         Ask("Documents similar to one", DOCUMENTS, {"more_like_id": "{document}", **search}),
+        Ask("Documents similar to one within dates", DOCUMENTS, {"more_like_id": "{document}", **within, **search}),
         Ask("Documents similar to an unknown one", DOCUMENTS, {"more_like_id": UNKNOWN_ID, **search}),
         Ask("Documents similar to a hidden one", DOCUMENTS, {"more_like_id": "{hidden}", **search}, token="stranger"),
         # Paperless-ngx 2 answers this with an empty list; the app asks for one or the other.
@@ -357,11 +406,12 @@ def differences(ask, paperless, mock):
     return found
 
 
-def compare(line, paperless, mock, accept, fields, recent_fields, owner_fields):
-    """Sends each request of the app to both servers and compares the answers."""
+def compare(line, paperless, mock, accept, fields):
+    """Sends each request of the app to both servers, with the fields of the documents by
+    the names of FIELDS, and compares the answers."""
     comparison = Comparison()
     known = KNOWN.get(line, {})
-    for ask in requests_of_the_app(fields, recent_fields, owner_fields):
+    for ask in requests_of_the_app(fields):
         if line not in ask.lines:
             continue
         comparison.asked += 1
@@ -375,3 +425,42 @@ def compare(line, paperless, mock, accept, fields, recent_fields, owner_fields):
         if point not in comparison.known:
             comparison.differences.append(Difference("Every request", point, "the same as the mock", f"listed in KNOWN of parity.py as different: {reason}"))
     return comparison
+
+
+def uncompared(journal):
+    """The requests in the journal of the mock whose answers this module compares with none
+    of Paperless, each path with the names of its parameters once, and the first request of
+    it: those with a parameter that no request to the same path above sends together with
+    the others. Only what the app reads counts: what the set-up of the search account
+    changes, the contract tests do through the app in a real Paperless."""
+    compared = [(ask.path, set(ask.query)) for ask in requests_of_the_app(dict.fromkeys(FIELDS, ""))]
+    found = {}
+    for line in journal:
+        method, _, target = line.strip().partition(" ")
+        url = urlparse(target.split(" ", 1)[0])
+        names = frozenset(parse_qs(url.query, keep_blank_values=True))
+        if method == "GET" and url.path not in OWN_PATHS and not any(url.path == path and names <= sent for path, sent in compared):
+            found.setdefault((url.path, names), line.strip())
+    return list(found.values())
+
+
+def main(arguments):
+    if arguments != ["journal"]:
+        print("Usage: parity.py journal, with the journal of the mock on standard input", file=sys.stderr)
+        return 2
+    journal = [line for line in sys.stdin if line.strip()]
+    if not journal:
+        print("The journal of the mock is empty, although the app asked it: does mock_server.py still write it?", file=sys.stderr)
+        return 1
+    missing = uncompared(journal)
+    if missing:
+        print(f"{len(missing)} kind(s) of requests of the app got an answer of the mock that parity.py compares with none of Paperless; add them to requests_of_the_app():", file=sys.stderr)
+        for request in missing:
+            print(f"- {request}", file=sys.stderr)
+        return 1
+    print(f"Each of the {len(journal)} requests to the mock is of a kind that the contract tests compare with a real Paperless.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

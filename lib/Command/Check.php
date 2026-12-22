@@ -26,6 +26,7 @@ use OCP\IUserManager;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 
@@ -45,7 +46,7 @@ use Throwable;
 final class Check extends Command {
 	use ReportsProblems;
 
-	/** How many documents without a file the check names at most. */
+	/** How many documents a line of the check names at most, without --all. */
 	private const EXAMPLES = 10;
 
 	/** @psalm-suppress PossiblyUnusedMethod */
@@ -66,13 +67,15 @@ final class Check extends Command {
 	protected function configure(): void {
 		$this->setName('paperless_unified_search:check')
 			->setDescription('Check the connection to Paperless-ngx, the API token, the archive account, how many documents have a file and how the archive is shared')
-			->setHelp('Tests the connection to Paperless, warns when the account of the API token may change documents or may not view correspondents, document types and tags, checks that the archive account exists, warns when Paperless Sync also puts the documents that each user may view into their own files, which the search does not show, compares the documents of Paperless with the files whose names carry their markers, such as [P412], of the archive account and, when Paperless Sync gives each user the documents that they own, of the user of their owner, and lists with whom the archive account shares its files, with a warning for each share that allows changes. Exits with 1 when the search can show no Paperless document, and with 0 otherwise.');
+			->setHelp('Tests the connection to Paperless, warns when the account of the API token may change documents or may not view correspondents, document types and tags, checks that the archive account exists, warns when Paperless Sync also puts the documents that each user may view into their own files, which the search does not show, compares the documents of Paperless with the files whose names carry their markers, such as [P412], of the archive account and, when Paperless Sync gives each user the documents that they own, of the user of their owner, and lists with whom the archive account shares its files, with a warning for each share that allows changes. It names ten of the documents without a file, and ten that have a file but that Paperless no longer shows, and with --all each of them. Exits with 1 when the search can show no Paperless document, and with 0 otherwise.')
+			->addOption('all', null, InputOption::VALUE_NONE, 'Name each document without a file, and each file without a document, not only ten');
 	}
 
 	protected function execute(InputInterface $input, OutputInterface $output): int {
 		$status = $this->checkTheConnection($output);
 		$archive = $this->checkTheArchiveAccount($output);
-		$showsDocuments = $status !== null && $archive !== null && $this->checkTheCoverage($output, $status, $archive);
+		$showsDocuments = $status !== null && $archive !== null
+			&& $this->checkTheCoverage($output, $status, $archive, $input->getOption('all') === true);
 		if ($archive !== null) {
 			$this->checkTheShares($output, $archive);
 		}
@@ -158,9 +161,11 @@ final class Check extends Command {
 	 * owners of the documents and its users, and otherwise says that it leaves them out, so
 	 * that the documents without a file of the archive account may have one there.
 	 *
+	 * @param bool $nameAll whether to name each document that lacks its file or its place in
+	 *                      Paperless, instead of the first ones
 	 * @return bool whether the search can show a document, or Paperless has none to show
 	 */
-	private function checkTheCoverage(OutputInterface $output, PaperlessStatus $status, IUser $archive): bool {
+	private function checkTheCoverage(OutputInterface $output, PaperlessStatus $status, IUser $archive, bool $nameAll): bool {
 		$archived = $this->fileLocator->findArchivedDocumentIds($archive);
 		$eachOwner = $this->configService->hasArchivesOfEachOwner();
 		$owned = $eachOwner && $status->documentIds !== null && $status->documentIds !== [] ? $this->findTheFilesOfTheOwners() : null;
@@ -187,23 +192,34 @@ final class Check extends Command {
 		if ($missing === []) {
 			self::passed($output, $coverage);
 		} else {
-			self::noted($output, $coverage . sprintf(
-				' Without one%s: %s.%s',
-				count($missing) > self::EXAMPLES ? ', among others' : '',
-				implode(', ', array_slice($missing, 0, self::EXAMPLES)),
-				$others,
-			));
+			self::noted($output, sprintf('%s Without one%s.%s', $coverage, self::named($missing, $nameAll), $others));
 		}
 
-		$unknown = count(array_diff($archived, $status->documentIds));
-		if ($unknown > 0) {
+		$unknown = array_diff($archived, $status->documentIds);
+		if ($unknown !== []) {
 			self::noted($output, sprintf(
-				'%s document(s) have a file of the archive account, but the account of the API token doesn\'t see them in Paperless, maybe because they were deleted there.',
-				number_format($unknown),
+				'%s document(s) have a file of the archive account, but the account of the API token doesn\'t see them in Paperless, maybe because they were deleted there%s.',
+				number_format(count($unknown)),
+				self::named($unknown, $nameAll),
 			));
 		}
 
 		return self::showsDocuments($output, $archive, $others !== '' || $covered > 0 || $status->documentIds === [], $owned !== null);
+	}
+
+	/**
+	 * The documents of a sentence by their IDs, in order, for its end: the first ones, with
+	 * how to see the others, or each with --all.
+	 *
+	 * @param array<int, int> $documentIds
+	 */
+	private static function named(array $documentIds, bool $all): string {
+		sort($documentIds);
+		if ($all || count($documentIds) <= self::EXAMPLES) {
+			return ': ' . implode(', ', $documentIds);
+		}
+
+		return sprintf(', among others: %s; --all names each', implode(', ', array_slice($documentIds, 0, self::EXAMPLES)));
 	}
 
 	/**

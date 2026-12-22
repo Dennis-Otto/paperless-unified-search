@@ -131,7 +131,7 @@ final class PaperlessSetupCheckTest extends TestCase {
 	}
 
 	/**
-	 * @return array<string, array{callable(self): void, string}>
+	 * @return array<string, array{0: callable(self): void, 1: string, 2?: array<string, array<string, string>>}>
 	 */
 	public static function problems(): array {
 		return [
@@ -176,7 +176,17 @@ final class PaperlessSetupCheckTest extends TestCase {
 					$test->share(IShare::TYPE_GROUP, 'staff', '/Paperless', Constants::PERMISSION_READ | Constants::PERMISSION_UPDATE);
 					$test->share(IShare::TYPE_LINK, 'token', '/Inbox', Constants::PERMISSION_CREATE);
 				},
-				'T:The archive account archive shares /Inbox, /Paperless with write permission, so whoever may write there can give a file the marker of any document. Share the archive read-only: {section} lists each share.',
+				'T:The archive account archive shares {folders} with write permission, so whoever may write there can give a file the marker of any document. Share the archive read-only: {section} list each share.',
+				['folders' => ['type' => 'highlight', 'id' => 'archive', 'name' => '/Inbox, /Paperless']],
+			],
+			// A name with braces is no placeholder of the text.
+			'a share that allows changes of a folder with braces in its name' => [
+				static function (self $test): void {
+					$test->connected();
+					$test->share(IShare::TYPE_USER, 'sam', '/Bills {Taxes} 2026', Constants::PERMISSION_ALL);
+				},
+				'T:The archive account archive shares {folders} with write permission, so whoever may write there can give a file the marker of any document. Share the archive read-only: {section} list each share.',
+				['folders' => ['type' => 'highlight', 'id' => 'archive', 'name' => '/Bills {Taxes} 2026']],
 			],
 			// The search works with such a token, so this warning comes after the others.
 			'a token that may change documents and may not view correspondents' => [
@@ -231,9 +241,10 @@ final class PaperlessSetupCheckTest extends TestCase {
 	 * a link to the settings of the app where it is corrected.
 	 *
 	 * @param callable(self): void $arrange
+	 * @param array<string, array<string, string>> $further the parameters after the section
 	 */
 	#[DataProvider('problems')]
-	public function testWarnsOfAProblemWithALinkToTheSettings(callable $arrange, string $description): void {
+	public function testWarnsOfAProblemWithALinkToTheSettings(callable $arrange, string $description, array $further = []): void {
 		$arrange($this);
 
 		$result = $this->check()->run();
@@ -247,6 +258,7 @@ final class PaperlessSetupCheckTest extends TestCase {
 				'name' => 'T:the settings of Paperless Unified Search',
 				'link' => self::SECTION,
 			],
+			...$further,
 		];
 		self::assertSame($parameters, $result->getDescriptionParameters());
 		// Nextcloud refuses a rich text whose placeholders lack their objects.

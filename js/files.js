@@ -29,9 +29,10 @@
 	const CLOSE_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z"/></svg>'
 
 	// The translation of Nextcloud. The texts end up as textContent, so the values of
-	// {placeholders} stay unescaped.
+	// {placeholders} stay as they are: neither escaped nor cleaned as HTML, which would turn
+	// the file "Costs <2026> & more.pdf" into "Costs  &amp; more.pdf".
 	function translate(text, vars) {
-		return window.t(APP, text, vars, undefined, { escape: false })
+		return window.t(APP, text, vars, undefined, { escape: false, sanitize: false })
 	}
 
 	// The ID of the document of Paperless that the name names with its marker, such as 412 for
@@ -64,12 +65,14 @@
 	}
 
 	// The message for an answer of Nextcloud that holds no page of results, as on the pages of
-	// the settings: an expired session, maintenance mode, a pending upgrade, any other failure.
+	// the settings: an expired session, maintenance mode or a pending upgrade, which Nextcloud
+	// marks in the headers of its 503, any other failure, such as the 503 of a proxy.
 	function failureMessage(response) {
 		if (response.status === 401 || response.status === 412) {
 			return translate('Your session has expired. Reload the page and try again.')
 		}
-		if (response.status === 503) {
+		if (response.status === 503
+			&& (response.headers.get('X-Nextcloud-Maintenance-Mode') === '1' || response.headers.has('Retry-After'))) {
 			return translate('Nextcloud is in maintenance mode, for example for an upgrade. Try again in a few minutes.')
 		}
 		if (response.ok) {
@@ -171,7 +174,9 @@
 		let cursor = null
 		let shown = 0
 		// Loads a page below the ones before it. After a failure, the button tries the same page
-		// again; after a click on it, the focus goes to the first new result, as the button may go.
+		// again. The button rests while a page loads, which takes the focus from it, so after a
+		// click on it, the focus goes to the first new result, as the button may go, or back to
+		// the button when nothing new came.
 		async function load(focus) {
 			more.disabled = true
 			status.dataset.kind = 'pending'
@@ -185,6 +190,9 @@
 				more.textContent = translate('Try again')
 				more.hidden = false
 				more.disabled = false
+				if (focus) {
+					more.focus()
+				}
 				return
 			}
 			const items = page.entries.map(resultItem).filter((item) => item !== null)
@@ -196,8 +204,8 @@
 			more.disabled = false
 			status.dataset.kind = shown === 0 ? 'empty' : 'done'
 			status.textContent = shown === 0 ? translate('Paperless found no similar document with a file that you can open.') : ''
-			if (focus && items.length > 0) {
-				items[0].firstChild.focus()
+			if (focus) {
+				(items[0]?.firstChild ?? (more.hidden ? close : more)).focus()
 			}
 		}
 

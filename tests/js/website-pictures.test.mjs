@@ -84,3 +84,26 @@ test('each width and height that a page names has the shape of its screenshot', 
 	}
 	assert.ok(checked > 0)
 })
+
+// docs/stylesheets/extra.css lets the picture of a diagram in <div class="diagram-wide"> grow
+// wider than the column of a phone, where the page scrolls it sideways. Its rule once named the
+// element of a Mermaid block, which the pictures of the diagrams had replaced, so each wide
+// diagram shrank to the width of the phone, with letters of four pixels.
+test('a wide diagram is a picture, which the stylesheet lets scroll sideways on a phone', function() {
+	const css = readFileSync(new URL('docs/stylesheets/extra.css', ROOT), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+	const phone = css.match(/@media screen and \(max-width: 44\.9375em\) \{([\s\S]*?)\n\}/)?.[1] ?? ''
+	assert.match(phone, /\.md-typeset \.diagram-wide \{\s*overflow-x: auto;\s*\}/)
+	const width = phone.match(/\.md-typeset \.diagram-wide img \{\s*max-width: (\d+)rem;\s*\}/)
+	// A rem of the theme is 20 pixels, and the phone 44.9375 em of 16 pixels at most.
+	assert.ok(Number(width?.[1]) * 20 > 44.9375 * 16, 'the picture may be wider than the widest phone')
+
+	let wide = 0
+	for (const page of pages) {
+		const markdown = readFileSync(new URL(page, ROOT), 'utf8')
+		for (const [, content] of markdown.matchAll(/<div class="diagram-wide"[^>]*>([\s\S]*?)<\/div>/g)) {
+			assert.match(content, /^\s*<picture>[\s\S]*<img src="[^"]*images\/diagrams\/[^"]+\.svg"[\s\S]*<\/picture>\s*$/, `${page} holds something else than the picture of a diagram in a <div class="diagram-wide">`)
+			wide++
+		}
+	}
+	assert.ok(wide > 0, 'no page shows a wide diagram')
+})

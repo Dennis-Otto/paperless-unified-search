@@ -472,6 +472,13 @@ final class ConfigService {
 		}
 
 		$normalizedOwner = trim($archiveOwner);
+		// The stored token goes before the URL of another server comes: should the save fail
+		// halfway, or a search run in between, that server gets no token rather than the one
+		// of the server before (decision 0003).
+		if ($this->originOf($this->getUrl()) !== $this->originOf($normalizedUrl)) {
+			$this->credentialsManager->delete('', self::TOKEN_IDENTIFIER);
+			$this->token = '';
+		}
 		$this->config->setValueString(AppConstants::APP_ID, self::URL_KEY, $normalizedUrl);
 		$this->storeOptions($alwaysSearch, $allowLocal, $normalizedOwner, $personalAlwaysSearch, $newDocumentAlerts);
 		$this->credentialsManager->store('', self::TOKEN_IDENTIFIER, $normalizedToken);
