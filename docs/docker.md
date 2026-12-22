@@ -116,7 +116,10 @@ Nobody needs to sign in with it every day: it shares its files with the people w
 ```sh
 docker compose exec --user www-data nextcloud php occ app:install paperless_sync
 docker compose exec --user www-data nextcloud php occ app:install paperless_unified_search
+docker compose restart nextcloud
 ```
+
+The restart lets the web server find the pages of the new apps.
 
 Then, in Nextcloud as `admin`, under **Administration settings → Paperless Sync**:
 
@@ -193,7 +196,9 @@ All-in-One names its network `nextcloud-aio` and the container of Nextcloud `nex
 sudo docker exec --user www-data -it nextcloud-aio-nextcloud php occ paperless_unified_search:check
 ```
 
-The background jobs of All-in-One run already. For the command of [step 4](#4-connect-the-search), which reads the token from the other container, write `sudo docker exec --interactive --user www-data nextcloud-aio-nextcloud` in place of `docker compose exec -T --user www-data nextcloud`, and the name of the container of Paperless for the first part.
+`sudo docker restart nextcloud-aio-nextcloud` restarts it after the installation of the apps, and its background jobs run already. For the command of [step 4](#4-connect-the-search), which reads the token from the other container, write `sudo docker exec --interactive --user www-data nextcloud-aio-nextcloud` in place of `docker compose exec -T --user www-data nextcloud`, and the name of the container of Paperless for the first part.
+
+The steps of this page were gone through with Docker Compose. Those for All-in-One follow its documentation: when one doesn't fit your version, [say so](https://github.com/Dennis-Otto/paperless-unified-search/discussions).
 
 ## Next
 
