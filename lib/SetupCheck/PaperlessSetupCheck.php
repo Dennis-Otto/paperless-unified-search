@@ -92,7 +92,13 @@ final class PaperlessSetupCheck implements ISetupCheck {
 		$shares = $this->archiveShares->of($archiveOwner);
 		$writable = array_unique(array_map(static fn (ArchiveShare $share): string => $share->path, $shares->writable()));
 		if ($writable !== []) {
-			return $this->warning($this->l10n->t('The archive account %1$s shares %2$s with write permission, so whoever may write there can give a file the marker of any document. Share the archive read-only: {section} list each share.', [$archiveOwner, implode(', ', $writable)]));
+			return $this->warning($this->l10n->t('The archive account %1$s shares %2$s with write permission, so whoever may write there can give a file the marker of any document. Share the archive read-only: {section} list each share.', [$archiveOwner, '{folders}']), parameters: [
+				'folders' => [
+					'type' => 'highlight',
+					'id' => $archiveOwner,
+					'name' => implode(', ', $writable),
+				],
+			]);
 		}
 
 		// The search shows the documents of the archive account, so these come after every
@@ -121,9 +127,13 @@ final class PaperlessSetupCheck implements ISetupCheck {
 
 	/**
 	 * A warning whose {section} links to the settings of the app, and maybe with a page of
-	 * the documentation, which the overview links below it.
+	 * the documentation, which the overview links below it. The name of a folder can
+	 * itself read like a {placeholder} of the description, so it goes in as one of the
+	 * $parameters, after {section}, and the overview shows it as it is written.
+	 *
+	 * @param array<non-empty-string, array{type: string, id: string, name: string}> $parameters
 	 */
-	private function warning(string $description, ?string $linkToDoc = null): SetupResult {
+	private function warning(string $description, ?string $linkToDoc = null, array $parameters = []): SetupResult {
 		return SetupResult::warning($description, $linkToDoc, [
 			'section' => [
 				'type' => 'highlight',
@@ -131,6 +141,7 @@ final class PaperlessSetupCheck implements ISetupCheck {
 				'name' => $this->l10n->t('the settings of Paperless Unified Search'),
 				'link' => $this->urlGenerator->linkToRouteAbsolute('settings.AdminSettings.index', ['section' => AppConstants::APP_ID]),
 			],
+			...$parameters,
 		]);
 	}
 }
