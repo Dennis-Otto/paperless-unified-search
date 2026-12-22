@@ -112,14 +112,13 @@ function entry(n, properties = {}) {
 	}
 }
 
-// The translation of Nextcloud for English, which fills in the {placeholders}, and cleans the
-// text as HTML unless the script tells it not to, as DOMPurify does with a text that has a "<".
+// The translation of Nextcloud for English, which fills in the {placeholders}. Unless the
+// script tells it not to, Nextcloud cleans a text that has a "<" as HTML, and then it no longer
+// says what it said.
 function english(app, text, vars, count, options) {
 	assert.equal(app, 'paperless_unified_search')
 	const filled = text.replace(/{(\w+)}/g, (placeholder, name) => String(vars[name]))
-	return options.sanitize === false || !filled.includes('<')
-		? filled
-		: filled.replace(/<[^>]*>/g, '').replaceAll('&', '&amp;')
+	return options.sanitize === false || !filled.includes('<') ? filled : 'cleaned as HTML'
 }
 
 // Loads the script into a page of Files. `answers` are what fetch answers in turn, a
