@@ -6,16 +6,20 @@ All notable changes to this project are documented in this file.
 
 ## [1.10.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.9.0...v1.10.0) (2026-12-22)
 
-
 ### Features
 
-* **dashboard:** keep New in Paperless current while the dashboard is open ([#613](https://github.com/Dennis-Otto/paperless-unified-search/issues/613)) ([97aeb7d](https://github.com/Dennis-Otto/paperless-unified-search/commit/97aeb7db54809b706b304b2e10c84f3af75250a3))
-
+- The dashboard widget **New in Paperless** stays current while the dashboard is open, such as when it is the start page of your browser: it looks for new documents every five minutes, without a reload of the page. All open dashboards together still ask Paperless at most once a minute.
 
 ### Bug fixes
 
-* say when users with tags find nothing, and show search problems whole on a phone ([#616](https://github.com/Dennis-Otto/paperless-unified-search/issues/616)) ([ad6bcb1](https://github.com/Dennis-Otto/paperless-unified-search/commit/ad6bcb1efa05014bd6a4819cc5f9e4bcdb7004f1))
-* **search:** Try a search, occ and saved searches follow the rule for similar documents ([#614](https://github.com/Dennis-Otto/paperless-unified-search/issues/614)) ([bf4fe71](https://github.com/Dennis-Otto/paperless-unified-search/commit/bf4fe71c90e1490ee0445314752c210bf88dee10))
+- **Users with tags who find nothing:** when the account of the API token may not view tags in Paperless, the settings, `occ` and the overview now say that the users whom Paperless Sync lets see only the documents with some tags find no document at all. Before, they only said that results show without tags.
+- **Search problems on a phone:** the error of a problem stands below what to do about it, no longer squeezed under the word *Error*.
+- **Tags that a user may see:** a line of Paperless Sync with broken characters, as `occ config:app:set` may have stored it, no longer lifts the limit of every user with tags.
+- **Try a search** and `occ paperless_unified_search:search` now treat a term such as `like:[P412]` as the search does: they list the documents similar to document 412 only for a user whom document 412 shows to. For anyone else, whose search finds nothing, they said that the similar documents show; now they say that nothing shows and why document 412 doesn't, such as *Not shared with jamie*. `--json` and the answer of `POST /settings/try` name that document in `hiddenSource`.
+- A saved search for notifications such as `like:412` brings one only to a user who may see document 412, as in the search: the documents similar to one tell something about it.
+- The summary of the shares of the archive account counts two users, groups or teams with the same display name as two, not as one, and a warning about a team whose name Nextcloud doesn't tell names its ID instead of a blank.
+- The dashboard widget **New in Paperless** no longer says that Paperless can't be reached, or that you can open none of its newest documents, when it is the files in Nextcloud that could not be read: it says so.
+- `occ paperless_unified_search:search` says *Paperless found no document for "…"* instead of "0 of the 0 above show" when Paperless finds nothing.
 
 ## [1.9.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.8.3...v1.9.0) (2026-12-22)
 
