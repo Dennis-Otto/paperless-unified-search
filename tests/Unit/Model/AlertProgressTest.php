@@ -41,6 +41,24 @@ final class AlertProgressTest extends TestCase {
 		self::assertSame(1791500600, $read->restingUntil);
 	}
 
+	/**
+	 * A document whose file waits for a copy keeps the moment that the file arrived, and an ID
+	 * that Paperless skipped the moment that the job first missed it.
+	 */
+	public function testTheArrivedFilesAndTheMissingIdsComeBackAsTheyWereStored(): void {
+		$progress = new AlertProgress('server', 414, 1791500000, [414 => ['title' => 'New', 'since' => 1791500100, 'owner' => 5, 'arrived' => 1791500400]], missing: [413 => 1791500100, 411 => 1791499800]);
+
+		$stored = json_decode((string)json_encode($progress->toStored()), true);
+		self::assertSame([['id' => 414, 'title' => 'New', 'since' => 1791500100, 'owner' => 5, 'arrived' => 1791500400]], $stored['waiting']);
+		self::assertSame([['id' => 413, 'since' => 1791500100], ['id' => 411, 'since' => 1791499800]], $stored['missing']);
+
+		$read = AlertProgress::fromStored($stored, 'server');
+		self::assertSame($progress->waiting, $read?->waiting);
+		self::assertSame($progress->missing, $read?->missing);
+		self::assertFalse($progress->differsFrom($read, 3600));
+		self::assertTrue($progress->differsFrom(new AlertProgress('server', 414, 1791500000, $progress->waiting), 3600));
+	}
+
 	public function testItBelongsToItsServer(): void {
 		self::assertNull(AlertProgress::fromStored(['server' => 'other', 'lastSeen' => 412], 'server'));
 		self::assertNull(AlertProgress::fromStored([], 'server'));
@@ -103,6 +121,8 @@ final class AlertProgressTest extends TestCase {
 				['id' => 4, 'title' => 'No moment'],
 				['id' => 5, 'title' => 'A moment as text', 'since' => '1'],
 			]]],
+			'missing IDs held wrongly' => [['missing' => ['none', ['id' => '1', 'since' => 1], ['id' => 2]]]],
+			'missing IDs as text' => [['missing' => 'none']],
 		];
 	}
 
@@ -117,6 +137,7 @@ final class AlertProgressTest extends TestCase {
 		self::assertNull($read->lastSeen);
 		self::assertSame(0, $read->checkedAt);
 		self::assertSame([], $read->waiting);
+		self::assertSame([], $read->missing);
 		self::assertSame(0, $read->failures);
 		self::assertSame(0, $read->restingUntil);
 	}

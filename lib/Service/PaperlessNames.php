@@ -12,7 +12,6 @@ namespace OCA\PaperlessUnifiedSearch\Service;
 use OCA\PaperlessUnifiedSearch\AppInfo\AppConstants;
 use OCA\PaperlessUnifiedSearch\Exception\PaperlessRequestException;
 use OCA\PaperlessUnifiedSearch\Exception\RequestFailure;
-use OCP\ICache;
 use OCP\ICacheFactory;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -58,7 +57,7 @@ final class PaperlessNames {
 	 */
 	private const UNANSWERED_TTL = 60;
 
-	private ?ICache $cache = null;
+	private ?LookupCache $cache = null;
 
 	/** @psalm-suppress PossiblyUnusedMethod */
 	public function __construct(
@@ -292,8 +291,8 @@ final class PaperlessNames {
 		return hash('sha256', $this->configService->getUrl() . ' ' . $this->configService->getToken());
 	}
 
-	private function getCache(): ICache {
-		return $this->cache ??= $this->cacheFactory->createDistributed(AppConstants::APP_ID);
+	private function getCache(): LookupCache {
+		return $this->cache ??= new LookupCache($this->cacheFactory->createDistributed(AppConstants::APP_ID));
 	}
 
 	private static function nameKey(string $server, string $field, int $id): string {
