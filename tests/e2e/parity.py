@@ -82,6 +82,7 @@ KNOWN = {
         "header X-Api-Version": "the mock names the newest version of the API of Paperless-ngx 3",
         "results[].__search_hit__.highlights, its markup": 'Paperless-ngx 2 marks a term with `<span class="match term0">`, Paperless-ngx 3 with `<b>`',
         "results[].__search_hit__.highlights, its entities": "Paperless-ngx 2 leaves quotes as they are, Paperless-ngx 3 writes them as entities",
+        "results[].__search_hit__.score": "Paperless-ngx 2 scores no document of a search that it orders by a field, as for a user's own search on the dashboard; the app reads no score",
         "display_count": "only Paperless-ngx 3 counts the tags in the tree of tags",
     },
 }
