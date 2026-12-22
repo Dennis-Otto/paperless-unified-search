@@ -22,6 +22,7 @@ use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
 use OCP\Http\Client\IResponse;
+use SensitiveParameter;
 use Throwable;
 use UnexpectedValueException;
 
@@ -116,18 +117,11 @@ final class PaperlessApiService {
 	private const NAMES_TIMEOUT = 3;
 
 	/**
-	 * How many users of Paperless one request for their names asks for, and for how many
-	 * pages of them at most: Paperless sends up to 100,000 objects on a page.
+	 * How many users or tags of Paperless one request for the names of all of them asks for,
+	 * and for how many pages of them at most: Paperless sends up to 100,000 objects on a page.
 	 */
-	private const USERS_PAGE_SIZE = 1000;
-	private const MOST_USER_PAGES = 10;
-
-	/**
-	 * How many tags of Paperless one request for their names asks for, and for how many pages
-	 * of them at most, as for the users.
-	 */
-	private const TAGS_PAGE_SIZE = 1000;
-	private const MOST_TAG_PAGES = 10;
+	private const NAMES_PAGE_SIZE = 1000;
+	private const MOST_NAMES_PAGES = 10;
 
 	/**
 	 * How many documents with their owners one request of the check asks for, and for how
@@ -263,7 +257,7 @@ final class PaperlessApiService {
 	 * @throws PaperlessRequestException whatever failed, with the reason that the settings
 	 *                                   name: also when the request got no answer
 	 */
-	public function probe(string $url, string $token, bool $allowLocal): PaperlessStatus {
+	public function probe(string $url, #[SensitiveParameter] string $token, bool $allowLocal): PaperlessStatus {
 		return $this->probeWith($url, $token, $allowLocal)[0];
 	}
 
@@ -274,7 +268,7 @@ final class PaperlessApiService {
 	 * @return array{PaperlessStatus, int}
 	 * @throws PaperlessRequestException whatever failed, also when the request got no answer
 	 */
-	private function probeWith(string $url, string $token, bool $allowLocal): array {
+	private function probeWith(string $url, #[SensitiveParameter] string $token, bool $allowLocal): array {
 		$api = $this->apiToAsk();
 		try {
 			[$data, $version] = $this->firstDocument($url, $token, $allowLocal, $api);
@@ -305,7 +299,7 @@ final class PaperlessApiService {
 	 * @return array{array{results: array<array-key, mixed>, ...<array-key, mixed>}, ?PaperlessVersion}
 	 * @throws PaperlessRequestException whatever failed, also when the request got no answer
 	 */
-	private function firstDocument(string $url, string $token, bool $allowLocal, int $api): array {
+	private function firstDocument(string $url, #[SensitiveParameter] string $token, bool $allowLocal, int $api): array {
 		try {
 			// The test reads nothing of the document, so Paperless sends only its ID.
 			return $this->requestDocuments($url, $token, $allowLocal, [
@@ -325,10 +319,11 @@ final class PaperlessApiService {
 	 * what the results show, as /api/ui_settings/ of Paperless names it: the user of the
 	 * token and the permissions of its account and its groups. Paperless answers it only to
 	 * an account that may view its UI settings, and refuses it with HTTP 403 otherwise. The
-	 * warnings only add to a test that Paperless has passed, so the request gets one try, a short time and no place in the history of
-	 * the problems of the search; a refusal, a request without an answer, another answer
-	 * than HTTP 200 and one that isn't JSON leave the warnings unknown, but only a refusal
-	 * says that Paperless won't tell until the account may view its UI settings.
+	 * warnings only add to a test that Paperless has passed, so the request gets one try, a
+	 * short time and no place in the history of the problems of the search; a refusal, a
+	 * request without an answer, another answer than HTTP 200 and one that isn't JSON leave
+	 * the warnings unknown, but only a refusal says that Paperless won't tell until the
+	 * account may view its UI settings.
 	 *
 	 * @param int $documents how many documents the account of the token may view
 	 * @param int $api the version of the API that Paperless answered the test in
@@ -336,7 +331,7 @@ final class PaperlessApiService {
 	 *                                          say what the account may do, and whether
 	 *                                          it refused to
 	 */
-	private function findTokenWarnings(string $url, string $token, bool $allowLocal, int $documents, int $api): array {
+	private function findTokenWarnings(string $url, #[SensitiveParameter] string $token, bool $allowLocal, int $documents, int $api): array {
 		try {
 			$response = $this->client->get(
 				rtrim($url, '/') . '/api/ui_settings/',
@@ -373,7 +368,7 @@ final class PaperlessApiService {
 	 * one try, a short time and no place in the history of the problems of the search, and
 	 * one that fails finds nothing.
 	 */
-	private function hidesNamesOfOthers(string $url, string $token, bool $allowLocal, int $api): bool {
+	private function hidesNamesOfOthers(string $url, #[SensitiveParameter] string $token, bool $allowLocal, int $api): bool {
 		try {
 			[$data] = $this->requestDocuments($url, $token, $allowLocal, [
 				'ordering' => '-added',
@@ -405,7 +400,7 @@ final class PaperlessApiService {
 	 * @param non-empty-array<int, int> $ids
 	 * @param int $api the version of the API that Paperless answered the test in
 	 */
-	private function lacksNames(string $url, string $token, bool $allowLocal, string $list, array $ids, int $api): bool {
+	private function lacksNames(string $url, #[SensitiveParameter] string $token, bool $allowLocal, string $list, array $ids, int $api): bool {
 		try {
 			return array_diff($ids, array_keys($this->namesFrom($url, $token, $allowLocal, $list, $ids, withInbox: true, api: $api))) !== [];
 		} catch (Exception) {
@@ -807,7 +802,7 @@ final class PaperlessApiService {
 	 * @return array{array{results: array<array-key, mixed>, ...<array-key, mixed>}, ?PaperlessVersion}
 	 * @throws PaperlessRequestException when Paperless answers, but not with documents
 	 */
-	private function requestDocuments(string $url, string $token, bool $allowLocal, array $query, string $term = '', int $timeout = self::TIMEOUT, bool $retry = true, ?int $api = null): array {
+	private function requestDocuments(string $url, #[SensitiveParameter] string $token, bool $allowLocal, array $query, string $term = '', int $timeout = self::TIMEOUT, bool $retry = true, ?int $api = null): array {
 		if ($url === '' || $token === '') {
 			throw new UnexpectedValueException('Paperless is not configured.');
 		}
@@ -903,32 +898,7 @@ final class PaperlessApiService {
 	 * @throws Throwable the error of a request without answer
 	 */
 	public function findUsers(): array {
-		$url = $this->configService->getUrl();
-		$token = $this->configService->getToken();
-		if ($url === '' || $token === '') {
-			return [];
-		}
-
-		$users = [];
-		for ($page = 1; $page <= self::MOST_USER_PAGES; $page++) {
-			$data = $this->listFrom($url, $token, $this->configService->isLocalNetworkAllowed(), 'users', [
-				'page' => $page,
-				'page_size' => self::USERS_PAGE_SIZE,
-			]);
-			/** @psalm-suppress MixedAssignment JSON values are validated before use. */
-			foreach ($data['results'] as $user) {
-				$id = is_array($user) ? ($user['id'] ?? null) : null;
-				$name = is_array($user) ? ($user['username'] ?? null) : null;
-				if (is_int($id) && is_string($name)) {
-					$users[$id] = $name;
-				}
-			}
-			if (($data['next'] ?? null) === null) {
-				return $users;
-			}
-		}
-
-		throw PaperlessRequestException::notPaperless(sprintf('Paperless lists more than %d users.', self::USERS_PAGE_SIZE * self::MOST_USER_PAGES));
+		return $this->everyName('users', 'username');
 	}
 
 	/**
@@ -945,32 +915,47 @@ final class PaperlessApiService {
 	 * @throws Throwable the error of a request without answer
 	 */
 	public function findTags(): array {
+		return $this->everyName('tags', 'name');
+	}
+
+	/**
+	 * The names of everything in a list of Paperless, by ID, page by page by their numbers;
+	 * without the settings, none.
+	 *
+	 * @param string $list the path of the list in the API of Paperless: users or tags
+	 * @param string $field the field that holds the name of an object of the list
+	 * @return array<int, string>
+	 * @throws PaperlessRequestException when Paperless answers, but not with a list, or with
+	 *                                   more of it than the app reads
+	 * @throws Throwable the error of a request without answer
+	 */
+	private function everyName(string $list, string $field): array {
 		$url = $this->configService->getUrl();
 		$token = $this->configService->getToken();
 		if ($url === '' || $token === '') {
 			return [];
 		}
 
-		$tags = [];
-		for ($page = 1; $page <= self::MOST_TAG_PAGES; $page++) {
-			$data = $this->listFrom($url, $token, $this->configService->isLocalNetworkAllowed(), 'tags', [
+		$names = [];
+		for ($page = 1; $page <= self::MOST_NAMES_PAGES; $page++) {
+			$data = $this->listFrom($url, $token, $this->configService->isLocalNetworkAllowed(), $list, [
 				'page' => $page,
-				'page_size' => self::TAGS_PAGE_SIZE,
+				'page_size' => self::NAMES_PAGE_SIZE,
 			]);
 			/** @psalm-suppress MixedAssignment JSON values are validated before use. */
-			foreach ($data['results'] as $tag) {
-				$id = is_array($tag) ? ($tag['id'] ?? null) : null;
-				$name = is_array($tag) ? ($tag['name'] ?? null) : null;
+			foreach ($data['results'] as $object) {
+				$id = is_array($object) ? ($object['id'] ?? null) : null;
+				$name = is_array($object) ? ($object[$field] ?? null) : null;
 				if (is_int($id) && is_string($name)) {
-					$tags[$id] = $name;
+					$names[$id] = $name;
 				}
 			}
 			if (($data['next'] ?? null) === null) {
-				return $tags;
+				return $names;
 			}
 		}
 
-		throw PaperlessRequestException::notPaperless(sprintf('Paperless lists more than %d tags.', self::TAGS_PAGE_SIZE * self::MOST_TAG_PAGES));
+		throw PaperlessRequestException::notPaperless(sprintf('Paperless lists more than %d %s.', self::NAMES_PAGE_SIZE * self::MOST_NAMES_PAGES, $list));
 	}
 
 	/**
@@ -983,7 +968,7 @@ final class PaperlessApiService {
 	 * @throws PaperlessRequestException when Paperless answers, but not with a list
 	 * @throws Throwable the error of a request without answer
 	 */
-	private function namesFrom(string $url, string $token, bool $allowLocal, string $list, array $ids, bool $withInbox = false, ?int $api = null): array {
+	private function namesFrom(string $url, #[SensitiveParameter] string $token, bool $allowLocal, string $list, array $ids, bool $withInbox = false, ?int $api = null): array {
 		// Paperless-ngx 2 and 3 filter their lists by id__in; they send every field of an
 		// object, also when asked for fewer, which for a correspondent is a few hundred bytes.
 		$data = $this->listFrom($url, $token, $allowLocal, $list, [
@@ -1017,7 +1002,7 @@ final class PaperlessApiService {
 	 * @throws PaperlessRequestException when Paperless answers, but not with a list
 	 * @throws Throwable the error of a request without answer
 	 */
-	private function listFrom(string $url, string $token, bool $allowLocal, string $list, array $query, ?int $api = null): array {
+	private function listFrom(string $url, #[SensitiveParameter] string $token, bool $allowLocal, string $list, array $query, ?int $api = null): array {
 		$api ??= $this->apiToAsk();
 		$response = $this->client->get(
 			rtrim($url, '/') . '/api/' . $list . '/',
@@ -1057,7 +1042,7 @@ final class PaperlessApiService {
 	 * @param int $api the version of the API to ask for
 	 * @return array<string, mixed>
 	 */
-	private function options(string $token, bool $allowLocal, array $query, int $timeout, int $api): array {
+	private function options(#[SensitiveParameter] string $token, bool $allowLocal, array $query, int $timeout, int $api): array {
 		return [
 			'headers' => [
 				'Authorization' => 'Token ' . $token,
@@ -1195,7 +1180,7 @@ final class PaperlessApiService {
 	 * @param list<string> $secrets the token, which the history must not show
 	 * @param list<string> $terms the search terms, which the history must not show as words
 	 */
-	private function send(string $url, array $options, array $secrets, array $terms): IResponse {
+	private function send(string $url, #[SensitiveParameter] array $options, #[SensitiveParameter] array $secrets, array $terms): IResponse {
 		$started = $this->getSeconds();
 		try {
 			return $this->client->get($url, $options);

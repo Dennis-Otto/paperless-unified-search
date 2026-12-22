@@ -86,6 +86,10 @@ class Element {
 		this.children = children
 	}
 
+	scrollIntoView(options) {
+		this.scrolled = structuredClone(options)
+	}
+
 	append(...children) {
 		this.children.push(...children)
 	}
@@ -438,7 +442,7 @@ test('the messages go through the translation of Nextcloud, with their placehold
 		text: 'The request failed (HTTP {status}).',
 		vars: { status: 500 },
 		count: undefined,
-		options: { escape: false },
+		options: { escape: false, sanitize: false },
 	})
 })
 
@@ -651,6 +655,8 @@ test('a failed Clear history keeps the history and its button', async function()
 	assert.deepEqual(get('diagnostics').children, ['table'])
 	assert.equal(get('status').textContent, 'Nextcloud could not be reached. Check your connection and try again.')
 	assert.equal(get('status').classList.toString(), ERROR)
+	// The message is above the history, maybe out of the window.
+	assert.deepEqual(get('status').scrolled, { block: 'nearest' })
 })
 
 test('a page without problems has no button of the history', function() {

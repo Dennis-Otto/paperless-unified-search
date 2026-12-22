@@ -1,21 +1,21 @@
 // SPDX-FileCopyrightText: 2026 Dennis Otto
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// axe-core checks the pages of the app in Chromium against WCAG 2.1 at levels A and
-// AA, in the light and the dark theme of Nextcloud, on a laptop and on a phone. It looks
-// only into the element that holds the app's own markup, so what Nextcloud draws around
-// it doesn't count. A serious or critical violation fails the check; the others are
-// listed. On the way to each state of a page, it checks what the page does there and
-// how it looks, such as the token field that asks for the token again for another
-// server, the message of a failed save in the colour of an error, and the fields of one
-// width, and an unexpected state fails the check as well. After the pages with the
-// history of the problems of the search, it clears the history. run.sh starts it in the
-// image of Playwright, inside the network of the Compose project, after npm ci of
-// package-lock.json.
+// axe-core checks the pages of the app in Chromium against WCAG 2.1 at levels A and AA
+// (axe.mjs), in the light and the dark theme of Nextcloud, on a laptop and on a phone. It
+// looks only into the element that holds the app's own markup, so what Nextcloud draws
+// around it doesn't count. A serious or critical violation fails the check, and so does
+// an error that a script of the app throws; the other violations are listed. The dialog
+// of the app in Files is a step of flow.mjs, which opens it anyway. On the way to each
+// state of a page, it checks what the page does there and how it looks, such as the token
+// field that asks for the token again for another server, the message of a failed save in
+// the colour of an error, and the fields of one width, and an unexpected state fails the
+// check as well. After the pages with the history of the problems of the search, it
+// clears the history. run.sh starts it in the image of Playwright, inside the network of
+// the Compose project, after npm ci of package-lock.json.
 
-import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { chromium } from 'playwright-core'
+import { THEMES, seriousViolations } from './axe.mjs'
 import {
 	ALWAYS_SEARCH,
 	ALWAYS_SEARCH_SAVED,
@@ -30,13 +30,10 @@ import {
 	expectStatus,
 	expectWarning,
 	signIn,
+	watchAppScripts,
 } from './ui.mjs'
 
 const USER = process.env.E2E_USER ?? 'e2e-admin'
-const AXE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
-const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']
-const FAILING = new Set(['serious', 'critical'])
-const THEMES = ['light', 'dark']
 
 const URL_FIELD = '#paperless-unified-search-url'
 const LOCAL_NETWORK = '#paperless-unified-search-allow-local'
@@ -304,28 +301,29 @@ async function clearHistory(page) {
 	return 'Clear history: the page and its message say that no problem is recorded.'
 }
 
+// Brings the page into its state and checks it. Returns the number of its serious and
+// critical violations.
 async function check(browser, session, target, theme) {
 	const context = await browser.newContext({
 		storageState: session,
 		colorScheme: theme,
 		...target.size.options,
 	})
+	const expectNoErrors = watchAppScripts(context)
 	try {
 		const page = await context.newPage()
 		await page.goto(`${BASE_URL}${target.path}`)
 		await page.locator(target.scope).waitFor()
 		await target.prepare(page)
 		await page.waitForLoadState('networkidle')
-		await page.evaluate(AXE)
-		const results = await page.evaluate(
-			({ scope, tags }) => window.axe.run(scope, {
-				runOnly: { type: 'tag', values: tags },
-				resultTypes: ['violations'],
-			}),
-			{ scope: target.scope, tags: WCAG_TAGS },
-		)
+		const failing = await seriousViolations(page, target.scope, theme, target.name)
 		// What the page does after the check, such as a line for the log.
-		return { ...results, note: await target.after?.(page, theme) }
+		const note = await target.after?.(page, theme)
+		if (note) {
+			console.log(note)
+		}
+		expectNoErrors()
+		return failing
 	} finally {
 		await context.close()
 	}
@@ -337,21 +335,7 @@ try {
 	const session = await signIn(browser, USER)
 	for (const target of PAGES) {
 		for (const theme of THEMES) {
-			const { violations, passes, note } = await check(browser, session, target, theme)
-			const failing = violations.filter((violation) => FAILING.has(violation.impact))
-			failures += failing.length
-			console.log(`axe-core, ${target.name}, ${theme} theme: ${passes.length} rule(s) passed, ${violations.length} violated, ${failing.length} of them serious or critical`)
-			for (const violation of violations) {
-				console.log(`  ${violation.impact} ${violation.id}: ${violation.help} (${violation.helpUrl})`)
-				for (const node of violation.nodes) {
-					console.log(`    ${node.target.join(' ')}`)
-					console.log(`      ${node.html}`)
-					console.log(`      ${node.failureSummary.replaceAll('\n', '\n      ')}`)
-				}
-			}
-			if (note) {
-				console.log(note)
-			}
+			failures += await check(browser, session, target, theme)
 		}
 	}
 } finally {

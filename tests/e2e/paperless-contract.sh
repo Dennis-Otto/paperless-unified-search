@@ -4,7 +4,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # The contract tests against a real Paperless-ngx, which the job "paperless" of
-# .github/workflows/e2e.yml runs for each line of Paperless every week: the other tests
+# .github/workflows/e2e.yml runs for each line of Paperless every week, and in a pull
+# request that changes the app or the mock: the other tests
 # answer with the mock of Paperless, which says only what we think Paperless says. This
 # script starts the Paperless of the line, Redis, Nextcloud with the app and the mock of
 # compose.yaml, whose container runs assert_contract.py in the network of the project:
@@ -46,9 +47,9 @@ export PAPERLESS_SECRET_KEY
 # Git Bash on Windows: keep the paths in the container of the mock as they are.
 export MSYS2_ARG_CONV_EXCL="/mock/${MSYS2_ARG_CONV_EXCL:+;${MSYS2_ARG_CONV_EXCL}}"
 
-# The version of the API, the fields of a result, those of the newest documents of the
-# dashboard and those of the owners of the documents that occ check reads, which the app
-# asks for, and the words that it takes for a refused document, from its code, so that the
+# The version of the API and the fields of the documents that the app asks for, by what it
+# reads them for (FIELDS of parity.py), and the words that it takes for a refused document
+# and for a host name that Paperless doesn't allow, from its code, so that the
 # contract checks what the app sends and reads. The app asks Paperless-ngx 3, which names
 # version 10 of its API, for the newest version that the app knows, and Paperless-ngx 2
 # for the oldest, as it asks every Paperless before it named its version.
@@ -67,20 +68,24 @@ if [[ "${PAPERLESS}" == 3 ]]; then
 else
 	ACCEPT="${OLDEST_ACCEPT}"
 fi
-FIELDS="$(sed -n "s/^[[:space:]]*private const SEARCH_FIELDS = '\([^']*\)';.*/\1/p" "${SERVICE}")"
-RECENT_FIELDS="$(sed -n "s/^[[:space:]]*private const RECENT_FIELDS = '\([^']*\)';.*/\1/p" "${SERVICE}")"
-OWNER_FIELDS="$(sed -n "s/^[[:space:]]*private const OWNER_FIELDS = '\([^']*\)';.*/\1/p" "${SERVICE}")"
-UNKNOWN_DOCUMENT="$(sed -n "s/^[[:space:]]*private const UNKNOWN_DOCUMENT = '\([^']*\)';.*/\1/p" "${SERVICE}")"
-HIDDEN_DOCUMENT="$(sed -n "s/^[[:space:]]*private const HIDDEN_DOCUMENT = '\([^']*\)';.*/\1/p" "${SERVICE}")"
-if [[ -z "${FIELDS}" || -z "${RECENT_FIELDS}" || -z "${OWNER_FIELDS}" || -z "${UNKNOWN_DOCUMENT}" || -z "${HIDDEN_DOCUMENT}" ]]; then
-	echo "${SERVICE} has no constant SEARCH_FIELDS, RECENT_FIELDS, OWNER_FIELDS, UNKNOWN_DOCUMENT or HIDDEN_DOCUMENT, which the contract reads." >&2
-	exit 1
-fi
-DISALLOWED_HOST_PAGE="$(sed -n "s/^[[:space:]]*private const DISALLOWED_HOST_PAGE = '\([^']*\)';.*/\1/p" "${REQUEST_EXCEPTION}")"
-if [[ -z "${DISALLOWED_HOST_PAGE}" ]]; then
-	echo "${REQUEST_EXCEPTION} has no constant DISALLOWED_HOST_PAGE, which the contract reads." >&2
-	exit 1
-fi
+# The variables of assert_contract.py that hold a text of the code of the app, each named
+# as its constant.
+texts=()
+# Adds the text of the constants $2 and further of the file $1.
+read_texts() {
+	local file="$1" name text
+	shift
+	for name in "$@"; do
+		text="$(sed -n "s/^[[:space:]]*private const ${name} = '\([^']*\)';.*/\1/p" "${file}")"
+		if [[ -z "${text}" ]]; then
+			echo "${file} has no constant ${name} with a text, which the contract reads." >&2
+			exit 1
+		fi
+		texts+=(--env "${name}=${text}")
+	done
+}
+read_texts "${SERVICE}" SEARCH_FIELDS RECENT_FIELDS OWNER_FIELDS NEW_FIELDS MATCH_FIELDS NAMES_CHECK_FIELDS UNKNOWN_DOCUMENT HIDDEN_DOCUMENT
+read_texts "${REQUEST_EXCEPTION}" DISALLOWED_HOST_PAGE
 
 cleanup() {
 	status=$?
@@ -125,12 +130,7 @@ phase "Check the contract with Paperless-ngx ${PAPERLESS}"
 "${COMPOSE[@]}" exec -T \
 	--env "ACCEPT=${ACCEPT}" \
 	--env "OLDEST_ACCEPT=${OLDEST_ACCEPT}" \
-	--env "FIELDS=${FIELDS}" \
-	--env "RECENT_FIELDS=${RECENT_FIELDS}" \
-	--env "OWNER_FIELDS=${OWNER_FIELDS}" \
-	--env "UNKNOWN_DOCUMENT=${UNKNOWN_DOCUMENT}" \
-	--env "HIDDEN_DOCUMENT=${HIDDEN_DOCUMENT}" \
-	--env "DISALLOWED_HOST_PAGE=${DISALLOWED_HOST_PAGE}" \
+	"${texts[@]}" \
 	--env "LINE=${PAPERLESS}" \
 	paperless-mock python /mock/assert_contract.py | tee -a "${SUMMARY}"
 phase "The contract holds"

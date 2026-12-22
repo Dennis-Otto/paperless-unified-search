@@ -15,21 +15,20 @@ namespace OCA\PaperlessUnifiedSearch\Model;
  */
 final class AlertProgress {
 	/**
+	 * Each of the waiting documents has its title, the moment that the job first saw it, the
+	 * ID of its owner in Paperless, if any, and, while its file is there but the copy of a user
+	 * with tags is not, the moment that the job first saw the file.
+	 *
 	 * @param string $server the hash of the address of the server, whose IDs these are
 	 * @param ?int $lastSeen the highest ID of a document that the job has seen, null before
 	 *                       Paperless first told
 	 * @param int $checkedAt the moment that Paperless last answered which documents are new
-	 * @param array<int, array{title: string, since: int, owner?: int}> $waiting the new
-	 *                                                                           documents without a
-	 *                                                                           file yet, by ID,
-	 *                                                                           highest first, with
-	 *                                                                           the moment that the
-	 *                                                                           job first saw each,
-	 *                                                                           and the ID of the
-	 *                                                                           owner in Paperless
-	 *                                                                           of those with one
+	 * @param array<int, array{title: string, since: int, owner?: int, arrived?: int}> $waiting the new documents that nobody heard about yet, by ID, highest first
 	 * @param int $failures how many runs failed since Paperless last answered them all
 	 * @param int $restingUntil the moment before which no run asks Paperless, 0 for none
+	 * @param array<int, int> $missing the moment that the job first missed each ID that
+	 *                                 Paperless skipped below the highest one, as while
+	 *                                 another of its workers still adds that document
 	 */
 	public function __construct(
 		public readonly string $server,
@@ -38,6 +37,7 @@ final class AlertProgress {
 		public readonly array $waiting = [],
 		public readonly int $failures = 0,
 		public readonly int $restingUntil = 0,
+		public readonly array $missing = [],
 	) {
 	}
 
@@ -61,8 +61,19 @@ final class AlertProgress {
 			/** @psalm-suppress MixedAssignment The title is checked before use. */
 			$title = is_array($document) ? $document['title'] ?? null : null;
 			$owner = self::numberOf($document, 'owner');
+			$arrived = self::numberOf($document, 'arrived');
 			if ($id !== null && $since !== null && is_string($title)) {
-				$waiting[$id] = ['title' => $title, 'since' => $since] + ($owner !== null ? ['owner' => $owner] : []);
+				$waiting[$id] = ['title' => $title, 'since' => $since] + ($owner !== null ? ['owner' => $owner] : []) + ($arrived !== null ? ['arrived' => $arrived] : []);
+			}
+		}
+
+		$missing = [];
+		/** @psalm-suppress MixedAssignment Every ID is checked before use. */
+		foreach (is_array($stored['missing'] ?? null) ? $stored['missing'] : [] as $gap) {
+			$id = self::numberOf($gap, 'id');
+			$since = self::numberOf($gap, 'since');
+			if ($id !== null && $since !== null) {
+				$missing[$id] = $since;
 			}
 		}
 
@@ -73,6 +84,7 @@ final class AlertProgress {
 			$waiting,
 			self::numberOf($stored, 'failures') ?? 0,
 			self::numberOf($stored, 'restingUntil') ?? 0,
+			$missing,
 		);
 	}
 
@@ -104,15 +116,21 @@ final class AlertProgress {
 	}
 
 	/**
-	 * The progress as the settings store it: the documents as a list, since JSON would turn
-	 * the keys of a list that isn't numbered from 0 into text.
+	 * The progress as the settings store it: the documents and the missing IDs as lists, since
+	 * JSON would turn the keys of a list that isn't numbered from 0 into text.
 	 *
-	 * @return array{server: string, lastSeen: ?int, checkedAt: int, waiting: list<array{id: int, title: string, since: int, owner?: int}>, failures: int, restingUntil: int}
+	 * @return array{server: string, lastSeen: ?int, checkedAt: int, waiting: list<array{id: int, title: string, since: int, owner?: int, arrived?: int}>, failures: int, restingUntil: int, missing?: list<array{id: int, since: int}>}
 	 */
 	public function toStored(): array {
 		$waiting = [];
 		foreach ($this->waiting as $id => $document) {
-			$waiting[] = ['id' => $id, 'title' => $document['title'], 'since' => $document['since']] + (isset($document['owner']) ? ['owner' => $document['owner']] : []);
+			$waiting[] = ['id' => $id, 'title' => $document['title'], 'since' => $document['since']]
+				+ (isset($document['owner']) ? ['owner' => $document['owner']] : [])
+				+ (isset($document['arrived']) ? ['arrived' => $document['arrived']] : []);
+		}
+		$missing = [];
+		foreach ($this->missing as $id => $since) {
+			$missing[] = ['id' => $id, 'since' => $since];
 		}
 
 		return [
@@ -122,6 +140,6 @@ final class AlertProgress {
 			'waiting' => $waiting,
 			'failures' => $this->failures,
 			'restingUntil' => $this->restingUntil,
-		];
+		] + ($missing !== [] ? ['missing' => $missing] : []);
 	}
 }

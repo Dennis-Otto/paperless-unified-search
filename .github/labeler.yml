@@ -3,22 +3,61 @@
 "area: settings":
   - changed-files:
       - any-glob-to-any-file:
-          - lib/Controller/SettingsController.php
+          - lib/BackgroundJob/**
+          - lib/Command/**
+          - lib/Controller/**
+          - lib/Notification/**
           - lib/Settings/**
-          - lib/Service/ConfigService.php
+          - lib/SetupCheck/**
           - lib/Model/PublicConfig.php
+          - lib/Model/TokenWarning.php
+          - lib/Service/ConfigService.php
+          - lib/Service/NewDocumentAlerts.php
+          - lib/Service/SavedSearches.php
+          - lib/Service/SearchAccountSetup.php
+          - lib/Service/SettingsMessages.php
+          - js/personal.js
           - js/settings.js
           - css/settings.css
-          - templates/settings.php
+          - templates/**
+          - tests/Unit/BackgroundJob/**
+          - tests/Unit/Command/**
           - tests/Unit/Controller/**
+          - tests/Unit/Notification/**
+          - tests/Unit/Settings/**
+          - tests/Unit/SetupCheck/**
+          - tests/js/personal.test.mjs
+          - tests/js/settings.test.mjs
 "area: search":
   - changed-files:
       - any-glob-to-any-file:
+          - lib/Dashboard/**
+          - lib/Listener/**
+          - lib/Reference/**
           - lib/Search/**
           - lib/Service/PaperlessApiService.php
+          - lib/Service/PaperlessNames.php
+          - lib/Service/RecentDocuments.php
+          - lib/Service/SearchExplainer.php
+          - lib/Service/SearchRest.php
+          - js/files.js
+          - css/files.css
+          - tests/Unit/Dashboard/**
+          - tests/Unit/Listener/**
+          - tests/Unit/Reference/**
           - tests/Unit/Search/**
+          - tests/js/files.test.mjs
 "area: files":
   - changed-files:
       - any-glob-to-any-file:
+          - lib/Service/ArchiveShares.php
+          - lib/Service/DocumentOwners.php
+          - lib/Service/FilePictures.php
           - lib/Service/NextcloudFileLocator.php
+          - lib/Service/TrustedMounts.php
+          - lib/Service/UserTags.php
+          - tests/Unit/Service/ArchiveShares*
+          - tests/Unit/Service/DocumentOwners*
           - tests/Unit/Service/NextcloudFileLocator*
+          - tests/Unit/Service/TrustedMounts*
+          - tests/Unit/Service/UserTags*

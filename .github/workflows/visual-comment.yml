@@ -185,7 +185,7 @@ jobs:
           folder = sys.argv[1]
           # Only what a report of tests/e2e/visual-compare.mjs may hold; anything else
           # is left out.
-          path_pattern = re.compile(r"^(?!.*(^|/)\.\.?(/|$))[A-Za-z0-9_.][A-Za-z0-9._/-]*\.(png|gif|jpe?g|webp|mp4)$")
+          path_pattern = re.compile(r"(?!.*(^|/)\.\.?(/|$))[A-Za-z0-9_.][A-Za-z0-9._/-]*\.(png|gif|jpe?g|webp|mp4)")
           statuses = {"changed", "new", "deleted"}
 
           def drawn(path, status, name, folder="diff"):
@@ -243,7 +243,7 @@ jobs:
                       continue
                   path, status, share = entry.get("path"), entry.get("status"), entry.get("share")
                   if (
-                      isinstance(path, str) and path_pattern.match(path)
+                      isinstance(path, str) and path_pattern.fullmatch(path)
                       and status in statuses
                       and (share is None or (isinstance(share, (int, float)) and not isinstance(share, bool) and 0 <= share <= 1))
                   ):

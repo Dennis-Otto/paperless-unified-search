@@ -266,7 +266,8 @@ test('the messages go through the translation of Nextcloud, with their placehold
 		{ text: 'Saving…', vars: undefined },
 		{ text: 'The request failed (HTTP {status}).', vars: { status: 500 } },
 	])
-	assert.ok(calls.every(({ app, options }) => app === 'paperless_unified_search' && options.escape === false))
+	// The texts go into textContent, so nothing escapes or cleans the values as HTML.
+	assert.ok(calls.every(({ app, options }) => app === 'paperless_unified_search' && options.escape === false && options.sanitize === false))
 	assert.equal(page.status.textContent, '[The request failed (HTTP 500).]')
 })
 
@@ -343,6 +344,29 @@ test('saving every document shows it as the server stored it', async function() 
 		kind: SUCCESS,
 	})
 })
+
+for (const [name, change, expected] of [
+	['a search', ({ terms }) => { terms.value = 'tag:unpaid\ntax' }, { every: false, terms: 'tag:unpaid\ntax', termsDisabled: false }],
+	['the choice of every document', async ({ every }) => { await every.click() }, { every: true, terms: ' tag:unpaid ', termsDisabled: true }],
+]) {
+	test(`${name} that the user changes while the server checks the searches stays, and the page says so`, async function() {
+		const elements = alertsSection()
+		alertsOf(elements).terms.value = ' tag:unpaid '
+		const page = load(elements, { answers: [json({ everyDocument: false, terms: ['tag:unpaid'] })] })
+
+		const clicked = save(elements)
+		await change(alertsOf(elements))
+		await clicked
+
+		assert.deepEqual(page.requests.map(({ body }) => body), [{ everyDocument: false, terms: [' tag:unpaid '] }])
+		assert.deepEqual(shownAlerts(elements), {
+			...expected,
+			button: false,
+			text: 'Saved. You get a notification about the next new documents. What you changed meanwhile is not saved yet.',
+			kind: SUCCESS,
+		})
+	})
+}
 
 test('saving nothing says that no notifications come', async function() {
 	const elements = alertsSection({ terms: 'tag:unpaid' })

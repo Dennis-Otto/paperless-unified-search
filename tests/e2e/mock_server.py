@@ -355,6 +355,26 @@ def unknown_version(accept):
     return asked is not None and not (asked[1].isdigit() and OLDEST_API_VERSION <= int(asked[1]) <= NEWEST_API_VERSION)
 
 
+def user_of(user, username):
+    """A user of Paperless with every field that Paperless-ngx sends of one."""
+    return {
+        "id": user,
+        "username": username,
+        "email": "",
+        "password": "**********",
+        "first_name": "",
+        "last_name": "",
+        "date_joined": "2026-08-01T08:00:00.000000+02:00",
+        "is_staff": user == 1,
+        "is_active": True,
+        "is_superuser": user == 1,
+        "groups": [],
+        "user_permissions": [],
+        "inherited_permissions": [],
+        "is_mfa_enabled": False,
+    }
+
+
 def sent(document, fields, rank):
     """A document as an answer sends it: the fields that the request names and, as the
     place in the ranking of a search if it is one, the excerpt, with all that Paperless
@@ -548,9 +568,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(406, {"detail": 'Invalid version in "Accept" header.'})
             return
         token = self.headers.get("Authorization", "").removeprefix("Token ")
-        query = parse_qs(urlparse(self.path).query)
-        if method == "GET" and path == "/api/users/" and "username__iexact" not in query and token in ACCOUNTS:
-            self._users(query)
+        if method == "GET" and path == "/api/users/" and token in ACCOUNTS:
+            self._users(parse_qs(urlparse(self.path).query))
             return
         if path != "/api/token/" and token != SUPERUSER_TOKEN:
             self._json(401 if token not in ACCOUNTS else 403, {"detail": "You do not have permission to perform this action."})
@@ -559,13 +578,9 @@ class Handler(BaseHTTPRequestHandler):
         self.versioned = True
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"null")
         with _set_up_lock:
-            if method == "GET" and path == "/api/workflows/":
+            if method == "GET":
                 workflows = [{"id": workflow, **body} for workflow, body in sorted(_workflows.items())]
                 self._json(200, {"count": len(workflows), "next": None, "previous": None, "all": [workflow["id"] for workflow in workflows], "results": workflows})
-            elif method == "GET":
-                name = parse_qs(urlparse(self.path).query).get("username__iexact", [""])[0].lower()
-                users = [{"id": user, "username": username, "is_superuser": user == 1} for user, username in sorted(USERS.items()) if username.lower() == name]
-                self._json(200, {"count": len(users), "next": None, "previous": None, "all": [user["id"] for user in users], "results": users})
             elif method == "DELETE":
                 kind, _, identifier = path.removeprefix("/api/").rstrip("/").partition("/")
                 store = USERS if kind == "users" else _workflows
@@ -580,7 +595,7 @@ class Handler(BaseHTTPRequestHandler):
                 user = max(USERS) + 1
                 USERS[user] = body["username"]
                 _passwords[body["username"]] = body["password"]
-                self._json(201, {"id": user, "username": body["username"], "is_superuser": False, "user_permissions": body["user_permissions"]})
+                self._json(201, {**user_of(user, body["username"]), "user_permissions": body["user_permissions"]})
             elif path == "/api/token/":
                 if _passwords.get(body.get("username")) != body.get("password"):
                     self._json(400, {"non_field_errors": ["Unable to log in with provided credentials."]})
@@ -597,13 +612,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, {"result": "OK"})
 
     def _users(self, parameters):
-        """A page of the users of Paperless with every field of a user, as Paperless-ngx sends
-        them to an account that may view users, as both accounts of the mock may."""
+        """A page of the users of Paperless, or of the one with the name of username__iexact in
+        any case, as Paperless-ngx lists them to an account that may view users, as both
+        accounts of the mock may."""
         self.versioned = True
         size = number(parameters, "page_size", DEFAULT_PAGE_SIZE)
         page = number(parameters, "page", 1)
+        name = parameters.get("username__iexact", [None])[0]
         with _set_up_lock:
-            users = sorted(USERS.items())
+            users = [(user, username) for user, username in sorted(USERS.items()) if name is None or username.lower() == name.lower()]
         if size is None or page is None or (page - 1) * size >= max(len(users), 1):
             self._json(404, {"detail": "Invalid page."})
             return
@@ -612,31 +629,12 @@ class Handler(BaseHTTPRequestHandler):
         def link(number):
             return f"http://{self.headers.get('Host')}/api/users/?" + urlencode({"page": number, "page_size": size})
 
-        results = [
-            {
-                "id": user,
-                "username": username,
-                "email": "",
-                "password": "**********",
-                "first_name": "",
-                "last_name": "",
-                "date_joined": "2026-08-01T08:00:00.000000+02:00",
-                "is_staff": user == 1,
-                "is_active": True,
-                "is_superuser": user == 1,
-                "groups": [],
-                "user_permissions": [],
-                "inherited_permissions": [],
-                "is_mfa_enabled": False,
-            }
-            for user, username in users[start:start + size]
-        ]
         self._json(200, {
             "count": len(users),
             "next": link(page + 1) if start + size < len(users) else None,
             "previous": link(page - 1) if page > 1 else None,
             "all": [user for user, _ in users],
-            "results": results,
+            "results": [user_of(user, username) for user, username in users[start:start + size]],
         })
 
     def _list(self, names, parameters, *, tags=False):

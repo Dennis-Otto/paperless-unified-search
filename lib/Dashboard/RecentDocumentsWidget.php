@@ -21,10 +21,10 @@ use OCA\PaperlessUnifiedSearch\Service\PlainText;
 use OCA\PaperlessUnifiedSearch\Service\RecentDocuments;
 use OCA\PaperlessUnifiedSearch\Service\UserTags;
 use OCP\AppFramework\Utility\ITimeFactory;
-use OCP\Dashboard\IAPIWidgetV2;
 use OCP\Dashboard\IButtonWidget;
 use OCP\Dashboard\IConditionalWidget;
 use OCP\Dashboard\IIconWidget;
+use OCP\Dashboard\IReloadableWidget;
 use OCP\Dashboard\Model\WidgetButton;
 use OCP\Dashboard\Model\WidgetItem;
 use OCP\Dashboard\Model\WidgetItems;
@@ -42,9 +42,10 @@ use Throwable;
  * phones: the documents that Paperless added last, newest first, each with the preview
  * of its file, the day that Paperless added it, its correspondent, its type and its tags.
  * As in the search, a user sees only the documents whose file of the archive account they
- * can open. Nextcloud draws the widget from its items alone, so it needs no script.
+ * can open. Nextcloud draws the widget from its items alone, so it needs no script, and asks
+ * for them again while the dashboard stays open.
  */
-final class RecentDocumentsWidget implements IAPIWidgetV2, IIconWidget, IButtonWidget, IConditionalWidget {
+final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IButtonWidget, IConditionalWidget {
 	public const ID = AppConstants::APP_ID . '-recent';
 
 	/**
@@ -59,6 +60,13 @@ final class RecentDocumentsWidget implements IAPIWidgetV2, IIconWidget, IButtonW
 	 * a user waiting for each of the pages in turn.
 	 */
 	private const PAGING_SECONDS = 5;
+
+	/**
+	 * The seconds after which an open dashboard asks for the documents again. All of them
+	 * together ask Paperless at most once a minute, as RecentDocuments keeps its answer, but
+	 * each costs Nextcloud a search of the files of its user, which needn't come as often.
+	 */
+	private const RELOAD_SECONDS = 300;
 
 	/** @psalm-suppress PossiblyUnusedMethod */
 	public function __construct(
@@ -119,6 +127,14 @@ final class RecentDocumentsWidget implements IAPIWidgetV2, IIconWidget, IButtonW
 	}
 
 	public function load(): void {
+	}
+
+	/**
+	 * A dashboard that stays open all day, such as the start page of a browser, shows the
+	 * documents that Paperless adds meanwhile without a reload of the page.
+	 */
+	public function getReloadInterval(): int {
+		return self::RELOAD_SECONDS;
 	}
 
 	/**

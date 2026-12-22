@@ -25,6 +25,7 @@ use OCA\PaperlessUnifiedSearch\Tests\Unit\Files;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\MemoryCache;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Owners;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\Dashboard\IReloadableWidget;
 use OCP\Dashboard\Model\WidgetButton;
 use OCP\Files\File;
 use OCP\Files\Folder;
@@ -118,6 +119,17 @@ final class RecentDocumentsWidgetTest extends TestCase {
 		// Nextcloud draws the widget from its items: it loads no script.
 		$widget->load();
 		self::assertSame([], $this->requests);
+	}
+
+	/**
+	 * Nextcloud asks a widget for its items again only when it says after how many seconds: a
+	 * dashboard that stays open shows the documents that Paperless added meanwhile.
+	 */
+	public function testAnOpenDashboardAsksAgainEveryFiveMinutes(): void {
+		$widget = $this->widget($this->paperless());
+
+		self::assertInstanceOf(IReloadableWidget::class, $widget);
+		self::assertSame(300, $widget->getReloadInterval());
 	}
 
 	/**
