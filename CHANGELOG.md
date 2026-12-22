@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.9.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.8.3...v1.9.0) (2026-12-22)
+
+### Features
+
+- **Every document without a file:** `occ paperless_unified_search:check --all` names each document of Paperless that has no file in Nextcloud, not only the first ten. The check also names the files whose document Paperless no longer shows, such as one that was deleted there, which it only counted before.
+
+### Bug fixes
+
+- **Notifications about new documents** no longer miss a document. When Paperless Sync lets a user see only the documents with some tags, it writes their copy after the file of the archive account; when the job ran in between, that user never heard about the document. Now it waits for the copy, for an hour at most. And when Paperless works on several documents at once, one that it finishes after a later one now counts as new too.
+- **Fewer requests to Paperless** on a Nextcloud without a memory cache, and in cron where only the web has APCu: a search over several pages asked Paperless for its users, its tags and the same names again for each page, and the job of the notifications for each user. Now one search, and one run of the job, asks for each of them once.
+- **Saving another Paperless server** removes the stored API token before it stores the new address. Should the save fail halfway, the new server never gets the token of the old one.
+- After you save a working API token, **New in Paperless** on the dashboard asks Paperless at once, instead of saying for up to a minute more that Paperless can't be reached.
+- **A shared folder whose name holds braces,** such as `{Taxes}`, no longer stops the setup check of the administration overview with an error. The overview now shows the name of each shared folder as it is written.
+- **Saved searches:** what you type while Nextcloud saves the searches of your notifications stays in the field instead of being replaced by the answer, and the page says that it isn't saved yet.
+- **Similar documents:** the dialog of **Find similar documents in Paperless** shows the name of a file as it is, also one such as `Costs <2026> & more [P412].pdf`, whose `<2026>` was missing. It no longer calls the error page of a proxy the maintenance mode of Nextcloud, and the keyboard stays in the dialog after **Show more** and **Try again**.
+- **Search problems:** when **Clear history** fails, the settings scroll to the message that says why.
+- **Languages:** the formal German of a notification addresses you as *Sie*, the warning of the overview about an archive shared with write permission reads right in English and German, and Dutch, French, Spanish and Chinese have a few better words.
+
 ## [1.8.3](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.8.2...v1.8.3) (2026-12-21)
 
 ### Bug fixes
