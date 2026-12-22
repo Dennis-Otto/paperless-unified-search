@@ -29,7 +29,7 @@ Nextcloud nimmt den Katalog der Sprache eines Kontos und die englischen Texte de
 
 ## Wo die Texte sind
 
-- **`l10n/<language>.json`**, etwa `l10n/fr.json`: die Texte, die PHP zeigt, in der Suche und ihren Treffern, im Widget *Neu in Paperless* des Dashboards, in den persönlichen und den Verwaltungseinstellungen und in den Warnungen der Übersicht. Korrigiere die Texte hier.
+- **`l10n/<language>.json`**, etwa `l10n/fr.json`: die Texte, die PHP zeigt, in der Suche und ihren Treffern, im Widget *Neu in Paperless* des Dashboards, in den persönlichen und den Administrationseinstellungen und in den Warnungen der Übersicht. Korrigiere die Texte hier.
 - **`l10n/<language>.js`**: dieselben Texte für den Browser, der die Meldungen der Einstellungen zeigt. Ein Befehl schreibt sie aus der `.json`; bearbeite sie nie von Hand.
 - **`appinfo/info.xml`**: der Eintrag im App Store, `<summary lang="fr">` mit einer Zeile und `<description lang="fr">` mit der Seite der App in Markdown. Der App Store liest ihn mit jedem Release. Die Website hat nur Seiten auf Englisch und Deutsch, also verlinkt die Beschreibung einer anderen Sprache die englische Dokumentation.
 

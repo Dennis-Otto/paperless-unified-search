@@ -6,7 +6,7 @@ description: "How Paperless Unified Search compares with Full text search and El
 
 [← README](https://github.com/Dennis-Otto/paperless-unified-search) · [Configure](configure.md) · [Architecture](architecture.md) · [Roadmap](roadmap.md)
 
-Paperless-ngx recognizes the text of every document and keeps an index of its words. Two ways bring that into Nextcloud's search: ask the index of Paperless, as Paperless Unified Search does, or let Nextcloud build a second index of the synchronized files. This page compares the two, and every app that does one of them, as of October 2026, after the descriptions of the apps in the Nextcloud App Store and their documentation. A correction is welcome as an [issue](https://github.com/Dennis-Otto/paperless-unified-search/issues).
+Paperless-ngx recognizes the text of every document and keeps an index of its words. Two ways bring that into Nextcloud's search: ask the index of Paperless, as Paperless Unified Search does, or let Nextcloud build a second index of the synchronized files. This page compares the two, and every app that does one of them, as of December 2026, after the descriptions of the apps in the Nextcloud App Store and their documentation. A correction is welcome as an [issue](https://github.com/Dennis-Otto/paperless-unified-search/issues).
 
 ## One index or two
 
@@ -35,7 +35,7 @@ They need an Elasticsearch server, with its own memory, updates and backups, and
 
 ### The Paperless integration
 
-The app [Paperless](https://apps.nextcloud.com/apps/integration_paperless) of Nextcloud adds an action to Files that uploads a file to Paperless. It has no search: [its issue #10](https://github.com/nextcloud/integration_paperless/issues/10) asks for exactly what Paperless Unified Search does. Its latest release supports Nextcloud 28 to 32. [Paperless Sync](https://github.com/Dennis-Otto/paperless-sync) also uploads files to Paperless, from an inbox folder in Nextcloud.
+The app [Paperless](https://apps.nextcloud.com/apps/integration_paperless) of Nextcloud adds an action to Files that uploads a file to Paperless. It has no search: [its issue #10](https://github.com/nextcloud/integration_paperless/issues/10) asks for exactly what Paperless Unified Search does. [Paperless Sync](https://github.com/Dennis-Otto/paperless-sync) also uploads files to Paperless, from an inbox folder in Nextcloud.
 
 ### Context Chat
 

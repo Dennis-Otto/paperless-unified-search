@@ -33,13 +33,27 @@ Two choices, both on at first, say what else changes in Paperless. Each only add
 - **Let it view each new document** adds the workflow *Nextcloud search: view new documents*, with the trigger *Document Added* and an action *Assignment* that gives the account the permission to view, as under [Its documents](#its-documents).
 - **Let it view what Paperless has** adds the account to the permission to view of every document, correspondent, document type and tag that Paperless has, as the bulk editor does with **Merge with existing permissions** on.
 
-A user `nextcloud-search` that Paperless has already stays as it is: save the settings with its token, or delete the user in Paperless and try again. Paperless gives a name to one workflow alone, so a workflow *Nextcloud search: view new documents*, such as the one of an earlier set-up whose user you deleted, stays as it is too, and the set-up stops before it changes anything: delete the workflow in Paperless as well, or turn off **Let it view each new document**. A set-up that fails halfway removes the user and the workflow again, so that a second try starts afresh; when Paperless refuses that as well, the message names the user or the workflow that remains. Correspondents, types and tags that someone adds later in the web interface of Paperless still need the account in the **Default View Permissions** of that person, as [below](#the-names-of-correspondents-types-and-tags) says. Paperless takes new permissions into the index of its search a moment later, so right after the set-up a search may find a few documents less for some seconds. Paperless-ngx 2 with its default database, SQLite, updates the documents of each change of permissions in a task of its own and fails a change that comes meanwhile; the set-up then makes that change again after a pause, up to five times within a quarter of a minute, before it gives up. `occ paperless_unified_search:setup --create-account` does the same in a script ([Set up the app](reference.md#set-up-the-app)). With **Let it view what Paperless has**, Paperless changes the permissions of each document before it answers, so in an archive of tens of thousands of documents the set-up can take minutes, longer than a reverse proxy in front of Nextcloud waits by default (60 seconds with nginx). The page then shows a network error while the set-up goes on; reload it before you try again, as the account may exist by then. Use `occ` for such an archive, which no proxy cuts off, or raise the timeout of the proxy.
+Good to know:
+
+- **What Paperless has already stays as it is.** When it has a user `nextcloud-search`, save the settings with the token of that user, or delete the user in Paperless and try again. The same holds for a workflow *Nextcloud search: view new documents*, such as the one of an earlier set-up whose user you deleted: delete it as well, or turn off **Let it view each new document**. The set-up stops before it changes anything.
+- **A set-up that fails halfway** removes the user and the workflow again, so that a second try starts afresh. When Paperless refuses that as well, the message names what remains.
+- **New correspondents, types and tags** that someone adds later in the web interface of Paperless still need the account in the **Default View Permissions** of that person, as [below](#the-names-of-correspondents-types-and-tags) says.
+- **Right after the set-up,** a search may find a few documents less for some seconds, until Paperless has the new permissions in the index of its search.
+- **A large archive takes minutes,** since Paperless changes the permissions of each document before it answers, longer than a reverse proxy in front of Nextcloud waits by default (60 seconds with nginx). The page then shows a network error while the set-up goes on: reload it before you try again, as the account may exist by then. For tens of thousands of documents, use `occ paperless_unified_search:setup --create-account`, which no proxy cuts off ([Set up the app](reference.md#set-up-the-app)), or raise the timeout of the proxy.
+- **Paperless-ngx 2 with SQLite,** its default database, can refuse a change while it still updates the documents of the one before. The set-up then makes that change again after a pause, up to five times within a quarter of a minute.
 
 The steps below set up the same account by hand, for administrators who would rather not enter the token of a superuser in Nextcloud.
 
 ### The account
 
-As an administrator of Paperless, open **Users & Groups** and add a user, such as `nextcloud`, that is neither **Superuser** nor **Admin** (staff). Under **Permissions**, give it **View** for **Document**, **Correspondent**, **DocumentType**, **Tag**, **Note** and **UISettings**, and nothing else, as the picture of step 1 of *Configuration*, below, shows. The search reads nothing else: it asks for the documents of a term and, of each, only the ID, the title, the date, the IDs of its correspondent, its type, its tags and its owner, and the excerpt around the term, or the words of the note that the term matched; for the names of these correspondents, types and tags, which the results show; and, when the connection is tested, for what the account may do, which Paperless tells only an account that may view its UI settings. When [Paperless Sync gives each user the documents that they own](troubleshooting.md#paperless-sync-gives-each-user-their-own-archive), give it **View** for **User** as well: the search then reads the list of the users of Paperless and keeps only the ID and username of each, which tell whose files stand for the documents of an owner. [What each permission gives the search](#what-each-permission-gives-the-search) says what each of them does.
+As an administrator of Paperless, open **Users & Groups** and add a user, such as `nextcloud`, that is neither **Superuser** nor **Admin** (staff). Under **Permissions**, give it **View** for **Document**, **Correspondent**, **DocumentType**, **Tag**, **Note** and **UISettings**, and nothing else, as the picture of step 1 of *Configuration*, below, shows. When [Paperless Sync gives each user the documents that they own](troubleshooting.md#paperless-sync-gives-each-user-their-own-archive), give it **View** for **User** as well. [What each permission gives the search](#what-each-permission-gives-the-search) says what each of them does.
+
+The search reads nothing else:
+
+- of each document that matches a term, its ID, its title, its date, the IDs of its correspondent, its type, its tags and its owner, and the excerpt around the term, or the words of the note that matched;
+- the names of these correspondents, types and tags, which the results show;
+- in a test of the connection, what the account may do, which Paperless tells only an account that may view its UI settings;
+- with **View** for **User**, the list of the users of Paperless, of which it keeps only the ID and the username of each.
 
 ### Its documents
 
@@ -85,16 +99,22 @@ Sign in to Paperless as the account, open **My Profile** in the menu of the acco
 | **View** for **Correspondent** | Shows the correspondent of each result and of each document on the dashboard, when the account may view that correspondent | No correspondent in the results and on the dashboard, and the settings warn |
 | **View** for **DocumentType** | Shows the type of each result and of each document on the dashboard, when the account may view that type | No type in the results and on the dashboard, and the settings warn |
 | **View** for **Tag** | Shows up to two tags of each result and of each document on the dashboard, of those that the account may view, never the tag of the inbox | No tags in the results and on the dashboard, and the settings warn |
-| **View** for **User** | Reads the usernames of Paperless, once in ten minutes and at once after a save of the settings and in `occ paperless_unified_search:check`, when Paperless Sync gives each user the documents that they own: a file of the user whom Paperless Sync gives the owner of a document then stands for it ([decision 0013](decisions/0013-trust-the-files-of-each-owner.md)) | The search shows only the files of the archive account, and the settings warn while Paperless Sync gives each owner an archive |
+| **View** for **User** | Tells whose files stand for a document while Paperless Sync gives each user the documents that they own ([decision 0013](decisions/0013-trust-the-files-of-each-owner.md)) | The search shows only the files of the archive account, and the settings warn while Paperless Sync gives each owner an archive |
 | **View** for **UISettings** | Lets the test of the connection ask Paperless what the account may do, for the warnings about the token | No warnings at all, and `occ paperless_unified_search:check` says that Paperless doesn't tell |
 | **View** for **Note** | Shows the words of a note for a result that only its note matched, such as for `notes:transfer`: Paperless-ngx 3.6.2 and newer send them only with it | From Paperless-ngx 3.6.2 on, such a result shows without the words of its note, and the settings warn |
-| **Add**, **Change** or **Delete** | Nothing: the search only reads | Nothing is missing; the settings warn about any of them for documents, and about adding or changing users or changing groups, since whoever gets hold of such a token may change documents too |
+| **Add**, **Change** or **Delete** | Nothing: the search only reads | Nothing is missing. The settings warn about each for documents, and about adding or changing users and changing groups, with which an account can give itself the others |
 
 The contract tests check this table against real Paperless-ngx 2.20 and 3.x every week and in every pull request that changes the app, together with the workflow and the permissions of the steps above.
 
 To see what the search can find at most, sign in to Paperless as the account and search there: the search of Nextcloud finds the same documents, of which each user then sees those whose files they can open. A token of a superuser works as well, but whoever gets hold of it may also change and delete every document: a view-only account is the safer choice. The test of the connection says so: the settings warn below the token about an account that is a superuser or an admin, or may add, change or delete documents, and about one that may not view correspondents, document types, tags or notes, or those of the newest documents that another user owns, and [Troubleshooting](troubleshooting.md#warnings-about-the-api-token) says what to do about each warning.
 
+## Configuration
+
 --8<-- "README.md:configuration"
+
+### Paperless in your local network
+
+--8<-- "README.md:local-network"
 
 ### When the test of the connection fails
 
@@ -129,7 +149,13 @@ curl -u paperless -H 'OCS-APIRequest: true' \
   'https://cloud.example.com/ocs/v2.php/apps/files_sharing/api/v1/shares'
 ```
 
+## Works with any synchronization
+
 --8<-- "README.md:any-sync"
+
+### Tags that a user may see
+
+--8<-- "README.md:user-tags"
 
 ## Check that it works
 

@@ -8,7 +8,7 @@ Drei Dinge lassen Paperless-Dokumente in der Suche von Nextcloud erscheinen: ein
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/setting-up-the-search.de.dark.svg">
-  <img src="images/diagrams/setting-up-the-search.de.svg" alt="Die Suche einrichten: Installiere die App. Gib in den Verwaltungseinstellungen von Nextcloud die URL und das Archiv-Konto ein, und wähle Paperless läuft in meinem lokalen Netzwerk, wenn Nextcloud Paperless unter einer solchen Adresse erreicht. Verbinde dann ein Paperless-Konto, das nur lesen darf: Lass die Einstellungen es mit dem Token eines Superusers von Paperless anlegen, das nicht gespeichert wird, mit Suchkonto anlegen und speichern; oder lege das Konto und sein API-Token in Paperless-ngx an, gib das Token ein und wähle Verbindung testen und speichern. Antwortet Paperless, sind die Einstellungen gespeichert; sonst wird nichts gespeichert, und die Meldung sagt, was zu korrigieren ist. Das Archiv-Konto teilt sein Archiv nur lesend mit den Benutzern, die seine Dokumente finden dürfen, und sie finden sie unter Paperless-Dokumente in der Suche von Nextcloud, mit eingeschaltetem Verbundene Dienste durchsuchen.">
+  <img src="images/diagrams/setting-up-the-search.de.svg" alt="Die Suche einrichten: Installiere die App. Gib in den Administrationseinstellungen von Nextcloud die URL und das Archiv-Konto ein, und wähle Paperless läuft in meinem lokalen Netzwerk, wenn Nextcloud Paperless unter einer solchen Adresse erreicht. Verbinde dann ein Paperless-Konto, das nur lesen darf: Lass die Einstellungen es mit dem Token eines Superusers von Paperless anlegen, das nicht gespeichert wird, mit Suchkonto anlegen und speichern; oder lege das Konto und sein API-Token in Paperless-ngx an, gib das Token ein und wähle Verbindung testen und speichern. Antwortet Paperless, sind die Einstellungen gespeichert; sonst wird nichts gespeichert, und die Meldung sagt, was zu korrigieren ist. Das Archiv-Konto teilt sein Archiv nur lesend mit den Benutzern, die seine Dokumente finden dürfen, und sie finden sie unter Paperless-Dokumente in der Suche von Nextcloud, mit eingeschaltetem Verbundene Dienste durchsuchen.">
 </picture>
 
 <div class="pus-animation" markdown>
@@ -30,22 +30,36 @@ Die Suche fragt Paperless mit dem API-Token eines Paperless-Kontos, und Paperles
 
 Zwei Wahlen, beide anfangs an, sagen, was sich in Paperless sonst ändert. Jede fügt nur das Konto hinzu: Wer etwas ansehen oder ändern darf, behält das.
 
-- **Jedes neue Dokument ansehen lassen** fügt den Workflow *Nextcloud search: view new documents* hinzu, mit dem Auslöser *Dokument hinzugefügt* (*Document Added*) und einer Aktion *Zuweisung* (*Assignment*), die dem Konto die Berechtigung zum Ansehen gibt, wie unter [Seine Dokumente](#seine-dokumente).
-- **Alles ansehen lassen, was Paperless hat** fügt das Konto zur Berechtigung zum Ansehen jedes Dokuments, Korrespondenten, Dokumenttyps und Tags von Paperless hinzu, wie es der Massenbearbeiter mit eingeschaltetem **Mit vorhandenen Berechtigungen zusammenführen** (*Merge with existing permissions*) tut.
+- **Jedes neue Dokument ansehen lassen** fügt den Workflow *Nextcloud search: view new documents* hinzu, mit dem Auslöser *Dokument hinzugefügt* (*Document Added*) und einer Aktion *Zuordnung* (*Assignment*), die dem Konto die Berechtigung zum Ansehen gibt, wie unter [Seine Dokumente](#seine-dokumente).
+- **Alles ansehen lassen, was Paperless hat** fügt das Konto zur Berechtigung zum Ansehen jedes Dokuments, Korrespondenten, Dokumenttyps und Tags von Paperless hinzu, wie es der Massenbearbeiter mit eingeschaltetem **Mit bestehenden Berechtigungen zusammenführen** (*Merge with existing permissions*) tut.
 
-Einen Benutzer `nextcloud-search`, den Paperless schon hat, lassen die Einstellungen, wie er ist: Speichere die Einstellungen mit seinem Token, oder lösche den Benutzer in Paperless und versuche es erneut. Paperless gibt einen Namen nur einem Workflow, daher bleibt auch ein Workflow *Nextcloud search: view new documents*, wie er ist, etwa der einer früheren Einrichtung, deren Benutzer du gelöscht hast, und die Einrichtung hält an, bevor sie etwas ändert: Lösche auch den Workflow in Paperless, oder schalte **Jedes neue Dokument ansehen lassen** aus. Eine Einrichtung, die auf halbem Weg scheitert, entfernt den Benutzer und den Workflow wieder, damit ein zweiter Versuch von vorn beginnt; lehnt Paperless auch das ab, nennt die Meldung den Benutzer oder den Workflow, der bleibt. Korrespondenten, Typen und Tags, die jemand später in der Weboberfläche von Paperless anlegt, brauchen das Konto weiterhin in den **Standard-Anzeigeberechtigungen** (*Default View Permissions*) dieser Person, wie [unten](#die-namen-von-korrespondenten-typen-und-tags) steht. Paperless übernimmt neue Berechtigungen einen Moment später in den Index seiner Suche, daher findet eine Suche gleich nach der Einrichtung für einige Sekunden womöglich ein paar Dokumente weniger. Paperless-ngx 2 mit seiner Standard-Datenbank SQLite aktualisiert die Dokumente jeder Änderung der Berechtigungen in einer eigenen Aufgabe und lässt eine Änderung, die währenddessen kommt, scheitern; die Einrichtung nimmt diese Änderung dann nach einer Pause erneut vor, bis zu fünfmal innerhalb einer Viertelminute, bevor sie aufgibt. `occ paperless_unified_search:setup --create-account` tut dasselbe in einem Skript ([Die App einrichten](reference.de.md#die-app-einrichten)). Mit **Alles ansehen lassen, was Paperless hat** ändert Paperless die Berechtigungen jedes Dokuments, bevor es antwortet, daher kann die Einrichtung in einem Archiv von Zehntausenden Dokumenten Minuten dauern, länger, als ein Reverse Proxy vor Nextcloud von Haus aus wartet (60 Sekunden bei nginx). Die Seite zeigt dann einen Netzwerkfehler, während die Einrichtung weiterläuft; lade sie neu, bevor du es erneut versuchst, denn das Konto gibt es dann womöglich schon. Nimm für ein solches Archiv `occ`, das kein Proxy abbricht, oder erhöhe die Wartezeit des Proxys.
+Gut zu wissen:
+
+- **Was Paperless schon hat, bleibt, wie es ist.** Hat es einen Benutzer `nextcloud-search`, speichere die Einstellungen mit dessen Token, oder lösche den Benutzer in Paperless und versuche es erneut. Dasselbe gilt für einen Workflow *Nextcloud search: view new documents*, etwa den einer früheren Einrichtung, deren Benutzer du gelöscht hast: Lösche auch ihn, oder schalte **Jedes neue Dokument ansehen lassen** aus. Die Einrichtung hält an, bevor sie etwas ändert.
+- **Eine Einrichtung, die auf halbem Weg scheitert,** entfernt den Benutzer und den Workflow wieder, damit ein zweiter Versuch von vorn beginnt. Lehnt Paperless auch das ab, nennt die Meldung, was bleibt.
+- **Neue Korrespondenten, Typen und Tags,** die jemand später in der Weboberfläche von Paperless anlegt, brauchen das Konto weiterhin in den **Standard-Anzeigeberechtigungen** (*Default View Permissions*) dieser Person, wie [unten](#die-namen-von-korrespondenten-typen-und-tags) steht.
+- **Gleich nach der Einrichtung** findet eine Suche für einige Sekunden womöglich ein paar Dokumente weniger, bis Paperless die neuen Berechtigungen im Index seiner Suche hat.
+- **Ein großes Archiv braucht Minuten,** denn Paperless ändert die Berechtigungen jedes Dokuments, bevor es antwortet, länger, als ein Reverse Proxy vor Nextcloud von Haus aus wartet (60 Sekunden bei nginx). Die Seite zeigt dann einen Netzwerkfehler, während die Einrichtung weiterläuft: Lade sie neu, bevor du es erneut versuchst, denn das Konto gibt es dann womöglich schon. Nimm für Zehntausende Dokumente `occ paperless_unified_search:setup --create-account`, das kein Proxy abbricht ([Die App einrichten](reference.de.md#die-app-einrichten)), oder erhöhe die Wartezeit des Proxys.
+- **Paperless-ngx 2 mit SQLite,** seiner Standard-Datenbank, kann eine Änderung ablehnen, während es noch die Dokumente der vorigen aktualisiert. Die Einrichtung nimmt diese Änderung dann nach einer Pause erneut vor, bis zu fünfmal innerhalb einer Viertelminute.
 
 Die Schritte unten richten dasselbe Konto von Hand ein, für Administratoren, die das Token eines Superusers lieber nicht in Nextcloud eingeben.
 
 ### Das Konto
 
-Öffne als Administrator von Paperless **Benutzer & Gruppen** (*Users & Groups*) und füge einen Benutzer hinzu, etwa `nextcloud`, der weder **Superuser** noch **Admin** (*staff*) ist. Gib ihm unter **Berechtigungen** (*Permissions*) **Anzeigen** (*View*) für **Dokument** (*Document*), **Korrespondent** (*Correspondent*), **Dokumenttyp** (*DocumentType*), **Tag** (*Tag*), **Notiz** (*Note*) und **UI-Einstellungen** (*UISettings*) und nichts anderes, wie das Bild bei Schritt 1 der *Konfiguration* weiter unten zeigt. Die Suche liest nichts anderes: Sie fragt nach den Dokumenten zu einem Begriff und von jedem nur nach der ID, dem Titel, dem Datum, den IDs seines Korrespondenten, seines Typs, seiner Tags und seines Eigentümers und dem Ausschnitt um den Begriff oder den Wörtern der Notiz, zu der der Begriff gepasst hat; nach den Namen dieser Korrespondenten, Typen und Tags, die die Treffer zeigen; und beim Test der Verbindung danach, was das Konto darf, was Paperless nur einem Konto sagt, das seine UI-Einstellungen ansehen darf. Wenn [Paperless Sync jedem Benutzer die Dokumente gibt, die ihm gehören](troubleshooting.de.md#paperless-sync-gibt-jedem-benutzer-ein-eigenes-archiv), gib ihm auch **Anzeigen** für **Benutzer** (*User*): Die Suche liest dann die Liste der Benutzer von Paperless und behält von jedem nur die ID und den Benutzernamen, die sagen, wessen Dateien für die Dokumente eines Eigentümers stehen. [Was jede Berechtigung der Suche gibt](#was-jede-berechtigung-der-suche-gibt) sagt, was jede von ihnen bewirkt.
+Öffne als Administrator von Paperless **Benutzer & Gruppen** (*Users & Groups*) und füge einen Benutzer hinzu, etwa `nextcloud`, der weder **Superuser** noch **Admin** (*staff*) ist. Gib ihm unter **Berechtigungen** (*Permissions*) **Anzeigen** (*View*) für **Dokument** (*Document*), **Korrespondent** (*Correspondent*), **Dokumenttyp** (*DocumentType*), **Tag** (*Tag*), **Notiz** (*Note*) und **UI-Einstellungen** (*UISettings*) und nichts anderes, wie das Bild bei Schritt 1 der *Konfiguration* weiter unten zeigt. Wenn [Paperless Sync jedem Benutzer die Dokumente gibt, die ihm gehören](troubleshooting.de.md#paperless-sync-gibt-jedem-benutzer-ein-eigenes-archiv), gib ihm auch **Anzeigen** für **Benutzer** (*User*). [Was jede Berechtigung der Suche gibt](#was-jede-berechtigung-der-suche-gibt) sagt, was jede von ihnen bewirkt.
+
+Die Suche liest nichts anderes:
+
+- von jedem Dokument, das zu einem Begriff passt, seine ID, seinen Titel, sein Datum, die IDs seines Korrespondenten, seines Typs, seiner Tags und seines Eigentümers und den Ausschnitt um den Begriff, oder die Wörter der Notiz, die gepasst hat;
+- die Namen dieser Korrespondenten, Typen und Tags, die die Treffer zeigen;
+- beim Test der Verbindung, was das Konto darf, was Paperless nur einem Konto sagt, das seine UI-Einstellungen ansehen darf;
+- mit **Anzeigen** für **Benutzer** die Liste der Benutzer von Paperless, von denen sie nur die ID und den Benutzernamen behält.
 
 ### Seine Dokumente
 
 Paperless lässt einen Benutzer seine eigenen Dokumente ansehen, die ohne Eigentümer und die, deren Berechtigungen dem Benutzer oder einer seiner Gruppen das Ansehen erlauben. Dokumente eines anderen Eigentümers, etwa jedes Dokument, das ein Administrator hochlädt, brauchen die Berechtigung zum Ansehen für das Konto oder für eine Gruppe, in der es ist:
 
-- **Neue Dokumente:** Öffne **Workflows** und füge einen Workflow hinzu mit dem Auslöser *Dokument hinzugefügt* (*Document Added*) und einer Aktion *Zuweisung* (*Assignment*), die das Konto oder seine Gruppe unter **Anzeigeberechtigungen zuweisen** (*Assign view permissions*) nennt. Paperless lässt das Konto dann jedes Dokument ansehen, sobald es das Dokument hinzufügt.
+- **Neue Dokumente:** Öffne **Arbeitsabläufe** (*Workflows*) und füge einen Workflow hinzu mit dem Auslöser *Dokument hinzugefügt* (*Document Added*) und einer Aktion *Zuordnung* (*Assignment*), die das Konto oder seine Gruppe unter **Anzeigeberechtigungen zuweisen** (*Assign view permissions*) nennt. Paperless lässt das Konto dann jedes Dokument ansehen, sobald es das Dokument hinzufügt.
 - **Die Dokumente, die Paperless schon hat:** Wähle sie in der Liste der Dokumente aus und gib dem Konto mit der Massenbearbeitung unter **Berechtigungen** (*Permissions*) die Berechtigung, sie anzusehen, mit eingeschaltetem **Mit bestehenden Berechtigungen zusammenführen** (*Merge with existing permissions*), das die Berechtigungen behält, die sie schon haben.
 
 <figure markdown="span">
@@ -69,7 +83,7 @@ Die Berechtigung, Korrespondenten, Dokumenttypen und Tags anzusehen, wirkt wie d
 
 ### Sein Token
 
-Melde dich als das Konto bei Paperless an, öffne **Mein Profil** (*My Profile*) im Menü des Kontos und lege das Token mit dem Knopf neben **API Auth Token** an; der Knopf davor kopiert das Token. Ein Administrator von Paperless kann es auch in der Django-Verwaltung von Paperless unter `/admin/` bei *Auth Token* für das Konto anlegen.
+Melde dich als das Konto bei Paperless an, öffne **Mein Profil** (*My Profile*) im Menü des Kontos und lege das Token mit dem Knopf neben **API-Authentifizierungstoken** (*API Auth Token*) an; der Knopf davor kopiert das Token. Ein Administrator von Paperless kann es auch in der Django-Verwaltung von Paperless unter `/admin/` bei *Auth Token* für das Konto anlegen.
 
 <figure markdown="span">
   ![Der Dialog Edit Profile des Kontos nextcloud in Paperless-ngx: sein API Auth Token, mit den Knöpfen, die es kopieren und ein neues anlegen](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/17-paperless-token.png#only-light){ width="360" }
@@ -85,20 +99,26 @@ Melde dich als das Konto bei Paperless an, öffne **Mein Profil** (*My Profile*)
 | **Anzeigen** für **Korrespondent** | Zeigt den Korrespondenten jedes Treffers und jedes Dokuments im Dashboard, wenn das Konto diesen Korrespondenten ansehen darf | Kein Korrespondent in den Treffern und im Dashboard, und die Einstellungen warnen |
 | **Anzeigen** für **Dokumenttyp** | Zeigt den Typ jedes Treffers und jedes Dokuments im Dashboard, wenn das Konto diesen Typ ansehen darf | Kein Typ in den Treffern und im Dashboard, und die Einstellungen warnen |
 | **Anzeigen** für **Tag** | Zeigt bis zu zwei Tags jedes Treffers und jedes Dokuments im Dashboard, von denen, die das Konto ansehen darf, nie den Tag des Posteingangs | Keine Tags in den Treffern und im Dashboard, und die Einstellungen warnen |
-| **Anzeigen** für **Benutzer** (*User*) | Liest die Benutzernamen von Paperless, einmal in zehn Minuten und sofort nach dem Speichern der Einstellungen und in `occ paperless_unified_search:check`, wenn Paperless Sync jedem Benutzer die Dokumente gibt, die ihm gehören: Eine Datei des Benutzers, dem Paperless Sync den Eigentümer eines Dokuments gibt, steht dann für es ([Entscheidung 0013](decisions/0013-trust-the-files-of-each-owner.md)) | Die Suche zeigt nur die Dateien des Archiv-Kontos, und die Einstellungen warnen, solange Paperless Sync jedem Eigentümer ein Archiv gibt |
+| **Anzeigen** für **Benutzer** (*User*) | Sagt, wessen Dateien für ein Dokument stehen, solange Paperless Sync jedem Benutzer die Dokumente gibt, die ihm gehören ([Entscheidung 0013](decisions/0013-trust-the-files-of-each-owner.md)) | Die Suche zeigt nur die Dateien des Archiv-Kontos, und die Einstellungen warnen, solange Paperless Sync jedem Eigentümer ein Archiv gibt |
 | **Anzeigen** für **UI-Einstellungen** | Lässt den Test der Verbindung Paperless fragen, was das Konto darf, für die Warnungen zum Token | Gar keine Warnungen, und `occ paperless_unified_search:check` sagt, dass Paperless es nicht verrät |
 | **Anzeigen** für **Notiz** (*Note*) | Zeigt die Wörter der Notiz eines Treffers, zu dem nur seine Notiz gepasst hat, etwa bei `notes:transfer`: Paperless-ngx 3.6.2 und neuer schicken sie nur mit ihr | Ab Paperless-ngx 3.6.2 zeigt sich ein solcher Treffer ohne die Wörter seiner Notiz, und die Einstellungen warnen |
-| **Hinzufügen**, **Ändern** oder **Löschen** | Nichts: Die Suche liest nur | Es fehlt nichts; die Einstellungen warnen vor jeder davon für Dokumente und davor, Benutzer hinzuzufügen oder zu ändern oder Gruppen zu ändern, da wer ein solches Token in die Hände bekommt, auch Dokumente ändern kann |
+| **Hinzufügen**, **Ändern** oder **Löschen** | Nichts: Die Suche liest nur | Es fehlt nichts. Die Einstellungen warnen vor jeder für Dokumente und davor, Benutzer hinzuzufügen oder zu ändern und Gruppen zu ändern, womit ein Konto sich die anderen selbst geben kann |
 
 Die Vertragstests prüfen diese Tabelle jede Woche und in jedem Pull Request, der die App ändert, gegen echtes Paperless-ngx 2.20 und 3.x, zusammen mit dem Workflow und den Berechtigungen der Schritte oben.
 
 Um zu sehen, was die Suche höchstens finden kann, melde dich als das Konto bei Paperless an und suche dort: Die Suche von Nextcloud findet dieselben Dokumente, von denen jeder Benutzer dann die sieht, deren Dateien er öffnen kann. Ein Token eines Superusers funktioniert auch, aber wer es in die Hände bekommt, kann auch jedes Dokument ändern und löschen: Ein Konto, das nur ansehen darf, ist die sicherere Wahl. Der Test der Verbindung sagt es dir: Die Einstellungen warnen unter dem Token vor einem Konto, das ein Superuser oder ein Admin ist oder Dokumente hinzufügen, ändern oder löschen darf, und vor einem, das keine Korrespondenten, Dokumenttypen, Tags oder Notizen ansehen darf oder nicht die der neuesten Dokumente, die einem anderen Benutzer gehören, und die [Fehlerbehebung](troubleshooting.de.md#warnungen-zum-api-token) sagt, was bei jeder Warnung zu tun ist.
 
+## Konfiguration
+
 --8<-- "README.de.md:configuration"
+
+### Paperless in deinem lokalen Netzwerk
+
+--8<-- "README.de.md:local-network"
 
 ### Wenn der Test der Verbindung fehlschlägt
 
-**Verbindung testen und speichern** speichert die Verbindung erst, wenn Paperless antwortet, und die Meldung sagt, was fehlgeschlagen ist. Solange eine Verbindung gespeichert ist, speichert es das Archivkonto und die drei Schalter trotzdem, damit du sie ausschalten kannst, während Paperless ausgefallen ist; URL, API-Token und **Paperless läuft in meinem lokalen Netzwerk** bleiben, wie sie waren. Die [Fehlerbehebung](troubleshooting.de.md#wenn-der-test-der-verbindung-fehlschlägt) listet jede Meldung mit dem, was dagegen zu tun ist.
+**Verbindung testen und speichern** speichert die Verbindung erst, wenn Paperless antwortet, und die Meldung sagt, was fehlgeschlagen ist. Solange eine Verbindung gespeichert ist, speichert es das Archiv-Konto und die drei Schalter trotzdem, damit du sie ausschalten kannst, während Paperless ausgefallen ist; URL, API-Token und **Paperless läuft in meinem lokalen Netzwerk** bleiben, wie sie waren. Die [Fehlerbehebung](troubleshooting.de.md#wenn-der-test-der-verbindung-fehlschlägt) listet jede Meldung mit dem, was dagegen zu tun ist.
 
 --8<-- "README.de.md:languages"
 
@@ -119,7 +139,7 @@ Das Archiv-Konto entscheidet, wer welches Dokument findet: Ein Benutzer sieht ei
 - **Eine Gruppe** gibt jedem Mitglied die Dokumente auf einmal, auch denen, die später beitreten.
 - **Ein Unterordner**, etwa `Paperless/ACME`, gibt jemandem nur die Dokumente darin; Paperless Sync sortiert die Dokumente in Ordner nach Korrespondent, Typ und Jahr.
 - **Das Archiv-Konto** findet jedes Dokument ohne Freigabe. Ein Administrator von Nextcloud findet nur, was mit ihm geteilt ist, wie jeder Benutzer: Administrator zu sein öffnet keine Datei.
-- **Nur was ein Benutzer nur lesen darf, zählt:** Ein Benutzer, der eine Datei des Archivs ändern oder Dateien in ihren Ordner legen darf, findet keines der Dokumente darin, denn er könnte einer Datei die Kennung eines beliebigen Dokuments geben. Unter dem Archiv-Konto zeigen die Einstellungen, mit wem es seine Dateien teilt, etwa *Nur lesend geteilt: 1 Benutzer, 2 Gruppen.*, und warnen vor jeder Freigabe, die Änderungen erlaubt, ebenso `occ paperless_unified_search:check` und die Übersicht der Verwaltungseinstellungen.
+- **Nur was ein Benutzer nur lesen darf, zählt:** Ein Benutzer, der eine Datei des Archivs ändern oder Dateien in ihren Ordner legen darf, findet keines der Dokumente darin, denn er könnte einer Datei die Kennung eines beliebigen Dokuments geben. Unter dem Archiv-Konto zeigen die Einstellungen, mit wem es seine Dateien teilt, etwa *Nur lesend geteilt: 1 Benutzer, 2 Gruppen.*, und warnen vor jeder Freigabe, die Änderungen erlaubt, ebenso `occ paperless_unified_search:check` und die Übersicht der Administrationseinstellungen.
 
 Ein Skript teilt über die OCS-API von Nextcloud, mit einem [App-Passwort](https://docs.nextcloud.com/server/latest/user_manual/en/session_management.html#managing-devices) des Archiv-Kontos: `shareType` ist `0` für einen Benutzer und `1` für eine Gruppe, und `permissions=1` ist nur lesend.
 
@@ -129,7 +149,13 @@ curl -u paperless -H 'OCS-APIRequest: true' \
   'https://cloud.example.com/ocs/v2.php/apps/files_sharing/api/v1/shares'
 ```
 
+## Funktioniert mit jeder Synchronisierung
+
 --8<-- "README.de.md:any-sync"
+
+### Tags, die ein Benutzer sehen darf
+
+--8<-- "README.de.md:user-tags"
 
 ## Prüfen, ob es funktioniert
 

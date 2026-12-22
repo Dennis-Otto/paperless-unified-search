@@ -6,18 +6,20 @@ config:
 ---
 flowchart TB
     accTitle: The components
-    accDescr: Inside Nextcloud, the unified search calls the search provider of the app, and the administration settings call its settings page. The smart picker finds Paperless documents through the reference provider of the app, which names the search provider, and then calls the search provider as the unified search does. occ runs the commands of the app, and the overview of the administration settings runs its setup check. The search provider uses the Paperless client, the file locator and the configuration; the settings page and the commands use the Paperless client and the configuration, and the commands also the explainer, which asks the file locator. The setup check reads only the configuration. The Paperless client reaches /api/documents/ of Paperless-ngx through Nextcloud's HTTP client, the file locator looks into the folders of the users, and the configuration keeps its values in the app configuration and the token in the credentials manager.
+    accDescr: Inside Nextcloud, the unified search calls the search provider of the app, and the administration settings call its settings page. The smart picker finds Paperless documents through the reference provider of the app, which names the search provider, and then calls the search provider as the unified search does. The dashboard asks the widget of the app for the newest documents, and a background job of the app looks for new documents to notify users about. occ runs the commands of the app, and the overview of the administration settings runs its setup check. The search provider, the widget and the job use the Paperless client, the file locator and the configuration; the settings page and the commands use the Paperless client, the configuration and the explainer, which asks the file locator. The setup check reads only the configuration. The Paperless client reaches the API of Paperless-ngx through Nextcloud's HTTP client, the file locator looks into the folders of the users, and the configuration keeps its values in the app configuration and the token in the credentials manager.
 
     subgraph nextcloud ["Nextcloud"]
         search["Unified<br>search"]
         picker["Smart<br>picker"]
         page["Administration<br>settings"]
+        dashboard["Dashboard and<br>background jobs"]
         occ["occ"]
         overview["Overview of the<br>administration<br>settings"]
         subgraph app ["Paperless Unified Search"]
             reference["Reference<br>provider"]
             provider["Search<br>provider"]
             controller["Settings<br>page"]
+            newest["Widget and<br>notifications"]
             commands["Commands<br>of occ"]
             setupcheck["Setup<br>check"]
             explainer["Explainer"]
@@ -30,13 +32,14 @@ flowchart TB
         appconfig[("App<br>configuration")]
         credentials[("Credentials<br>manager")]
     end
-    paperless[("Paperless-ngx<br>/api/documents/")]
+    paperless[("Paperless-ngx")]
 
     search --> provider
     picker -. "lists" .-> reference
     reference -. "names" .-> provider
     picker --> provider
     page --> controller
+    dashboard --> newest
     occ --> commands
     overview --> setupcheck
     provider --> client
@@ -44,6 +47,10 @@ flowchart TB
     provider --> config
     controller --> client
     controller --> config
+    controller --> explainer
+    newest --> client
+    newest --> locator
+    newest --> config
     commands --> client
     commands --> explainer --> locator
     commands --> config
@@ -54,4 +61,4 @@ flowchart TB
     config --> credentials
 
     classDef app fill:#526cfe2e,stroke:#526cfe,stroke-width:2px
-    class reference,provider,controller,commands,setupcheck,explainer,client,locator,config app
+    class reference,provider,controller,newest,commands,setupcheck,explainer,client,locator,config app

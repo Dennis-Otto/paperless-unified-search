@@ -17,7 +17,7 @@
 
 </div>
 
-Paperless Unified Search brings Paperless-ngx OCR and full-text search into Nextcloud's global search, without Elasticsearch, a second index or another container: Paperless answers, Nextcloud decides who sees the file. Search results open the matching synchronized file directly in Nextcloud's viewer.
+Paperless Unified Search brings the OCR and full-text search of Paperless-ngx into Nextcloud's global search, without Elasticsearch, a second index or another container. Paperless answers, Nextcloud decides who sees the file, and a result opens that file in Nextcloud's viewer.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/search-and-open-dark.gif">
@@ -25,6 +25,34 @@ Paperless Unified Search brings Paperless-ngx OCR and full-text search into Next
 </picture>
 
 <sub>The search of files finds the two invoices by their names. Paperless also finds the home insurance renewal: its text says "invoice", its name doesn't.</sub>
+
+[Why](#why-paperless-unified-search) · [What it needs](#requirements) · [Quick start](#quick-start) · [Try it](#try-it-in-three-minutes) · [Compare](#how-it-compares) · [Screenshots](#screenshots) · [Troubleshooting](https://dennis-otto.github.io/paperless-unified-search/troubleshooting.html) · [FAQ](https://dennis-otto.github.io/paperless-unified-search/faq.html) · [Changelog](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/CHANGELOG.md)
+
+The [documentation website](https://dennis-otto.github.io/paperless-unified-search/) has a page for each task, in English and in [German](https://dennis-otto.github.io/paperless-unified-search/de/index.html): install, configure, search, troubleshooting, a FAQ and a reference.
+
+<sub>💛 Like it? [Rate it in the App Store](https://apps.nextcloud.com/apps/paperless_unified_search) or [support its development](https://github.com/sponsors/Dennis-Otto).</sub>
+
+## Why Paperless Unified Search
+
+Paperless-ngx has already recognized the text of every document and keeps an index of its words. Paperless Unified Search asks that index whenever someone searches in Nextcloud, instead of building another one:
+
+- **No second index, no second OCR.** No Elasticsearch, no extra container and no copy of the text in Nextcloud. What Paperless finds, Nextcloud's search finds, as soon as the file of the document is in Nextcloud.
+- **Nextcloud decides who sees what.** A result appears only for someone who can open its file in Nextcloud, so the shares you already have are the permissions. Nobody needs an account in Paperless.
+- **Results open where people work.** In Nextcloud's viewer in the browser and in the Nextcloud apps for iOS and Android, ready to share, download or comment on.
+- **New documents come to you.** The dashboard lists the documents that Paperless added last, for everyone who can open them, without a search, and a notification tells you about those that your saved searches find.
+- **The search of Paperless, not a copy of its words.** Its ranking, its highlights and its query syntax, such as `correspondent:acme` or `created:[2024 to 2025]`, which also look at the correspondent, the type and the tags of a document.
+
+## Requirements
+
+The app fits when your Paperless documents are files in Nextcloud as well, or may be: a result opens that file. It needs:
+
+- Nextcloud 33 to 35
+- PHP 8.2 or newer, as your release of Nextcloud supports it
+- Paperless-ngx 2.16 or newer, 3.x included, which your Nextcloud server can reach, also in the local network or in Docker
+- Each document as a file in Nextcloud, owned by one account, the archive account, with the marker `[P<ID>]` of the document in its name: [Paperless Sync](https://github.com/Dennis-Otto/paperless-sync) writes such files, and [any other synchronization](#works-with-any-synchronization) can. Without them, the search shows no Paperless documents.
+- An administrator of Nextcloud for the set-up. Nobody needs an account in Paperless to find its documents.
+
+The [compatibility](https://dennis-otto.github.io/paperless-unified-search/reference.html#compatibility) says which versions the tests cover.
 
 <!-- --8<-- [start:two-apps] -->
 
@@ -39,42 +67,39 @@ Two apps, one archive: [Paperless Sync](https://github.com/Dennis-Otto/paperless
 
 Paperless Sync is the companion, not a must: [any synchronization](#works-with-any-synchronization) that writes the files with their marker into the archive account works as well, Paperless-ngx's own file names included.
 
-The [documentation website](https://dennis-otto.github.io/paperless-unified-search/) has this documentation on pages to install, configure and use the app, with a troubleshooting guide, a FAQ and a reference for administrators, and a comparison with the alternatives, the architecture, the security design and the roadmap, in English and in [German](https://dennis-otto.github.io/paperless-unified-search/de/index.html), where the architecture, the security design, the decisions, the releases and the changelog stay in English.
+## Quick start
 
-<sub>💛 Like it? [Rate it in the App Store](https://apps.nextcloud.com/apps/paperless_unified_search) or [support its development](https://github.com/sponsors/Dennis-Otto).</sub>
+<!-- --8<-- [start:quick-start] -->
 
-[Why](#why-paperless-unified-search) · [Try it](#try-it-in-three-minutes) · [Quick start](#quick-start) · [Troubleshooting](https://dennis-otto.github.io/paperless-unified-search/troubleshooting.html) · [FAQ](https://dennis-otto.github.io/paperless-unified-search/faq.html) · [Reference](https://dennis-otto.github.io/paperless-unified-search/reference.html) · [Compare](docs/compare.md) · [Architecture](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/docs/architecture.md) · [Security design](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/docs/security.md) · [Roadmap](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/docs/roadmap.md) · [Releases](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/docs/releases.md) · [Changelog](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/CHANGELOG.md)
+1. **Install the app** from the [Nextcloud App Store](https://apps.nextcloud.com/apps/paperless_unified_search) under *Apps*, or with `occ app:install paperless_unified_search`.
+2. **Enter the address of Paperless** under **Administration settings → Paperless Unified Search**. With [Paperless Sync](https://github.com/Dennis-Otto/paperless-sync) set up, the form starts with its address, and you can leave **Archive account** blank.
+    - Select **Paperless runs in my local network** when Nextcloud reaches Paperless at a local address or by the name of its Docker service, such as `http://192.168.1.20:8000` or `http://paperless:8000`.
+    - Without Paperless Sync, enter as **Archive account** the Nextcloud account that owns the synchronized files.
+3. **Connect a Paperless account that may only read,** in one of two ways:
+    - **With one click:** open **No token yet? Create the search account in Paperless**, enter the API token of a superuser of Paperless and select **Create the search account and save**. That token only sets up the account and is never stored.
+    - **By hand:** create such an account and its API token in Paperless, enter the token and select **Test connection and save**.
+4. **Share the archive read-only:** as the archive account, share its folder with the users who may find the documents, as any folder in Nextcloud. The archive account itself finds them all.
+5. **Search** in Nextcloud, switch on **Search connected services** and look under **Paperless documents**. You see each document whose file you can open.
 
-## Why Paperless Unified Search
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagrams/setting-up-the-search.dark.svg">
+  <img src="docs/images/diagrams/setting-up-the-search.svg" alt="Setting up the search: Install the app. In the administration settings of Nextcloud, enter the URL and the archive account, and select Paperless runs in my local network when Nextcloud reaches Paperless at such an address. Then connect a Paperless account that may only read: let the settings create it with the token of a superuser of Paperless, which is not stored, with Create the search account and save; or create the account and its API token in Paperless-ngx, enter the token and select Test connection and save. When Paperless answers, the settings are saved; otherwise nothing is saved and the message says what to correct. The archive account shares its archive read-only with the users who may find its documents, and they find them under Paperless documents in Nextcloud's search, with Search connected services switched on.">
+</picture>
 
-<!-- --8<-- [start:why] -->
+<!-- --8<-- [end:quick-start] -->
 
-Paperless-ngx has already recognized the text of every document and keeps an index of its words. Paperless Unified Search asks that index whenever someone searches in Nextcloud, instead of building another one:
+The third step takes seconds, and **Try a search** shows at once that it worked:
 
-- **No second index, no second OCR.** No Elasticsearch, no extra container and no copy of the text in Nextcloud. What Paperless finds, Nextcloud's search finds, as soon as the file of the document is in Nextcloud.
-- **Nextcloud decides who sees what.** A result appears only for someone who can open its file in Nextcloud, so the shares you already have are the permissions. Nobody needs an account in Paperless.
-- **Results open where people work.** In Nextcloud's viewer in the browser and in the Nextcloud apps for iOS and Android, ready to share, download or comment on.
-- **New documents come to you.** The dashboard lists the documents that Paperless added last, for everyone who can open them, without a search, and a notification tells you about those that your saved searches find.
-- **The search of Paperless, not a copy of its words.** Its ranking, its highlights and its query syntax, such as `correspondent:acme` or `created:[2024 to 2025]`, which also look at the correspondent, the type and the tags of a document.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/setup-dark.gif">
+  <img src="docs/images/setup.gif" alt="Where the set-up leads, in the settings of the app: Try a search lists the three documents that Paperless finds for invoice, each shown to jamie. Then the set-up from the start, in the empty form: the URL http://paperless.lan:8080 is typed, Paperless runs in my local network is selected, the API token is pasted and shows as dots, and the archive account paperless is typed. Test connection and save answers Connection successful. Settings saved. Last, Try a search for invoice as the user jamie lists the electricity invoice, the home insurance renewal and the internet invoice.">
+</picture>
 
-<!-- --8<-- [start:comparison] -->
+<sub>Recorded by `bash scripts/screenshots.sh`, with the stand-in for Paperless of the end-to-end tests and its token.</sub>
 
-The table sets it beside the other ways to find Paperless documents from Nextcloud, as of October 2026. Every way but the web UI of Paperless needs the documents as files in Nextcloud, such as those of Paperless Sync.
+[Configuration](#configuration) and [Usage](#usage) have the details, and [occ](#set-up-and-check-it-with-occ) sets the app up without a browser.
 
-| | Searches the OCR text | Nextcloud's shares decide who sees a result | Opens in Nextcloud's viewer and mobile apps | Extra infrastructure | Keeps a second index |
-| --- | --- | --- | --- | --- | --- |
-| **Paperless Unified Search** | **Yes, in the index of Paperless** | **Yes** | **Yes** | **None** | **No** |
-| [Full text search](https://apps.nextcloud.com/apps/fulltextsearch) with Elasticsearch | Only in files with a text layer | Yes | Yes | An Elasticsearch server | Yes |
-| [Workflow OCR](https://apps.nextcloud.com/apps/workflow_ocr) | No search of its own: it adds a text layer for another search | — | — | OCRmyPDF, or its backend container | No, but the search it feeds does |
-| [Paperless integration](https://apps.nextcloud.com/apps/integration_paperless) | No search: it sends files to Paperless | — | — | None | No |
-| [Context Chat](https://apps.nextcloud.com/apps/context_chat) | Only in files with a text layer, as answers to questions | Yes | Its answers link to the files | AppAPI, its backend container and a language model | Yes, of vectors |
-| [Findling](https://apps.nextcloud.com/apps/findling) | Yes, with an OCR of its own | Yes | Yes | AppAPI and its backend container | Yes, of words and of vectors |
-| The web UI of Paperless-ngx | Yes | No: accounts and permissions of Paperless | No: documents open in Paperless | None | No |
-
-<!-- --8<-- [end:comparison] -->
-<!-- --8<-- [end:why] -->
-
-The [comparison](docs/compare.md) explains each of them, and when another one is the better choice.
+No Paperless documents in the search, or a test of the connection that fails? The [troubleshooting guide](https://dennis-otto.github.io/paperless-unified-search/troubleshooting.html) finds the cause step by step, and the [FAQ](https://dennis-otto.github.io/paperless-unified-search/faq.html) answers the common questions.
 
 ## Try it in three minutes
 
@@ -101,43 +126,29 @@ It needs Docker with Compose and Bash, Git Bash on Windows, and generates the pa
 
 <!-- --8<-- [end:try-it] -->
 
-<!-- --8<-- [start:quick-start-section] -->
+## How it compares
 
-## Quick start
+<!-- --8<-- [start:comparison] -->
 
-<!-- --8<-- [start:quick-start] -->
+The table sets it beside the other ways to find Paperless documents from Nextcloud, as of December 2026. Every way but the web UI of Paperless needs the documents as files in Nextcloud, such as those of Paperless Sync.
 
-1. Install **Paperless Unified Search** from the [Nextcloud App Store](https://apps.nextcloud.com/apps/paperless_unified_search) under *Apps*, or with `occ app:install paperless_unified_search`.
-2. In Nextcloud, open **Administration settings → Paperless Unified Search** and enter the Paperless URL. When Nextcloud reaches Paperless at an address of your local network or by the name of its Docker service, such as `http://192.168.1.20:8000` or `http://paperless:8000`, also select **Paperless runs in my local network**; with [Paperless Sync](https://github.com/Dennis-Otto/paperless-sync) configured, the form starts with its URL and this choice. With Paperless Sync installed, the account it writes the archive with is the **Archive account**; otherwise enter the account that owns the synchronized files.
-3. Connect a Paperless account that may only read. With one click: open **No token yet? Create the search account in Paperless**, enter the API token of a superuser of Paperless, which only sets up the account and is never stored, and select **Create the search account and save**. Or by hand: create such an account and its API token in Paperless-ngx, enter the token and select **Test connection and save**.
-4. As the archive account, share the archive read-only with the users who may find its documents, as any folder in Nextcloud. The archive account itself finds them all.
-5. Search in Nextcloud, switch on **Search connected services** and look under **Paperless documents**. A result appears for every document whose synchronized file you can open: a file of the archive account with `[P<ID>]` in its name, your own if you are that account, or one it shared with you. [Paperless Sync](https://github.com/Dennis-Otto/paperless-sync) creates such files.
+| | Searches the OCR text | Nextcloud's shares decide who sees a result | Opens in Nextcloud's viewer and mobile apps | Extra infrastructure | Keeps a second index |
+| --- | --- | --- | --- | --- | --- |
+| **Paperless Unified Search** | **Yes, in the index of Paperless** | **Yes** | **Yes** | **None** | **No** |
+| [Full text search](https://apps.nextcloud.com/apps/fulltextsearch) with Elasticsearch | Only in files with a text layer | Yes | Yes | An Elasticsearch server | Yes |
+| [Workflow OCR](https://apps.nextcloud.com/apps/workflow_ocr) | No search of its own: it adds a text layer for another search | — | — | OCRmyPDF, or its backend container | No, but the search it feeds does |
+| [Paperless integration](https://apps.nextcloud.com/apps/integration_paperless) | No search: it sends files to Paperless | — | — | None | No |
+| [Context Chat](https://apps.nextcloud.com/apps/context_chat) | Only in files with a text layer, as answers to questions | Yes | Its answers link to the files | AppAPI, its backend container and a language model | Yes, of vectors |
+| [Findling](https://apps.nextcloud.com/apps/findling) | Yes, with an OCR of its own | Yes | Yes | AppAPI and its backend container | Yes, of words and of vectors |
+| The web UI of Paperless-ngx | Yes | No: accounts and permissions of Paperless | No: documents open in Paperless | None | No |
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagrams/setting-up-the-search.dark.svg">
-  <img src="docs/images/diagrams/setting-up-the-search.svg" alt="Setting up the search: Install the app. In the administration settings of Nextcloud, enter the URL and the archive account, and select Paperless runs in my local network when Nextcloud reaches Paperless at such an address. Then connect a Paperless account that may only read: let the settings create it with the token of a superuser of Paperless, which is not stored, with Create the search account and save; or create the account and its API token in Paperless-ngx, enter the token and select Test connection and save. When Paperless answers, the settings are saved; otherwise nothing is saved and the message says what to correct. The archive account shares its archive read-only with the users who may find its documents, and they find them under Paperless documents in Nextcloud's search, with Search connected services switched on.">
-</picture>
+<!-- --8<-- [end:comparison] -->
 
-<!-- --8<-- [end:quick-start] -->
-
-The third step takes seconds, and **Try a search** shows at once that it worked:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/setup-dark.gif">
-  <img src="docs/images/setup.gif" alt="Where the set-up leads, in the settings of the app: Try a search lists the three documents that Paperless finds for invoice, each shown to jamie. Then the set-up from the start, in the empty form: the URL http://paperless.lan:8080 is typed, Paperless runs in my local network is selected, the API token is pasted and shows as dots, and the archive account paperless is typed. Test connection and save answers Connection successful. Settings saved. Last, Try a search for invoice as the user jamie lists the electricity invoice, the home insurance renewal and the internet invoice.">
-</picture>
-
-<sub>Recorded by `bash scripts/screenshots.sh`, with the stand-in for Paperless of the end-to-end tests and its token.</sub>
-
-[Configuration](#configuration) and [Usage](#usage) have the details, and [occ](#set-up-and-check-it-with-occ) sets the app up without a browser.
-
-<!-- --8<-- [end:quick-start-section] -->
-
-No Paperless documents in the search, or a test of the connection that fails? The [troubleshooting guide](https://dennis-otto.github.io/paperless-unified-search/troubleshooting.html) finds the cause step by step, and the [FAQ](https://dennis-otto.github.io/paperless-unified-search/faq.html) answers the common questions.
+The [comparison](docs/compare.md) explains each of them, and when another one is the better choice.
 
 ## Screenshots
 
-Each screenshot below but those of the phone has a dark version, which a dark theme shows, and so do the animations of the search and of the set-up; the one of the demo is light only.
+A dark theme shows most of them in dark.
 
 ### Paperless results in Nextcloud's global search
 
@@ -221,14 +232,14 @@ Nextcloud tells you when Paperless adds a document that you asked for in the sam
 
 The archive account shares its folder *Paperless* with *View only*, and Jamie finds its documents. The shares decide who sees which document: nobody needs an account in Paperless.
 
-### Secure server-side administration
+### The settings for administrators
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/03-admin-settings-dark.png">
   <img alt="Paperless Unified Search administration settings in Nextcloud" src="https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/03-admin-settings.png">
 </picture>
 
-Each message of the settings says in one sentence of your language what happened, in the colour and with the icon of a success or an error, and *Disconnect* is on only while something is stored to disconnect.
+An administrator connects Paperless once, for every user. The test of the connection says in one sentence what to correct when it fails.
 
 ### Problems of the search
 
@@ -263,15 +274,13 @@ On a phone, the settings fit the screen, and each problem of the search is a car
   <img src="docs/images/diagrams/how-a-search-finds-its-documents.svg" alt="How a search finds its documents: Nextcloud's search sends the term, such as invoice, to Paperless Unified Search, which searches the OCR text in Paperless-ngx. Paperless answers with the documents that match, such as document 412. The app looks for a file of the archive account with the marker [P412] in its name among the files that the searching user can open. With such a file, document 412 is a result that opens the file in Nextcloud; without one, it is left out.">
 </picture>
 
-1. Nextcloud forwards an enabled external-search query to Paperless-ngx.
-2. Paperless returns results from its native OCR/full-text index, with only the fields that a result shows: not the whole OCR text of each document, only the excerpt around the term.
-3. The app maps each Paperless document ID to a synchronized file of the archive account whose name contains the unique marker `[P<ID>]`, for example `[P123]`, with one search of Nextcloud's file cache for all documents of a page. The archive account is the one that owns the synchronized files: the account of Paperless Sync, or the one of the settings.
-4. A result is returned only if the current Nextcloud user can access that file: the archive account itself, or a user it shared the file with read-only. A file with the marker in its name that belongs to another account stands for no document, and neither does a file of the archive account that the user may change, or one in a folder where the user may add files: through a share with write permission, the user could have given it the marker.
-5. A page of results holds as many results as Nextcloud asks for while Paperless has more: when documents that the user can't open rank first, the app asks Paperless for its next pages, up to four pages of 25 hits per search, or up to twenty while it has found no result yet, so that Paperless results still show and **Load more results** keeps working. A next page follows only when the search found a further result that the user may open, and its cursor works only for that user and search; after that budget, the results end, so that they tell nothing about documents of others.
+1. The search of Nextcloud hands the term to the app, which asks Paperless-ngx for the documents that match.
+2. Paperless answers from its own OCR and full-text index, with only what a result shows: not the whole text of a document, only the excerpt around the term.
+3. For each document, the app looks for a file of the archive account whose name contains its marker `[P<ID>]`, such as `[P123]`. The archive account is the one that owns the synchronized files: the account of Paperless Sync, or the one of the settings.
+4. A document shows only when the user can open that file and may only read it: as the archive account itself, or through a read-only share. A file of another account with the marker in its name stands for no document. Neither does one that the user may change, or one in a folder where the user may add files: the user could have given it the marker.
+5. When documents that the user can't open rank first, the app asks Paperless for further pages of 25 documents, up to four per search, or up to twenty while it has found no result yet. **Load more results** follows only when a further result waits that the user may open, so the results tell nothing about the documents of others.
 6. Each result shows the preview of its file, or the icon of its type, and below its title the date of the document in the language of the user, its correspondent, its type, up to two of its tags and the words around the term, as [What a result shows](https://dennis-otto.github.io/paperless-unified-search/usage.html#what-a-result-shows) describes.
-7. Selecting a result opens the synchronized file in Nextcloud, not Paperless. Browsers use Nextcloud's
-   `/f/{fileId}` viewer route. The official iOS app receives its native `nextcloud://open-file` deep link,
-   while Android receives the file ID and user-relative path required by its in-app viewer.
+7. Selecting a result opens the file in Nextcloud, not in Paperless: in the viewer of the browser, or in the viewers of the official apps for iOS and Android.
 
 Who sees document 412, when `paperless` is the archive account and has shared its archive read-only with `jamie` and with write permission with `alex`:
 
@@ -280,12 +289,18 @@ Who sees document 412, when `paperless` is the archive account and has shared it
   <img src="docs/images/diagrams/who-sees-document-412.svg" alt="Who sees document 412: The archive account paperless owns the file invoice [P412].pdf and sees document 412. It shares the file read-only with jamie, who sees document 412 as well. It shares the file with alex with write permission, so alex could have named it so and sees no document. sam has a file of sam's own named Copy [P412].pdf; it isn't a file of the archive account, so sam sees no document.">
 </picture>
 
-This app does not synchronize documents itself. The companion app [Paperless Sync](https://github.com/Dennis-Otto/paperless-sync) does, natively and with settings of its own, and [any other synchronization](#works-with-any-synchronization) that writes the marker into the file names works as well. Both apps use the same stable `[P<ID>]` marker and are designed to work together without coupling their release cycles.
+This app does not synchronize documents itself. The companion app [Paperless Sync](https://github.com/Dennis-Otto/paperless-sync) does, and [any other synchronization](#works-with-any-synchronization) that writes the marker into the file names works as well.
 
 <!-- --8<-- [end:how-it-works] -->
-<!-- --8<-- [start:any-sync] -->
 
 ## Works with any synchronization
+
+The app needs the documents as files, not one particular synchronization. [Paperless Sync](https://github.com/Dennis-Otto/paperless-sync) is the easiest way; the file names of Paperless itself together with rclone, Nextcloud's desktop client or an external storage work as well.
+
+<details>
+<summary><b>Set up another synchronization, a Team folder or an archive for each user</b></summary>
+
+<!-- --8<-- [start:any-sync] -->
 
 The search needs one thing from a synchronization: each document of Paperless-ngx as a file of the archive account in Nextcloud, with the marker `[P<ID>]` of the document in the name of the file. [Paperless Sync](https://github.com/Dennis-Otto/paperless-sync) writes such files, with folders by correspondent, type and year, and so can any other way:
 
@@ -310,13 +325,31 @@ The search needs one thing from a synchronization: each document of Paperless-ng
 
     - **The Nextcloud desktop client**, signed in as the archive account, on a copy of the folder rather than the folder itself: it syncs both ways, and Paperless loses track of a file that is moved or deleted in its media folder.
     - **An external storage** with the files, mounted for the archive account alone and shared from there. A mount can't be shared until **Enable sharing** is switched on in its options, behind the gear of the storage under *External storage* in the administration settings. Nextcloud's search finds only the files it has scanned, so let a timer run `occ files:scan` for the storage. On a storage mounted for every user, each user owns the files they see there, and such a file stands for no document, unless you trust the storage, as the next point says.
-    - **A Team folder, or an external storage mounted for several users or groups.** Such a mount has no account of its own: Nextcloud names each user who sees a file there as its owner, so the archive account can't name it. Trust it with `occ paperless_unified_search:trusted-mounts`, a Team folder by its ID, as `occ groupfolders:list` shows it, and an external storage by its mount ID, as `occ files_external:list` shows it, such as `occ paperless_unified_search:trusted-mounts team:3 external:7`. A file there then stands for its document for each user who may only read it there, and the settings name the trusted mounts below the shares. A user who may change a file there, or add files to its folder, sees none of its documents, since that user could have given a file any marker: trust only a mount that nobody but the synchronization writes, also outside Nextcloud. An external storage that a user adds in their personal settings never counts, and neither does a file that a user shares out of the mount. The archive account stays: name the account that writes the archive, such as the one of Paperless Sync, and let it see the mount too, since the notifications about new documents wait until it sees the file of a document.
+    - **A Team folder, or an external storage mounted for several users or groups.** Such a mount has no account of its own: Nextcloud names each user who sees a file there as its owner, so the archive account can't name it. Trust it with `occ paperless_unified_search:trusted-mounts team:3 external:7`, and a file there stands for its document for each user who may only read it there.
+        - `occ groupfolders:list` shows the ID of a Team folder, and `occ files_external:list` the mount ID of an external storage.
+        - A user who may change a file there, or add files to its folder, sees none of its documents, since that user could have given a file any marker. So trust only a mount that nobody but the synchronization writes, also outside Nextcloud.
+        - An external storage that a user adds in their personal settings never counts, and neither does a file that a user shares out of the mount.
+        - The archive account stays: name the account that writes the archive, such as the one of Paperless Sync, and let it see the mount too. The notifications about new documents wait until it sees the file of a document.
 
 3. **Share the archive read-only** with the users who may find its documents, and enter the archive account in the settings, as in the [configuration](#configuration).
 
-With **Who gets the documents** set to **Each user, those they own in Paperless**, Paperless Sync writes the documents of each user into their own files instead, and the search shows those too: a file of the user whom Paperless Sync gives the owner of a document in Paperless stands for that document, besides the files of the archive account, and a file renamed after a document of another owner stands for none. The account of the API token then needs **View** for **User**, to learn the usernames of the owners. With **Each user, those they own or may view in Paperless**, the files of the owners count the same way, but not the copies that Paperless Sync gives the users who may only view a document: such a user finds it through a file of its owner or of the archive account that is shared with them, and the settings, `occ paperless_unified_search:check` and the overview say so, with [what you can do](https://dennis-otto.github.io/paperless-unified-search/troubleshooting.html#paperless-sync-gives-each-user-their-own-archive).
+**Paperless Sync with an archive for each user.** With **Who gets the documents** set to **Each user, those they own in Paperless**, Paperless Sync writes the documents of each user into their own files instead, and the search shows those too. A file of the user whom Paperless Sync gives the owner of a document stands for that document, besides the files of the archive account; a file renamed after a document of another owner stands for none.
+
+- The account of the API token then needs **View** for **User**, to learn the usernames of the owners.
+- With **Each user, those they own or may view in Paperless**, the files of the owners count the same way, but not the copies for the users who may only view a document: such a user finds it through a file of its owner or of the archive account that is shared with them. The settings, `occ paperless_unified_search:check` and the overview say so, with [what you can do](https://dennis-otto.github.io/paperless-unified-search/troubleshooting.html#paperless-sync-gives-each-user-their-own-archive).
+
+<!-- --8<-- [end:any-sync] -->
+
+</details>
 
 ### Tags that a user may see
+
+With Paperless Sync 1.9.0 or newer, an administrator can let a user see only the documents with some tags of Paperless. The search follows the same setting.
+
+<details>
+<summary><b>How the tags decide what a user finds</b></summary>
+
+<!-- --8<-- [start:user-tags] -->
 
 Since its version 1.9.0, Paperless Sync can let a user see only the documents with some tags of Paperless: its setting **Tags that a user may see** takes a line for each such user, such as `katja = Katja, Household`. The search reads the same lines, so the administrator sets them in one place, and shows such a user only the documents that carry at least one of their tags in Paperless, whatever the case of the names, in the search, the smart picker, on the dashboard and in the notifications:
 
@@ -334,24 +367,22 @@ The user reads it too: the section **Paperless** of their personal settings begi
   <img src="docs/images/diagrams/what-a-user-with-tags-sees.svg" alt="What a user with tags sees: Paperless Sync lets katja see only the documents with the tag Katja. katja searches for invoice, and the search asks Paperless only for the documents with that tag. It checks the tags of each document that comes back: a document without the tag Katja stays hidden, not among her tags, even when a share of the archive shows katja its file. A document with the tag shows when katja can open its file, her own copy that Paperless Sync writes or a file of the archive account shared with her read-only, and otherwise stays hidden without a file. A user without a line, such as the administrator, sees every document as before.">
 </picture>
 
-<!-- --8<-- [end:any-sync] -->
-<!-- --8<-- [start:requirements] -->
+<!-- --8<-- [end:user-tags] -->
 
-## Requirements
-
-- Nextcloud 33 to 35
-- PHP 8.2 or newer as supported by the corresponding Nextcloud release
-- A reachable Paperless-ngx 2.16 or newer, 3.x included, with API access. The app asks for version 10 of its API where Paperless speaks it, as 3.x does, and for version 9 otherwise, which Paperless-ngx 2.16 and newer speak; contract tests check the app every week against real Paperless-ngx, the last release of 2.20 and the newest release of 3.x; the [compatibility](https://dennis-otto.github.io/paperless-unified-search/reference.html#compatibility) says it in detail.
-- Synchronized files whose names contain `[P<ID>]`, owned by one Nextcloud account, the archive account, and shared read-only with the users who may see them, for example those of Paperless Sync or of [any other synchronization](#works-with-any-synchronization). Without them, the search shows no Paperless documents.
-
-<!-- --8<-- [end:requirements] -->
-<!-- --8<-- [start:configuration] -->
+</details>
 
 ## Configuration
 
+The [quick start](#quick-start) connects the app. These are all of its settings, with what each of them does.
+
+<details>
+<summary><b>Every setting, step by step</b></summary>
+
+<!-- --8<-- [start:configuration] -->
+
 The settings can create the Paperless account of steps 1 and 2 themselves: below the token, open **No token yet? Create the search account in Paperless**, enter the API token of a superuser of Paperless, which serves this alone and is never stored, and select **Create the search account and save** in place of step 10. [With one click](https://dennis-otto.github.io/paperless-unified-search/configure.html#with-one-click) says what it changes in Paperless.
 
-1. Create a dedicated Paperless account, neither **Superuser** nor **Admin**, with only the permissions to view that the search needs: **View** for **Document**, for **Correspondent**, **DocumentType** and **Tag**, whose names the results show, for **Note**, whose words a result shows that only its note matched, and for **UISettings**, from which the test of the connection learns what the account may do. When Paperless Sync gives each user the documents that they own, add **View** for **User**, whose usernames tell whose files stand for a document. Let it view the documents, correspondents, types and tags that another user owns, such as an administrator who adds them; [A Paperless account for the search](https://dennis-otto.github.io/paperless-unified-search/configure.html#a-paperless-account-for-the-search) shows each step in Paperless, with a workflow that does it for every new document.
+1. Create a dedicated Paperless account, neither **Superuser** nor **Admin**, that may only view: give it **View** for **Document**, **Correspondent**, **DocumentType**, **Tag**, **Note** and **UISettings**, and for **User** as well when Paperless Sync gives each user the documents that they own. [What each permission gives the search](https://dennis-otto.github.io/paperless-unified-search/configure.html#what-each-permission-gives-the-search) explains each. Let it also view the documents, correspondents, types and tags that another user owns, such as an administrator who adds them; [A Paperless account for the search](https://dennis-otto.github.io/paperless-unified-search/configure.html#a-paperless-account-for-the-search) shows each step in Paperless, with a workflow that does it for every new document.
 
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/14-paperless-account-dark.png">
@@ -368,19 +399,42 @@ The settings can create the Paperless account of steps 1 and 2 themselves: below
 9. Choose with **Let users ask for notifications about new documents** whether each user can save searches for notifications about new documents in their personal settings. Until you choose, it is on only where Nextcloud has a memory cache.
 10. Select **Test connection and save**. Nextcloud asks for your password when you haven't confirmed it in the last 30 minutes, as for its own settings of this kind; so does **Disconnect**.
 
-Leave the token blank to keep the stored one. The stored token goes only to the Paperless server it was saved for: when the URL names another server, with another scheme, host or port, the settings ask for the token again, so that the token never reaches a server it wasn't meant for. Another path on the same server keeps it. When Nextcloud can no longer decrypt the stored token, as after a move or a restore with another `secret` in `config.php`, the settings say so and ask for it again, and until then the search shows no Paperless documents.
+**The stored token.** Leave the token blank to keep the stored one. It goes only to the Paperless server it was saved for: when the URL names another scheme, host or port, the settings ask for the token again; another path on the same server keeps it. When Nextcloud can no longer decrypt the stored token, as after a move or a restore with another `secret` in `config.php`, the settings ask for it again too, and until then the search shows no Paperless documents.
 
-The test of the connection also asks Paperless what the account of the token may do. The settings save the token in any case, and warn below it when the account is a superuser or an admin of Paperless or may add, change or delete documents, since whoever gets hold of such a token may do the same, and when it may not view correspondents, document types or tags, or those of the newest documents that another user owns, whose names the results then lack, and when it may not view notes, whose words the results then lack from Paperless-ngx 3.6.2 on. Paperless says this only to an account that may view its UI settings; for any other, the settings warn about nothing. `occ paperless_unified_search:check` and the overview of the administration settings repeat the warnings until the next test, and [Troubleshooting](https://dennis-otto.github.io/paperless-unified-search/troubleshooting.html) says what to do about each.
+**What its account may do.** The test of the connection also asks Paperless what the account of the token may do. A warning never stops the save; the settings, `occ paperless_unified_search:check` and the overview of the administration settings show it until the next test:
 
-The configuration is global. Access control remains user-specific because the app discards every Paperless hit for which the searching Nextcloud user can't open a matching file of the archive account. Share the archive read-only with the users who may see its documents. Without an archive account, the search shows no Paperless documents. Below the archive account, the settings say with whom it shares its files, such as *Shared read-only: 1 user, 2 groups.*, and warn about each share that allows changes: its recipients don't find the documents in it until it is read-only.
+- when the account is a superuser or an admin of Paperless, or may add, change or delete documents, since whoever gets hold of such a token may do the same;
+- when it may not view correspondents, document types, tags or notes, or those of the newest documents that another user owns, which the results then lack.
 
-When Paperless documents are missing from the search, look at **Search problems** at the end of the settings, and for a document that Paperless finds but a user doesn't see, use **Try a search** below it: enter the term and the user ID, and it lists the first 20 documents that Paperless ranks for the term, each with its ID, its title, its tags and whether it shows to that user, or why not: *Shared with write permission*, *Not shared with* the user, *Not a file of the archive account*, or *No file with* its marker, such as `[P412]`. It asks the same questions as [`occ paperless_unified_search:search --explain`](https://dennis-otto.github.io/paperless-unified-search/reference.html#explain-a-hidden-document), for administrators of a managed instance without a shell, and answers with the titles and tags alone, without the content or the files of the documents. A failed search shows the users no Paperless documents and no error, and a request that fails before it reaches Paperless, as when the connection fails, is sent a second time before the search gives up; one that waited for a Paperless that hangs is not, so that a search never waits twice. After a request that gets no answer at all, because Paperless doesn't answer in time, refuses the connection or its name doesn't resolve, the searches of the next 30 seconds show no Paperless documents without asking it, so that a Paperless that is down doesn't hold the PHP workers of Nextcloud at every keystroke; a test of the connection that Paperless answers, as saving the settings runs it, ends that at once. The settings count both, the failed searches and the requests that only their second try answered, and list the latest 20 with the time, the step, asking Paperless or looking for the files in Nextcloud, the kind and the message of the error and how long it took, along with since when searches work again after the last failure. A query that Paperless refuses while it is still being typed isn't a problem and doesn't show up, and during an outage, also one that comes and goes, the problems of one kind are written at most once in 30 seconds, with those in between still counted. This helps where the hoster keeps the log of Nextcloud from administrators. **Clear history** and **Disconnect** forget the history; saving the settings keeps it.
+Paperless says this only to an account that may view its UI settings; for any other, the settings warn about nothing. [Troubleshooting](https://dennis-otto.github.io/paperless-unified-search/troubleshooting.html#warnings-about-the-api-token) says what to do about each warning.
 
-By default, Nextcloud's search in the browser asks Paperless only after the user enables **Search connected services**, and the smart picker only after the user picks **Paperless documents** in it. When the trusted-service option is enabled, every global search term from every Nextcloud user is sent to Paperless automatically and the connected-services switch no longer controls this provider. Reload Nextcloud after changing this option. A user can make the same choice for their own searches alone, in the personal settings, while **Let users include Paperless in all their searches** is on ([Usage](https://dennis-otto.github.io/paperless-unified-search/usage.html#always-search-your-paperless-documents)).
+**Who finds what.** The settings hold for every user, and the shares of the archive account decide who finds which document: share the archive read-only with the users who may see its documents. Below the archive account, the settings say with whom it shares its files, such as *Shared read-only: 1 user, 2 groups.*, and warn about each share that allows changes: its recipients don't find the documents in it until it is read-only. Without an archive account, the search shows no Paperless documents.
+
+**When documents are missing,** the end of the settings helps, also where the hoster keeps the log of Nextcloud from administrators:
+
+- **Search problems** counts the failed searches and lists the latest 20 problems, each with its time, its step, its error and what to do. The users see no error: a search that fails shows them no Paperless documents. [Troubleshooting](https://dennis-otto.github.io/paperless-unified-search/troubleshooting.html#search-problems) explains each line.
+- **Try a search** says why a user doesn't see a document. Enter a term and the user ID, and it lists the first 20 documents that Paperless ranks for the term, with their titles and tags alone, and for each whether it shows to that user, or why not, such as *Not shared with jamie*. [`occ paperless_unified_search:search --explain`](https://dennis-otto.github.io/paperless-unified-search/reference.html#explain-a-hidden-document) answers the same on the command line.
+
+After a request that gets no answer at all, the searches of the next 30 seconds show no Paperless documents without asking Paperless, so that one that is down doesn't slow down all of Nextcloud. A test of the connection that Paperless answers ends that at once.
+
+**When Paperless is asked.** By default, Nextcloud's search in the browser asks Paperless only after the user enables **Search connected services**, and the smart picker only after the user picks **Paperless documents** in it. With **Always include Paperless in global search**, every search term of every user goes to Paperless, and the switch no longer controls it; reload Nextcloud after a change. While **Let users include Paperless in all their searches** is on, each user can choose the same for their own searches ([Usage](https://dennis-otto.github.io/paperless-unified-search/usage.html#always-search-your-paperless-documents)).
+
+<!-- --8<-- [end:configuration] -->
+
+</details>
 
 ### Paperless in your local network
 
-Nextcloud refuses to connect to addresses of the local network, such as `192.168.1.20`, `paperless.local` or the name of a Docker service, so that no URL that someone enters can reach the services behind its firewall. Most Paperless servers run at exactly such an address. Select **Paperless runs in my local network**, and Nextcloud allows the address for the requests of this app to the Paperless URL of the settings, and for nothing else: those requests follow no redirect, and every other app keeps the protection. Without the switch, **Test connection and save** fails with a message that names it. Enter the address at which Paperless itself answers, such as `https://paperless.example.com` rather than `http://paperless.example.com` when a proxy redirects `http` to `https`: with the switch, Nextcloud follows no redirect, and a redirect makes the test of the connection fail.
+Nextcloud refuses to connect to local addresses, where most Paperless servers run. The switch **Paperless runs in my local network** allows this one Paperless and nothing else.
+
+<details>
+<summary><b>What the switch allows, and what Paperless itself has to allow</b></summary>
+
+<!-- --8<-- [start:local-network] -->
+
+Nextcloud refuses to connect to addresses of the local network, such as `192.168.1.20`, `paperless.local` or the name of a Docker service, so that no URL that someone enters can reach the services behind its firewall. Select **Paperless runs in my local network**, and Nextcloud allows the address for the requests of this app to the Paperless URL of the settings, and for nothing else: every other app keeps the protection. Without the switch, **Test connection and save** fails with a message that names it.
+
+With the switch, Nextcloud follows no redirect. So enter the address at which Paperless itself answers, such as `https://paperless.example.com` rather than `http://paperless.example.com` when a proxy redirects `http` to `https`.
 
 Paperless itself may refuse the name under which Nextcloud reaches it: since Paperless-ngx 3.5, a Paperless that sets `PAPERLESS_URL` answers only the host name of that URL and `localhost`, and **Test connection and save** fails with *Paperless does not accept the host name of its URL*. Add the name to `PAPERLESS_ALLOWED_HOSTS` of Paperless and restart it, as [its row](https://dennis-otto.github.io/paperless-unified-search/troubleshooting.html#when-the-test-of-the-connection-fails) says.
 
@@ -395,28 +449,37 @@ If you set `allow_local_remote_servers` in `config.php` for Paperless before, fi
 
 The URL may name a Docker service with an underscore, such as `http://paperless_ngx:8000`, an IPv6 address in brackets, such as `http://[fd00::5]:8000`, or an internationalized name, which the settings store in the ASCII form that DNS knows, such as `https://xn--bcher-kva.example` for `https://bücher.example`.
 
-<!-- --8<-- [end:configuration] -->
+<!-- --8<-- [end:local-network] -->
+
+</details>
 
 ### When the test of the connection fails
 
+The message says what failed and what to correct. [Troubleshooting](https://dennis-otto.github.io/paperless-unified-search/troubleshooting.html#when-the-test-of-the-connection-fails) has the same list, and what to do about certificates and proxies.
+
+<details>
+<summary><b>Every message, and what to do</b></summary>
+
 <!-- --8<-- [start:connection-test] -->
 
-**Test connection and save** saves the connection only once Paperless answers with a list of documents, and when it doesn't, the message says what failed and what to correct, in the language of your account. While a connection is stored, the archive account and the three switches below it are saved all the same, and the URL, the API token and **Paperless runs in my local network** stay as they were: so you can turn off **Always include Paperless in global search** or the notifications exactly while Paperless is down, slow or being moved, and the message says so in the colour of a warning instead of the one of an error. The log of Nextcloud gets a warning with the error itself, such as `cURL error 6: Could not resolve host`, without the token and without the query of the URL.
+**Test connection and save** saves the connection only once Paperless answers with a list of documents. When it doesn't, the message says what failed and what to correct, in the language of your account, and the log of Nextcloud gets a warning with the error itself, such as `cURL error 6: Could not resolve host`, without the token and without the query of the URL.
+
+While a connection is stored, the archive account and the three switches below it are saved all the same, and the URL, the API token and **Paperless runs in my local network** stay as they were. So you can turn off **Always include Paperless in global search** or the notifications exactly while Paperless is down, slow or being moved, and the message, in the colour of a warning, says so.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagrams/what-the-test-of-the-connection-checks.dark.svg">
-  <img src="docs/images/diagrams/what-the-test-of-the-connection-checks.svg" alt="What the test of the connection checks: Test connection and save asks Paperless for one document. First Nextcloud has to reach Paperless at the URL: find its host, be allowed to connect to its address, connect within 3 seconds, trust its certificate and get an answer within 10 seconds; otherwise the message names which of these failed. Then Paperless has to answer with a status of 2xx; a refused token, a refused host name, a wrong path, a redirect or an error of the server each have their own message. Last, the answer has to be a list of documents of Paperless-ngx. Only then are the settings saved. Last, Paperless says what the account of the token may do, when it may view its UI settings, and the settings warn below the token about a superuser, an admin, an account that may change documents or one that may not view correspondents, document types or tags, or those of the newest documents that another user owns.">
+  <img src="docs/images/diagrams/what-the-test-of-the-connection-checks.svg" alt="What the test of the connection checks: Test connection and save asks Paperless for one document. First Nextcloud has to reach Paperless at the URL: find its host, be allowed to connect to its address, connect within 3 seconds, trust its certificate and get an answer within 10 seconds; otherwise the message names which of these failed. Then Paperless has to answer with a status of 2xx; a refused token, a refused host name, a wrong path, a redirect or an error of the server each have their own message. Last, the answer has to be a list of documents of Paperless-ngx. Only then are the settings saved. After that, Paperless says what the account of the token may do, when it may view its UI settings, and the settings warn below the token about a superuser, an admin, an account that may change documents or one that may not view what the results show: correspondents, document types, tags and notes, and those of the newest documents that another user owns.">
 </picture>
 
 | The message says | What failed | What to do |
 | --- | --- | --- |
-| Paperless rejected the API token (HTTP 401 or 403) | Paperless doesn't know the token, or its account may not view documents. Or the URL redirects to another scheme, host or port, such as from `http` to `https`, and Nextcloud leaves the token out of the redirect | Copy the token again from the profile of the Paperless account, and give the account the permission to view documents. Enter the address that the URL forwards to |
+| Paperless rejected the API token (HTTP 401 or 403) | Paperless doesn't know the token, or its account may not view documents. Or the URL redirects to another scheme, host or port, and Nextcloud leaves the token out | Copy the token again from the profile of the Paperless account, and let the account view documents. Or enter the address that the URL forwards to |
 | This URL answers, but not with the API of Paperless (HTTP 404) | The path of the URL, or a proxy in front of Paperless | Enter the address that opens Paperless in the browser, with the path when Paperless runs under one, such as `https://example.com/paperless` |
 | This URL forwards to another address | The URL redirects, and with **Paperless runs in my local network** Nextcloud follows no redirect | Enter the address that it forwards to, such as the one with `https` |
 | Paperless is older than 2.16 | Paperless answered HTTP 406: it doesn't speak version 9 of its API, which the app asks for | Update Paperless-ngx to 2.16 or newer |
-| Paperless no longer speaks version 10 of its API | Paperless answered HTTP 406 to version 10 of its API, which the app asks for since Paperless named it: this Paperless is newer than the app, or it was downgraded or restored from an older backup | Update Paperless Unified Search; after a downgrade or a restore, **Test connection and save** fixes it |
+| Paperless no longer speaks version 10 of its API | This Paperless is newer than the app, or it was downgraded or restored from an older backup (HTTP 406) | Update Paperless Unified Search; after a downgrade or a restore, **Test connection and save** fixes it |
 | Paperless answered with an error | Paperless itself failed, with a status of 5xx, or Paperless or a proxy in front of it answered another status that no row here names, such as HTTP 400 | Look into the log of Paperless and of the proxy, or try again later |
-| Paperless does not accept the host name of its URL (HTTP 400) | Paperless doesn't answer the host name under which Nextcloud reaches it, such as `paperless` in `http://paperless:8000`. Since Paperless-ngx 3.5, Paperless answers only the host of `PAPERLESS_URL` and `localhost` once `PAPERLESS_URL` is set, and any version answers only the names of `PAPERLESS_ALLOWED_HOSTS` once that is set. The log of Paperless names the host: `Invalid HTTP_HOST header` | Add that other host name to `PAPERLESS_ALLOWED_HOSTS` of Paperless, such as `PAPERLESS_ALLOWED_HOSTS=paperless`, and restart Paperless. Or enter the URL with the host name of `PAPERLESS_URL`, when Nextcloud reaches Paperless under it |
+| Paperless does not accept the host name of its URL (HTTP 400) | Since Paperless-ngx 3.5, Paperless answers only the host of `PAPERLESS_URL` and `localhost` once `PAPERLESS_URL` is set. Its log names the host that it refused: `Invalid HTTP_HOST header` | Add the host name of the Paperless URL, such as `paperless`, to `PAPERLESS_ALLOWED_HOSTS` of Paperless and restart it. Or enter the URL with the host name of `PAPERLESS_URL` |
 | This URL answers, but not like Paperless-ngx | Another service, or the login page of a proxy | Check the address and its path |
 | Nextcloud does not connect to addresses of the local network | Paperless runs at an address of the local network | Select **Paperless runs in my local network**, as [Paperless in your local network](#paperless-in-your-local-network) describes |
 | Nextcloud does not trust the certificate of Paperless | A certificate of your own authority, a self-signed one, or one for another name | Import the certificate of the authority with `occ security:certificates:import`, or use the name that the certificate is for |
@@ -435,33 +498,36 @@ When Nextcloud itself can't take the request, the page says so in one sentence i
 | Nextcloud is in maintenance mode | Nextcloud is being upgraded or maintained, and answers every request with HTTP 503 and a header that says so | Try again in a few minutes |
 | Your session has expired | The session of your login ended, or its request token is no longer valid (HTTP 401 or 412) | Reload the page and try again |
 | Nextcloud could not be reached | The browser lost its connection to Nextcloud | Check your connection and try again |
-| The request failed (HTTP 502) | A proxy in front of Nextcloud answered with an error of its own, such as 502, 503 or 504, or Nextcloud found a problem with its own setup, such as a data folder it can't write to. Without a status, the page itself met an error | Check that Nextcloud runs, its log and the log of the proxy, and reload the page |
+| The request failed (HTTP 502) | A proxy in front of Nextcloud answered with an error of its own, such as 502, 503 or 504, or Nextcloud has a problem with its set-up, such as an unwritable data folder | Check that Nextcloud runs, its log and the log of the proxy, and reload the page |
 | Confirm your password to change the settings | The dialog that asks for your Nextcloud password was closed, or didn't confirm the password | Select **Test connection and save** or **Disconnect** again, and confirm with your Nextcloud password |
 | Nextcloud gave an unexpected answer | Something in front of Nextcloud, such as the login page of a proxy, answered instead of the app | Reload the page and try again |
 
 <!-- --8<-- [end:connection-test] -->
+
+</details>
+
 <!-- --8<-- [start:languages] -->
 
 ### Languages
 
 The app speaks English, German, French, Spanish, Dutch, Simplified Chinese and Traditional Chinese as written in Taiwan, each account in its language: the search and its results, the widget on the dashboard, the personal and the administration settings with their messages, the warnings of the overview, and its listing in the App Store. German says *du* to accounts set to *Deutsch (Persönlich: Du)* and *Sie* to accounts set to *Deutsch (Förmlich: Sie)*; French says *vous*, Spanish *tú*, Dutch *je* and Chinese the polite *您*, as Nextcloud does in these languages. In every other language, the app speaks English, also in Traditional Chinese as written in Hong Kong, *正體中文（香港）*, which has no catalog of its own yet.
 
-The French, Spanish, Dutch and Chinese texts were drafted with the help of an AI, with the words of Nextcloud's own translations, such as *Rechercher dans les services connectés*, *搜索已连接的服务* and *搜尋已連結的服務* for **Search connected services**, and wait for native speakers to read them. The Traditional Chinese texts take the words used in Taiwan, such as *檔案* for a file and *帳號* for an account, not the Simplified ones in other characters. The Chinese ones use the words of [Paperless Sync](https://github.com/Dennis-Otto/paperless-sync), the companion of this app, where both name the same thing, so that the pair reads as one. [Translate](https://dennis-otto.github.io/paperless-unified-search/translate.html) shows how to correct a text or add a language.
+The French, Spanish, Dutch and Chinese texts were drafted with the help of an AI, with the words of Nextcloud's own translations, and wait for native speakers to read them. [Translate](https://dennis-otto.github.io/paperless-unified-search/translate.html) shows how to correct a text or add a language.
 
 <!-- --8<-- [end:languages] -->
 <!-- --8<-- [start:usage] -->
 
 ## Usage
 
-Open Nextcloud's global search, enable **Search connected services**, and select **Paperless documents**. Nextcloud 32 and later turn the switch off again whenever a page loads, so that no term goes to another server without your choice. To skip it, select **Always search my Paperless documents** in your personal settings, as [below](#always-search-your-paperless-documents); an administrator can include Paperless in the search of every user instead, with trusted-service mode.
+Open Nextcloud's global search, type a term, switch on **Search connected services** and look under **Paperless documents**. Nextcloud turns the switch off again whenever a page loads, so that no term goes to another server without your choice. To skip it, select **Always search my Paperless documents** in your personal settings, as [below](#always-search-your-paperless-documents); an administrator can include Paperless in the search of every user instead, with **Always include Paperless in global search**.
 
-Documents without a synchronized `[P<ID>]` file of the archive account are intentionally omitted. This also keeps Inbox-only documents out of Nextcloud search when the synchronization process does not export them.
+A document without a synchronized file of the archive account stays out on purpose, such as one that is still in the inbox of Paperless and that the synchronization leaves out.
 
 ### Always search your Paperless documents
 
 Under **Personal settings → Paperless**, select **Always search my Paperless documents**, and every search of yours asks Paperless without the switch, from the next page that you open. Your search terms then go to the Paperless server of your Nextcloud with every search, also when you look for a file or a contact; the searches of everybody else stay as they are. Clear the checkbox, and the switch decides again.
 
-The section shows once Paperless is connected with an archive account. Administrators can turn off **Let users include Paperless in all their searches** in the administration settings: the section then disappears, and the search ignores what users chose until it is on again. While **Always include Paperless in global search** is on, every search includes Paperless anyway, and the section shows the checkbox ticked and greyed out.
+The section shows once Paperless is connected with an archive account. Administrators can turn off **Let users include Paperless in all their searches** in the administration settings: the checkbox then disappears, and the search ignores what users chose until it is on again. While **Always include Paperless in global search** is on, every search includes Paperless anyway, and the section shows the checkbox ticked and greyed out.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagrams/when-a-search-asks-paperless.dark.svg">
@@ -481,15 +547,25 @@ Each result shows the preview of its file, as the results of *Files* do, or else
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagrams/what-a-result-shows.dark.svg">
-  <img src="docs/images/diagrams/what-a-result-shows.svg" alt="What a result shows: The search of Paperless-ngx sends the title of document 412, its date 2026-08-12, the IDs of its correspondent and its type, 3 and 1, of its tags, 1, 2 and 3, and the words around the term. Paperless names correspondent 3 Northstar Energy, type 1 Bill and tags 2 and 3 unpaid and tax 2026; tag 1 is the inbox, which no result shows. It takes one request per kind for all documents of the page, which the app keeps for ten minutes, and a result shows up to two tags, then +1 for each more. The file of the document in Nextcloud gives the preview, when Nextcloud draws previews of its type, or else the icon of the type, as the search of files shows them. The result shows that picture, the title Electricity invoice - August 2026, and below it Aug 12, 2026 · Northstar Energy · Bill · unpaid · tax 2026 — Invoice E-2026-0812. Total due 84.30 EUR by September 2, with the date in the language of the user, such as 12.08.2026 in German.">
+  <img src="docs/images/diagrams/what-a-result-shows.svg" alt="What a result shows: The search of Paperless-ngx sends the title of document 412, its date 2026-08-12, the IDs of its correspondent and its type, 3 and 1, of its tags, 1, 2 and 3, and the words around the term. Paperless names correspondent 3 Northstar Energy, type 1 Bill and tags 2 and 3 unpaid and tax 2026; tag 1 is the inbox, which no result shows. It takes one request per kind for all documents of the page, which the app keeps for ten minutes, and a result shows up to two tags, then how many more there are, such as +2. The file of the document in Nextcloud gives the preview, when Nextcloud draws previews of its type, or else the icon of the type, as the search of files shows them. The result shows that picture, the title Electricity invoice - August 2026, and below it Aug 12, 2026 · Northstar Energy · Bill · unpaid · tax 2026 — Invoice E-2026-0812. Total due 84.30 EUR by September 2, with the date in the language of the user, such as 12.08.2026 in German.">
 </picture>
 
+<!-- --8<-- [end:what-a-result-shows] -->
+
+<details>
+<summary><b>Previews, names, tags and text in detail</b></summary>
+
+<!-- --8<-- [start:result-details] -->
+
 - **Preview.** Nextcloud draws previews of images and office documents, but of PDF files only once an administrator turns them on, as its [documentation of previews](https://docs.nextcloud.com/server/latest/admin_manual/configuration_files/previews_configuration.html) describes. Until then a result shows the icon of PDF files, as the results of *Files* do.
-- **Correspondent, type and tags.** Paperless sends them as numbers. The app asks Paperless for their names with one request for all correspondents, one for all types and one for all tags of a page, and keeps the names for ten minutes, so a name changed in Paperless shows in the results within ten minutes. When the account of the API token may not view correspondents, types or tags, or those that another user owns, or Paperless doesn't answer in time, the results show without them, and the search works as before; the settings, `occ paperless_unified_search:check` and the overview warn about such an account, about those that another user owns when the newest documents name one. Once the account may view correspondents, types or tags, their names show as soon as the settings are saved again, with the same token or another, and otherwise within ten minutes.
+- **Correspondent, type and tags.** Paperless sends them as numbers. The app asks for their names, with one request for each kind, and keeps them for ten minutes, so a name changed in Paperless shows within ten minutes. When the account of the API token may not view them, or those that another user owns, the results show without them, the search works as before, and the settings warn. Once the account may view them, save the settings again, and the names show at once.
 - **Up to two tags.** A result shows the first two tags of its document in the order that Paperless sends them, then how many more it has, such as *unpaid · tax 2026 · +2* for a document with four. It never shows the tag of the inbox, which Paperless gives every new document until someone has looked at it, and which says nothing about the document.
 - **Text.** The words around the term come as Paperless marks them up, and the result shows them as plain text. Text of a document in angle brackets, such as `<GmbH>`, shows with a space after `<`, as `< GmbH>`, so that no part of a result can ever act as HTML.
 
-<!-- --8<-- [end:what-a-result-shows] -->
+<!-- --8<-- [end:result-details] -->
+
+</details>
+
 <!-- --8<-- [start:smart-picker] -->
 
 ### In Talk, Text, Deck and Mail
@@ -505,25 +581,43 @@ The picker searches through the same provider as Nextcloud's search, so it lists
 
 ### On the dashboard
 
-Add **New in Paperless** to your dashboard with **Customize** at the end of the dashboard. The widget lists the newest documents that Paperless added and that you can open, newest first, without a search: each with the preview of its file, and below its title the day that Paperless added it in your language, its correspondent, its type and up to two of its tags, as a result of the search shows them, such as *Sep 3, 2026 · Example Motors · Receipt · warranty*. Selecting one opens its file in Files. Once the list is full, Nextcloud's dashboard shows six documents and **Files shared with you** below them, which opens all the files that others share with you; with fewer documents it shows them all and no link, and the archive account, which owns the files, gets no such link at all. The apps and the other clients of the dashboard's API get up to seven documents and the link. Nextcloud's dashboard API serves the widget to other clients as well, such as the widgets of the Android app on the home screen of a phone.
+Add **New in Paperless** to your dashboard with **Customize** at the end of the dashboard. The widget lists the newest documents that Paperless added and that you can open, newest first, without a search. Each shows the preview of its file and, below its title, the day that Paperless added it in your language, its correspondent, its type and up to two of its tags, such as *Sep 3, 2026 · Example Motors · Receipt · warranty*. Selecting one opens its file in Files.
+
+<!-- --8<-- [end:dashboard] -->
+
+<details>
+<summary><b>Which documents it shows, and how new they are</b></summary>
+
+<!-- --8<-- [start:dashboard-details] -->
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagrams/the-newest-documents-on-the-dashboard.dark.svg">
   <img src="docs/images/diagrams/the-newest-documents-on-the-dashboard.svg" alt="The newest documents on the dashboard: The dashboard of jamie asks the widget New in Paperless for its items. The app takes a page of the 25 documents that Paperless-ngx added last from Nextcloud's distributed cache, or else asks Paperless for it, newest first, and keeps it for a minute for every user, since every request carries the token of the settings. Of these, jamie sees the documents whose file jamie can open, found by their markers in one search of the file cache. While fewer than seven are found and Paperless has older documents, the app takes the next page the same way, up to four pages, the 100 newest documents, and then, where Paperless Sync gives each owner an archive, the 25 newest documents of jamie's own user of Paperless. jamie sees at most seven, with the names of their correspondents, types and tags. Each item shows the preview of its file, its title, and the day that Paperless added it, its correspondent, its type and up to two of its tags, such as Sep 3, 2026 · Example Motors · Receipt · warranty, and opens the file in Files.">
 </picture>
 
+- **How many.** Once the list is full, Nextcloud's dashboard shows six documents and **Files shared with you** below them, which opens all the files that others share with you. With fewer documents it shows them all and no link, and the archive account, which owns the files, gets no such link at all. Other clients of the dashboard's API, such as the widgets of the Android app on the home screen of a phone, get up to seven documents and the link.
 - **Who sees what.** The same rule as in the search: a document shows to whoever can open its file of the archive account. The widget looks at the 25 documents that Paperless added last, and while fewer of them than it shows have a file that you can open, at the next 25, up to the 100 newest. Where Paperless Sync gives each owner an archive, it then looks at the 25 newest documents that your own user of Paperless owns as well, so that an import of many documents by someone else doesn't empty your widget. When you can open none of them, it says so: then your newest documents are older than the 100 newest of everyone, and the search finds them.
 - **How new.** The newest documents are the same for every user, since every request to Paperless carries the token of the settings, so the app asks Paperless for them at most once a minute, for all users together, and keeps them in Nextcloud's distributed cache meanwhile. That needs a memory cache, as Nextcloud recommends: without one, every dashboard that shows the widget asks Paperless, and waits for it during an outage. A document that Paperless adds shows within a minute, and a file shared with you at once, when you open the dashboard; one that stays open asks again every five minutes.
 - **When Paperless doesn't answer** within five seconds, the widget says *Paperless can't be reached right now.*, and the app asks again a minute later. Such a failure goes into the log of Nextcloud, not into the history of the problems of the search.
 - **When the files don't answer,** as on an external storage that is gone, the widget says *Nextcloud could not read the files of the newest Paperless documents.*, and the log names the kind of the error.
 - **Only where the search works.** The dashboard offers the widget once the settings name a Paperless and an archive account that exists.
 
-<!-- --8<-- [end:dashboard] -->
+<!-- --8<-- [end:dashboard-details] -->
+
+</details>
+
 <!-- --8<-- [start:notifications] -->
 
 ### Notifications about new documents
 
 Under **Personal settings → Paperless**, **Notify me about new documents** asks Nextcloud to tell you when Paperless adds a document: **Every new document that I can open**, or only those that your saved searches find, up to 10, one per line, in the [syntax of Paperless](#search-like-in-paperless), such as `correspondent:"tax office"` or `tag:unpaid`. Paperless itself notifies only through workflows that its administrator sets up, which know nothing of the users and the permissions of Nextcloud, and the file notifications of Nextcloud don't fire for new files in a folder that is shared with you.
+
+<!-- --8<-- [end:notifications] -->
+
+<details>
+<summary><b>When a notification comes, and when none does</b></summary>
+
+<!-- --8<-- [start:notification-details] -->
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagrams/notifications-about-new-documents.dark.svg">
@@ -535,10 +629,15 @@ Under **Personal settings → Paperless**, **Notify me about new documents** ask
 - **One notification at a time.** A run of the job sends you one notification, whatever the number of its documents: with one document, its title and the first of your saved searches that found it, such as *Found by your saved search: tag:unpaid*, so that you can tell why it came and which search to correct when one finds too much; with more, how many they are and the titles of the newest three. A document that only **Every new document that I can open** brought names no search. Each title opens the file, on the web and in the apps for phones.
 - **When.** A background job runs every five minutes, as Nextcloud's cron starts it. A document counts once its file has reached the archive account, so the notification comes with your synchronization, which may take hours. A document whose file doesn't arrive within two days never counts, such as one that the rules of Paperless Sync leave out. When Paperless Sync lets someone who asked for notifications see only the documents with some tags, a document with one of those tags also waits for their copy of it, for an hour at most.
 - **What counts as new.** The documents that Paperless takes in from the moment that anybody first asks: a first run only learns how far the IDs go, so nobody hears about the archive of years. Each saved search looks at a document once, as its file arrives, so a tag that someone gives it later brings no notification. Of more than 100 documents between two runs, such as a large import, only the newest count.
-- **When Paperless doesn't answer,** the job waits ten minutes, then 20, 40 and at most an hour before it asks again, and the documents keep waiting meanwhile, within their two days. Such a failure goes into the log of Nextcloud, not into the history of the problems of the search. Whether Paperless answers, the requests for the new documents and, with *Tags that a user may see*, for their tags decide, which hold no saved search. A saved search that Paperless refuses or fails to answer, such as one saved before the check above existed or a wildcard that takes too long, finds nothing in that run, and the log names the users whose search it is, without its words, so that an administrator can tell them; everybody else gets their notifications, also when it is the only saved search of your Nextcloud. Should Paperless stop answering in the middle of a run, as it may while it takes in new documents, the run stops asking after three saved searches in a row without an answer, such as a timeout or a failed connection, or a minute after the first saved search without an answer, and waits as above; the documents keep waiting, and the next run asks again. A Paperless that answers every saved search, if slowly, gets them all asked. So a Paperless that hangs gets a few requests, not one for each saved search of every user, each of which would wait ten seconds.
+- **When Paperless doesn't answer,** the job waits ten minutes, then 20, 40 and at most an hour before it asks again, and the documents keep waiting meanwhile, within their two days. Such a failure goes into the log of Nextcloud, not into the history of the problems of the search.
+- **When one saved search fails,** because Paperless refuses it or takes too long for it, such as for a wildcard, it finds nothing in that run. Everybody else still gets their notifications, and the log names the users whose search it is, without its words, so that an administrator can tell them.
+- **When Paperless stops answering in the middle of a run,** the run stops asking after three saved searches in a row without an answer, or a minute after the first one, and waits as above. So a Paperless that hangs gets a few requests, not one for each saved search of every user.
 - **Only where administrators allow it.** The personal settings offer it while **Let users ask for notifications about new documents** is on. Notifications need the app Notifications of Nextcloud, which comes with it.
 
-<!-- --8<-- [end:notifications] -->
+<!-- --8<-- [end:notification-details] -->
+
+</details>
+
 <!-- --8<-- [start:search-syntax] -->
 
 ## Search like in Paperless
@@ -563,13 +662,18 @@ Nextcloud hands the words of a search to Paperless-ngx as they are typed, so its
 | `original_filename:scan-0412.pdf` | The document of this file, as Paperless received it, by its whole name |
 | `like:[P412]` | Documents similar to the one with the marker `[P412]` in its file name |
 
-`like:` finds the other letters of a case from one of them: Paperless looks for the documents most similar to this one, as **More like this** does in its web interface. The term is `like:` with the ID of the document alone, in the marker of its file or without it, such as `like:[P412]`, `like:P412` or `like:412`, in capitals or not; with a further word or anything else after the colon, such as `like:abc` or `like:[P012]`, it is a search like any other. It works wherever the search does, in the global search, the smart picker and the API, with the date filter and every page of the results, and leaves the document itself out. It answers only when you can open a file of that document, as a result needs one, and with one of your tags when Paperless Sync lets you see only the documents with some tags: documents similar to one tell something about it, so for a document that you may not see it finds nothing. An ID that Paperless doesn't know, or of a document that its account may not view, finds nothing as well. Before Paperless-ngx 2.20.13, Paperless doesn't check whether its account may view that document, so one that it may not view still finds similar documents, of those that its account may view. Paperless 3 sends no excerpt for a similar document, so its result names its file instead.
-
-**Find similar documents in Paperless**, in the menu of a file in Files whose name carries the marker of a document, such as `[P412]`, finds the same without typing: it shows the documents similar to that one in a dialog, with the preview, the title and the line below it of each, as the search shows them, ten at a time with **Show more** for the next ones, and a click opens the file. It searches through the search of Nextcloud with the term `like:412`, so it finds what that term finds, with the same rules, also while **Search connected services** is off. Files offers it once the app is connected to Paperless and has an archive account, for a single file, not for a folder or in the trash bin.
-
 Paperless-ngx 2 also knows `owner:jamie`, the account that owns a document; Paperless-ngx 3 has no such field. [The contract tests](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/tests/e2e/README.md#against-a-real-paperless-ngx) check every row of this table against both.
 
-A field or a quote that is still being typed, such as `tag:` alone, can find nothing; the results come once the search is complete. Paperless 3 refuses a query that it can't parse yet, such as `created:[2026 to` while the range is still being typed; the search then finds the documents of its words in the simple search of Paperless until the query is complete. Neither that nor a page past the last result counts as a problem of the search. Each result is still a document whose file the searching user can open.
+A field or a quote that is still being typed, such as `tag:` alone, can find nothing; the results come once the search is complete. Paperless 3 refuses a query that it can't parse yet, such as `created:[2026 to`, and the search then finds the documents of its words until the query is complete.
+
+### Find similar documents
+
+`like:` finds the other letters of a case from one of them, as **More like this** does in the web interface of Paperless: the documents most similar to the one whose ID follows, alone or in the marker of its file, such as `like:412`, `like:P412` or `like:[P412]`. It works wherever the search does, with the date filter and every page of the results.
+
+- **From Files:** **Find similar documents in Paperless**, in the menu of a file whose name carries the marker of a document, finds the same without typing. A dialog shows the documents, ten at a time with **Show more**, also while **Search connected services** is off, and a click opens the file.
+- **Only from a document that you may see:** you need a file of that document that you can open, and one of your tags when Paperless Sync lets you see only the documents with some tags. Documents similar to one tell something about it, so from any other document the search finds nothing, as from an ID that Paperless doesn't have.
+- **The term stands alone:** with a further word or anything else after the colon, such as `like:abc` or `like:[P012]`, it is a search like any other.
+- **No excerpt:** Paperless 3 sends none for a similar document, so its result names its file instead.
 
 <!-- --8<-- [end:search-syntax] -->
 <!-- --8<-- [start:scripts] -->
@@ -577,6 +681,15 @@ A field or a quote that is still being typed, such as `tag:` alone, can find not
 ## Use it from scripts and AI assistants
 
 The search is also an API: Nextcloud's OCS search API answers with the same results that its search shows, for the user who asks and the files that user can open. A script, an automation or an AI assistant that can send HTTP requests uses it with an [app password](https://docs.nextcloud.com/server/latest/user_manual/en/session_management.html#managing-devices) of a user:
+
+Give an assistant the app password of a user who sees only what it may read, and revoke the app password in the personal security settings once the assistant no longer needs it.
+
+<!-- --8<-- [end:scripts] -->
+
+<details>
+<summary><b>An example with curl, the answer and its parameters</b></summary>
+
+<!-- --8<-- [start:scripts-details] -->
 
 ```sh
 curl -u jamie -H 'OCS-APIRequest: true' \
@@ -609,11 +722,26 @@ curl asks for the app password, which keeps it out of the history of the shell; 
 }
 ```
 
-Each entry names the document, its date in the language of the user, its correspondent, its type and up to two of its tags with a line of its text that matches, the picture of its file in `thumbnailUrl` as an absolute URL, which is its preview when Nextcloud draws previews of its type and otherwise the icon of that type, the link that opens its file and the file's ID and path for that user. `icon` stays empty: Nextcloud's smart picker would show it in place of the picture, as the name of a CSS class. `limit` sets how many results a page holds, 5 by default and up to 50. To fill a page, the app goes through up to 4 pages of 25 documents that Paperless finds, or up to 20 while it has found no result yet, for at most 3 seconds. A page can still hold fewer results, even none, when the user can open the files of only a few of the documents that Paperless finds, so keep asking with `cursor` set to the `cursor` of the answer while `isPaginated` is `true`. Send the `cursor` back as you got it: it counts the documents of Paperless that the pages before went through. `since` and `until` narrow the results to the documents dated within a span, as the date filter of the search does, each a moment such as `2026-08-01T00:00:00Z` whose day in the timezone of the user counts, so `&since=2026-08-01T00:00:00Z&until=2026-08-31T23:59:59Z` finds the documents of August 2026 for a user in UTC. The switch **Search connected services** belongs to the search in the browser; the API asks Paperless without it.
+Each entry has:
 
-Give an assistant the app password of a user who sees only what it may read, and revoke the app password in the personal security settings once the assistant no longer needs it.
+- **`title`**, and in **`subline`** the date in the language of the user, the correspondent, the type, up to two of the tags and a line of the text that matches;
+- **`thumbnailUrl`**, an absolute URL: the preview of the file when Nextcloud draws previews of its type, and otherwise the icon of that type. `icon` stays empty, since Nextcloud's smart picker would show it in place of the picture;
+- **`resourceUrl`**, the link that opens the file, and in **`attributes`** the ID of the file and its path for that user.
 
-<!-- --8<-- [end:scripts] -->
+These parameters page and narrow the answer:
+
+| Parameter | What it does |
+| --- | --- |
+| `limit` | How many results a page holds, 5 by default and up to 50 |
+| `cursor` | The next page, while `isPaginated` is `true`: send back the `cursor` of the answer as you got it, for the same user and term |
+| `since`, `until` | Only the documents dated within a span, each bound a moment such as `2026-08-01T00:00:00Z`, whose day in the timezone of the user counts |
+
+An answer whose `isPaginated` is `false` is complete, also one with few or no results. So `&since=2026-08-01T00:00:00Z&until=2026-08-31T23:59:59Z` finds the documents of August 2026 for a user in UTC. The switch **Search connected services** belongs to the search in the browser; the API asks Paperless without it.
+
+<!-- --8<-- [end:scripts-details] -->
+
+</details>
+
 <!-- --8<-- [start:automation] -->
 
 ## Set up and check it with occ
@@ -622,15 +750,24 @@ Five commands of `occ` do without a browser what the settings do, and more: they
 
 | Command | What it does | Exit code |
 | --- | --- | --- |
-| `paperless_unified_search:setup` | Tests the connection with the URL and the token, then saves the settings, as **Test connection and save** does | 0 once saved, 1 when Paperless doesn't answer or a setting is wrong (while a connection is stored, a failed test still saves `--archive-account` and the switches other than `--allow-local`), 2 for a wrong call, such as a missing `--url` or an empty token source |
-| `paperless_unified_search:test` | Tests the connection with the stored settings, names the version of Paperless and warns about a token that may do more than the search needs or less than the results show | 0 when Paperless answers, 1 otherwise |
-| `paperless_unified_search:search <user> <term>` | Searches as the user and says for each document whether it shows to them, with `--explain` why not | 0 once Paperless answered |
-| `paperless_unified_search:check` | Tests the connection, what the account of the API token may do and the archive account, counts the documents of Paperless that have a file, and lists how the archive is shared | 0 when the search can show documents, 1 otherwise |
+| `paperless_unified_search:setup` | Tests the connection with the URL and the token, then saves the settings, as **Test connection and save** does | 0 once saved, 1 when Paperless doesn't answer or a setting is wrong, 2 for a wrong call, such as a missing `--url` or an empty token source |
+| `paperless_unified_search:test` | Tests the connection with the stored settings, names the version of Paperless and warns about a token that may do too much or too little | 0 when Paperless answers, 1 otherwise |
+| `paperless_unified_search:search <user> <term>` | Searches as the user and says for each document whether it shows to them, with `--explain` why not | 0 once Paperless answered, 1 when it didn't or the user doesn't exist, 2 for an empty term or a wrong `--limit` |
+| `paperless_unified_search:check` | Tests the connection, the account of the API token and the archive account, counts the documents that have a file, and lists how the archive is shared | 0 when the search can show documents, 1 otherwise |
 | `paperless_unified_search:trusted-mounts [<mount>...]` | Lists or sets the Team folders and external storages whose files stand for documents besides those of the archive account, such as `team:3 external:7` | 0, or 2 for a name that is neither `team:<ID>` nor `external:<ID>` |
+
+<!-- --8<-- [end:automation] -->
+
+<details>
+<summary><b>The commands in detail, with examples for Ansible and Docker, and the check of the overview</b></summary>
+
+<!-- --8<-- [start:automation-details] -->
 
 ### Set up the app
 
 The token never goes on the command line, where the history of the shell and the list of processes would show it to others: `setup` reads it from the standard input with `--token-stdin`, or from an environment variable with `--token-env=NAME`. An option that you leave out keeps its stored value, and without a token the stored one stays, but only for the server it was saved for, as on the settings page.
+
+While a connection is stored, a failed test still saves `--archive-account` and the switches other than `--allow-local`, as on the settings page, so that a script can turn them off while Paperless is down. The command exits with 1 all the same.
 
 | Option | Sets |
 | --- | --- |
@@ -641,7 +778,7 @@ The token never goes on the command line, where the history of the shell and the
 | `--always-search`, `--no-always-search` | **Always include Paperless in global search** |
 | `--personal-always-search`, `--no-personal-always-search` | **Let users include Paperless in all their searches** |
 | `--new-document-alerts`, `--no-new-document-alerts` | **Let users ask for notifications about new documents** |
-| `--create-account` | Creates the search account `nextcloud-search` in Paperless with the API token of a superuser from `--token-stdin` or `--token-env`, which is not stored, and saves the settings with the token of the account, as **Create the search account and save** does |
+| `--create-account` | Creates the search account `nextcloud-search` in Paperless with the API token of a superuser, which is not stored, and saves the settings with the token of that account |
 | `--view-new-documents`, `--no-view-new-documents` | With `--create-account`: **Let it view each new document**, on unless you turn it off |
 | `--view-existing`, `--no-view-existing` | With `--create-account`: **Let it view what Paperless has**, on unless you turn it off |
 
@@ -704,7 +841,11 @@ Not owned (344): jamie sees a file with the marker of the document, but only the
 No file (356): no file of the archive account paperless has the marker of the document, such as [P356], in its name. The synchronization hasn't written it yet, or names files without it.
 ```
 
-Before these four questions, the search asks one more for a user whom Paperless Sync lets see only the documents with some tags (see *Tags that a user may see*): a document without one of them is `not tagged`, whatever files the user can open.
+Three more verdicts come with settings that not everyone uses:
+
+- `not tagged`: Paperless Sync lets the user see only the documents with some tags (see *Tags that a user may see*), and the document has none of them. This question comes first, whatever files the user can open.
+- `other owner`: with an archive for each user of Paperless Sync, the user sees a file with the marker of the document, but Paperless names another owner of it.
+- `writable mount`: the file lies in a Team folder or an external storage that you [trust](#trust-a-team-folder-or-an-external-storage), but the user may write there.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagrams/why-a-document-does-not-show.dark.svg">
@@ -729,7 +870,9 @@ $ occ paperless_unified_search:check
 ! /Paperless/Inbox is shared with the user sam with write permission, so the search shows sam none of the documents in it. Share it read-only.
 ```
 
-Documents without a file are no failure, as long as the search can show others: the synchronization may not have written them yet, or leaves some out on purpose. The line names the first ten by their IDs, and `check --all` each of them; so does the line about files whose document the account of the API token doesn't see in Paperless, as after a document was deleted there. When not one document has a file, as with an archive account that owns none of the synchronized files, `check` exits with 1 and says what to correct. `search --explain` with a term of such a document says why it doesn't show. An account of the token that may change documents, or may not view correspondents, document types or tags, gets a line with `!` and what to change, and so does one of which Paperless doesn't say what it may do, without the permission to view its UI settings; a question for it that gets no answer in time only says to run the check again. None of them fails the check.
+Documents without a file are no failure, as long as the search can show others: the synchronization may not have written them yet, or leaves some out on purpose. The line names the first ten by their IDs, and `check --all` each of them; so does the line about files whose document the account of the API token doesn't see in Paperless, as after a document was deleted there. When not one document has a file, as with an archive account that owns none of the synchronized files, `check` exits with 1 and says what to correct. `search --explain` with a term of such a document says why it doesn't show.
+
+An account of the token that may change documents, or may not view correspondents, document types or tags, gets a line with `!` and what to change, and so does one of which Paperless doesn't say what it may do, without the permission to view its UI settings; a question for it that gets no answer in time only says to run the check again. None of them fails the check.
 
 Last, `check` lists with whom the archive account shares its files: the users, groups and teams, each once, other recipients such as conversations of Talk, and the public links. Each share that allows changes gets a warning with its path and its recipient, since whoever may write into the archive could give a file the marker of any document, and the search shows them none of the documents in it. `check` exits with 0 all the same, as the search still shows documents to the others.
 
@@ -746,37 +889,50 @@ A file with the marker of a document in such a mount then stands for that docume
 
 ### In the administration overview
 
-**Administration settings → Overview** checks the app among the other setup checks of Nextcloud, and so does `occ setupchecks`. It warns when the search shows no Paperless documents for a reason that an administrator corrects, and links to the settings of the app: a token that Nextcloud can no longer decrypt, no archive account or one that doesn't exist, or a search that failed with none working since. After these, it warns when the archive account shares files with write permission, when Paperless Sync also gives each user copies of the documents that they may view, which the search doesn't show, with a link to [what you can do](https://dennis-otto.github.io/paperless-unified-search/troubleshooting.html#paperless-sync-gives-each-user-their-own-archive), and when the last test of the connection found that the account of the token may change documents, or may not view correspondents, document types or tags. Otherwise it names the Paperless that the app is connected to, with the version of its last answer, and how the archive is shared. It reads only what the app stored and the shares in the database of Nextcloud, and sends no request to Paperless, so the overview opens as fast as without it.
+**Administration settings → Overview** checks the app among the other setup checks of Nextcloud, and so does `occ setupchecks`. It warns, with a link to the settings of the app, when:
 
-<!-- --8<-- [end:automation] -->
+- the search shows no Paperless documents for a reason that an administrator corrects: a token that Nextcloud can no longer decrypt, no archive account or one that doesn't exist, or a search that failed with none working since;
+- the archive account shares files with write permission;
+- Paperless Sync also gives each user copies of the documents that they may view, which the search doesn't show, with a link to [what you can do](https://dennis-otto.github.io/paperless-unified-search/troubleshooting.html#paperless-sync-gives-each-user-their-own-archive);
+- the last test of the connection found that the account of the token may change documents, or may not view what the results show.
+
+Otherwise it names the Paperless that the app is connected to, with the version of its last answer, and how the archive is shared. It reads only what the app stored and the shares in the database of Nextcloud, and sends no request to Paperless, so the overview opens as fast as without it.
+
+<!-- --8<-- [end:automation-details] -->
+
+</details>
+
 <!-- --8<-- [start:security-and-privacy] -->
 
 ## Security and privacy
 
-- The Paperless API token is stored only in Nextcloud's server-side credentials manager.
-- The token is never returned to browser JavaScript or rendered into HTML.
-- The token is sent only to the Paperless server it was saved for; a URL with another scheme, host or port needs it entered again.
-- Saving the settings and disconnecting ask for the administrator's password when it wasn't confirmed in the last 30 minutes.
-- `occ` takes the token from its standard input or an environment variable, never from the command line, where the history of the shell and the list of processes would show it.
-- Nextcloud's protection against addresses of the local network stays on for every app. **Paperless runs in my local network** lifts it only for the requests of this app to the Paperless URL of the settings, which follow no redirect.
-- Search results are filtered through the current user's Nextcloud filesystem view.
-- A user whom Paperless Sync lets see only the documents with some tags meets only the documents whose tags in Paperless, as Paperless sends them with each document, hold one of theirs, everywhere the app shows a document; while Paperless doesn't list their tags, they meet none.
-- A file of the archive account stands for a document only for a user who may only read it: one that the user may change, or one in a folder of the archive account where the user may add files, could carry the marker of any document. The settings, `occ paperless_unified_search:check` and the overview warn about every share of the archive that allows changes.
-- The settings show administrators the history of the problems of the search without the API token, the search term or the query of any URL.
-- **Try a search** shows administrators which documents a user finds for a term, by their IDs, titles and tags alone, without their content, an excerpt or their files; the audit log of the app *Auditing / Logging* (`admin_audit`) records which administrator tried a search as which user, whatever the log level, and so does the log of Nextcloud at level info, without the term.
-- Search terms are sent server-to-server only when connected-services search or trusted-service mode is enabled, when the user chose **Always search my Paperless documents** in the personal settings, after the user chose **Paperless documents** in the smart picker, or when a client asks this search by its ID through the API.
-- A link that the smart picker inserts is the link of the file in Nextcloud, which shows its preview only to readers who can open the file.
-- The saved searches of the notifications about new documents stay with the account of the user who saved them, and a background job sends them to Paperless once documents with files are new, as the personal settings say above the field. A notification goes only to a user who can open the file, with its title.
-- The dashboard widget shows a user only the newest documents whose files they can open. Nextcloud's distributed cache keeps the IDs, titles, correspondents, types, tags and owners of up to the 100 newest documents for a minute, which are the same for every user, and of the 25 newest of a user of Paperless, and never their text.
-- Administrators can explicitly trust the configured Paperless server to include it automatically in every user's global searches.
-- No deployment credentials, private hostnames, internal addresses, or instance configuration belong in this repository.
-- Gitleaks scans the commits of every pull request, and every week the whole history.
-- Dependency Review blocks newly introduced vulnerable or unapproved dependencies.
-- Psalm analyzes the PHP code and CodeQL scans the JavaScript on every pull request.
-- Every release includes SBOMs as SPDX and CycloneDX, the `THIRD_PARTY_NOTICES.md` of its dependencies, a detached signature, and public Sigstore build provenance.
-- OpenSSF Scorecard audits the repository's supply-chain security every week.
+**The API token** stays on the server:
 
-See [SECURITY.md](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/SECURITY.md) for reporting security issues.
+- Only Nextcloud's encrypted credentials manager stores it. It is never returned to the browser, and it goes only to the Paperless server it was saved for.
+- Saving the settings and disconnecting ask for the administrator's password when it wasn't confirmed in the last 30 minutes.
+- `occ` takes the token from its standard input or an environment variable, never from the command line, where others could read it.
+- The token of a superuser, which creates the search account, serves that alone and is never stored or logged.
+
+**Nextcloud decides who sees what:**
+
+- A document shows only to a user who can open its file, of the archive account or of the owner that Paperless Sync names, and may only read it: a file that the user may change could carry the marker of any document. The settings, `occ paperless_unified_search:check` and the overview warn about every share of the archive that allows changes.
+- A user whom Paperless Sync lets see only the documents with some tags meets only those that carry one of them in Paperless, everywhere the app shows a document.
+- The dashboard, the notifications and the link of the smart picker follow the same rule.
+- **Try a search** shows administrators which documents a user finds, by their IDs, titles and tags alone. The audit log of the app *Auditing / Logging* (`admin_audit`) records who tried a search as whom, whatever the log level, and so does the log of Nextcloud at level info, both without the term.
+
+**Search terms go to Paperless only by a choice,** from server to server, never from the browser:
+
+- when the user switches on **Search connected services**, chose **Always search my Paperless documents** in the personal settings or picks **Paperless documents** in the smart picker, or when a client asks the API for this search;
+- in every search of every user, when an administrator turns on **Always include Paperless in global search**;
+- from the saved searches of the notifications, which a background job sends once documents with files are new, as the personal settings say above the field.
+
+**What stays in Nextcloud:** the settings, the token and the latest 20 problems of the search, without the token, the search term and the query of any URL. The cache keeps names for ten minutes and the newest documents, without their text, for a minute. No document and no index is stored.
+
+**The local network stays protected.** **Paperless runs in my local network** lifts Nextcloud's protection only for the requests of this app to the Paperless URL of the settings, which follow no redirect.
+
+**Each release can be verified:** it has SBOMs as SPDX and CycloneDX, the notices of its dependencies, a detached signature and public build provenance of Sigstore. Psalm, CodeQL, Gitleaks and Dependency Review check every pull request, and OpenSSF Scorecard the repository every week.
+
+The [security design](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/docs/security.md) names the threats, their countermeasures and the risks that remain, and [SECURITY.md](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/SECURITY.md) says how to report a security issue.
 
 <!-- --8<-- [end:security-and-privacy] -->
 
@@ -798,9 +954,19 @@ composer install
 bash scripts/check.sh
 ```
 
+Read [CONTRIBUTING.md](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/CONTRIBUTING.md) before you open a pull request; the [architecture](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/docs/architecture.md) explains how the app works inside.
+
+<details>
+<summary><b>What the checks do, and how a pull request fixes itself</b></summary>
+
 `scripts/check.sh` checks Composer, `appinfo/info.xml` against the schema of the App Store, PHP syntax, the coding standard, Psalm, PHPUnit, the package that krankerl builds with `scripts/check-package.sh`, and, with `scripts/check-project.sh`, the JavaScript with the tests of the settings page, each line and branch of it, the translations, the pictures of the READMEs, a description of its own for every page of the website, and that every diagram runs from top to bottom with a title and a description for screen readers.
 
-When a check fails, it explains itself: what it found, why that matters and how to fix it, with the commands to run, in the summary of the check and in one comment on the pull request, also on a pull request from a fork. The explanations of the checks of this app alone are in [`.github/checks.project.toml`](.github/checks.project.toml): the end-to-end tests `nextcloud`, `paperless (2)`, `paperless (3)` and `coming Nextcloud`, the demo, and the step of `scripts/check.sh` that runs `scripts/check-project.sh`. `scripts/check-project.sh` fails while a required check or a step has no explanation. What a command can fix, a pull request fixes by itself: a JavaScript catalog of `l10n/` that lags its JSON catalog is written anew by `node scripts/check-l10n.mjs --write`, and `bash scripts/versions.sh --write` writes the versions of Nextcloud and PHP of `appinfo/info.xml` into the READMEs, the pages of the website and the descriptions of the App Store, with a column for each version in the tables of compatibility. So the pull request of the upstream bot for a new Nextcloud, which raises only `max-version`, fixes its documentation itself; the [release guide](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/docs/releases.md) shows how.
+When a check fails, it explains itself: what it found, why that matters and how to fix it, with the commands to run, in the summary of the check and in one comment on the pull request, also on one from a fork. The explanations of the checks of this app alone, such as the end-to-end tests and the demo, are in [`.github/checks.project.toml`](.github/checks.project.toml), and `scripts/check-project.sh` fails while a required check or a step has none.
+
+What a command can fix, a pull request fixes by itself:
+
+- `node scripts/check-l10n.mjs --write` writes a JavaScript catalog of `l10n/` that lags its JSON catalog anew.
+- `bash scripts/versions.sh --write` writes the versions of Nextcloud and PHP of `appinfo/info.xml` into the READMEs, the pages of the website and the descriptions of the App Store. So the pull request of the upstream bot for a new Nextcloud, which raises only `max-version`, fixes its documentation itself, as the [release guide](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/docs/releases.md) shows.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagrams/when-a-check-of-the-app-fails.dark.svg">
@@ -809,7 +975,14 @@ When a check fails, it explains itself: what it found, why that matters and how 
 
 The production archive intentionally excludes tests, release tools, Composer development dependencies, screenshots, and repository metadata. Packaging uses [Krankerl](https://github.com/ChristophWurst/krankerl), and `scripts/check-package.sh` validates the finished archive.
 
+</details>
+
 ### Mutation tests
+
+Every week, [Infection](https://infection.github.io/) changes the code in small ways, one mutant at a time, and the unit tests have to notice each change.
+
+<details>
+<summary><b>How the mutation tests work, and how to run them</b></summary>
 
 Every line of `lib/` runs in a unit test, but a line that runs isn't checked yet. Every week, the Mutation workflow lets [Infection](https://infection.github.io/) change the code in small ways, one mutant at a time, and run the unit tests against each change. The tests notice every mutant except those that change nothing that the app does, 51 of 3,794 in November 2026, which [`infection.json5`](infection.json5) lists with the reason. So the score, the *covered code MSI*, is 100 %, and a mutant that escapes is a gap in the tests, or a change that makes no difference, to explain there.
 
@@ -829,9 +1002,11 @@ While you work on one file, `--filter` changes only that one, such as `--filter=
 
 The unit tests run the app against fakes of Nextcloud that behave as Nextcloud does: [`MemoryAppConfig`](tests/Unit/MemoryAppConfig.php) for the configuration of the apps, which, like Nextcloud, gives the default for a lazy value that a read without the lazy flag asks for, and [`MemoryCache`](tests/Unit/MemoryCache.php) for the distributed cache.
 
+</details>
+
 ### Docker end-to-end tests
 
-The Docker suite starts a clean Nextcloud instance with the app mounted as a Custom App and a deterministic Paperless API mock. It exercises the real OCS search endpoint, user-specific file access, trusted-service metadata, the smart picker and the links it inserts, and browser/iOS/Android result contracts. It sets the app up through occ and checks the explained search, *Try a search* of the settings, which only administrators may call, the check of occ and the warning of the overview. It makes Paperless fail and break off a connection, and checks the history of *Search problems* that the settings then show, without the term or the token. In Chromium, it checks the accessibility of the settings on a laptop and on a phone, their message for every answer, also when Nextcloud is in maintenance mode or out of reach, and *Disconnect*, and goes through the search dialog on a laptop and on a phone, from the term to the file in the Viewer. At its end, it fails on every error of the app in the log of Nextcloud, also an uncaught exception with a trace through `lib/`, on every deprecation, notice and warning of PHP in a file of the app, as the images of Nextcloud run a newer PHP than the unit tests, and on every warning of the app that no test provokes; [the log of Nextcloud](tests/e2e/README.md#the-log-of-nextcloud) explains each finding. A pull request goes through the search dialog on a phone only with the newest supported Nextcloud, which makes the required check faster; a push to `main`, the weekly run and a run started by hand test every size with every version. Beside the tests of each version, [the upgrade from the last release](tests/e2e/README.md#the-upgrade-from-the-last-release) installs the last release of the App Store package, after its signature and provenance are verified, sets it up with occ, and upgrades it with `occ upgrade` to the checkout, packed as a release is packed: the settings page has to show the same settings, the same search has to find the same file with the stored token, which still goes to its own server alone, and each repair step of the app has to run once, so that no update resets an installation. A pull request runs it with the newest supported Nextcloud, everything else with every version.
+The Docker suite runs the app in every supported version of Nextcloud against a mock of Paperless, and the contract tests run it against a real Paperless-ngx 2.20 and 3.x.
 
 ```bash
 bash tests/e2e/run.sh       # one Nextcloud version
@@ -839,15 +1014,42 @@ bash tests/e2e/run-all.sh   # every supported version at the same time, as the C
 bash tests/e2e/upgrade.sh   # the upgrade from the last release to the checkout
 ```
 
-The [contract tests](tests/e2e/README.md#against-a-real-paperless-ngx) run the app against a real Paperless-ngx 2.20 and 3.x instead of the mock, and check that the fields, dates, excerpts, pages and errors of Paperless, the newest documents of the dashboard, the names of correspondents, document types and tags, and the owners of the documents and the users that the search and `occ paperless_unified_search:check` read for the archives of each owner stay as the app reads them. They also send the requests of the app to the mock and fail on every difference in the form of its answers, so that the Docker suite doesn't believe a mock that Paperless has left behind:
+<details>
+<summary><b>What the end-to-end tests cover, and when they run</b></summary>
+
+The suite starts a clean Nextcloud with the app mounted as a Custom App and a deterministic mock of the Paperless API. It covers:
+
+- **The search:** the real OCS endpoint, which user finds which file, the smart picker and the links it inserts, and the results for the browser, iOS and Android.
+- **occ and the settings:** the set-up with occ, the explained search, *Try a search*, which only administrators may call, `check`, and the warning of the overview.
+- **Failures:** Paperless fails and breaks off a connection, and *Search problems* shows it without the term or the token.
+- **The browser:** in Chromium, the accessibility of the settings, their message for every answer, also in maintenance mode, and the search dialog on a laptop and on a phone, from the term to the file in the Viewer.
+- **The log:** the suite fails on every error of the app in the log of Nextcloud, on every notice, warning and deprecation of PHP in a file of the app, and on every warning that no test provokes; [the log of Nextcloud](tests/e2e/README.md#the-log-of-nextcloud) explains each finding.
+- **The upgrade:** [`upgrade.sh`](tests/e2e/README.md#the-upgrade-from-the-last-release) installs the last release of the App Store, verified, sets it up and upgrades it to the checkout: the settings, the token and the results have to stay.
+
+To save time, a pull request goes through the search dialog on a phone and the upgrade only with the newest supported Nextcloud; a push to `main`, the weekly run and a run started by hand test every version.
+
+The [contract tests](tests/e2e/README.md#against-a-real-paperless-ngx) check that the fields, dates, excerpts, pages, names, owners and errors of a real Paperless stay as the app reads them. They also send the requests of the app to the mock and fail on every difference in the form of its answers, so that the Docker suite doesn't believe a mock that Paperless has left behind:
 
 ```bash
 PAPERLESS=3 bash tests/e2e/paperless-contract.sh   # or PAPERLESS=2
 ```
 
-In the CI, the required check `nextcloud` runs the tests against every supported version in one job. A pull request that changes no file the tests cover, such as one that changes only the documentation, passes it in seconds without running them. The contract tests are the required checks `paperless (2)` and `paperless (3)` beside it: they run in every pull request that changes the app or the mock of Paperless, and pass in seconds otherwise. A pull request and a push test [the images of Nextcloud that the repository pins](tests/e2e/README.md#the-images-of-nextcloud), and Renovate brings each new release as a pull request of its own, so a new release of Nextcloud can't fail every open pull request at once. Every Monday the check `nextcloud` also runs without a change of the app, against the newest release behind each floating tag of Nextcloud; when that breaks the app, it opens the issue *A supported Nextcloud release breaks the app* with the versions that broke, and closes it once they pass again. The job that writes the issue, like those of the weekly contract tests, of the coming Nextcloud and of the demo, runs no code of the repository and reaches only the API of GitHub: Harden-Runner blocks every other host. Set `KEEP_E2E=1` to leave the containers running for inspection. See [the mobile test matrix](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/tests/e2e/MANUAL_MOBILE_TESTS.md) for the final checks performed with official clients.
+In the CI:
+
+- **The required check `nextcloud`** runs the tests against every supported version in one job, and `paperless (2)` and `paperless (3)` the contract tests. A pull request that changes no file that they cover, such as one of the documentation, passes them in seconds.
+- **The images of Nextcloud are [pinned](tests/e2e/README.md#the-images-of-nextcloud)**, and Renovate brings each new release as a pull request of its own, so a new release of Nextcloud can't fail every open pull request at once.
+- **Every Monday** the check also runs against the newest release behind each floating tag of Nextcloud. When that breaks the app, it opens the issue *A supported Nextcloud release breaks the app* with the versions that broke, and closes it once they pass again.
+
+Set `KEEP_E2E=1` to leave the containers running for inspection. [The mobile test matrix](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/tests/e2e/MANUAL_MOBILE_TESTS.md) has the final checks with the official clients.
+
+</details>
 
 ### Screenshots
+
+Every picture of this page comes from a script, so that it shows what users see, and a bot renews the pictures after each change of the app.
+
+<details>
+<summary><b>How the pictures are made and renewed</b></summary>
 
 The screenshots in `screenshots/`, the animations of the search and of the set-up in `docs/images/`, light and dark, and the social preview `.github/social-preview.png`, which GitHub and chats show for a link to the repository, come from a script, so that they show what users see:
 
@@ -855,29 +1057,36 @@ The screenshots in `screenshots/`, the animations of the search and of the set-u
 bash scripts/screenshots.sh
 ```
 
-It starts the Docker suite under a project of its own with a demo: the archive account `paperless`, whose synthetic documents are shared read-only with `jamie`, and a Paperless mock that finds three of them for "invoice". Chromium then searches, opens a result, narrows the search to July 2026 with the date filter, links a document from the smart picker in a note of Text, saves the settings and tries a search in them, light and dark, on a phone and as an animation, which starts on its Paperless results in a frame. A second animation goes through the settings from the empty form to the first search, and starts on where that leads. `scripts/screenshot-media.sh` then makes, in the image of `.github/screenshots/Dockerfile`, the video beside each animation, which the website plays in its place, smaller and pausable, with its first frame, which shows until the video plays, and shrinks every PNG by about a quarter without changing a pixel. Each step checks what its picture shows: the search narrowed by date fails, for one, when a Paperless result outside July shows or the results land under *Partial matches*, and the picture of the search alone, the field with its term and the panel of its results that the social preview shows, fails when anything of the page behind them would show in it. The clock of the browser stands at the same morning in every run and the files of the demo were changed two days before it, so two runs render the same pixels. Set `KEEP_SCREENSHOTS=1` to look around in the demo afterwards.
+It starts the Docker suite under a project of its own with a demo: the archive account `paperless`, whose synthetic documents are shared read-only with `jamie`, and a mock of Paperless that finds three of them for "invoice". Chromium then:
 
-The animation of [Try it in three minutes](#try-it-in-three-minutes) comes from the real Paperless-ngx and Nextcloud of the demo instead. With the demo running, `bash scripts/screenshots.sh --demo` signs in as `jamie` with the password of `demo/.env`, searches for *invoice*, opens the home insurance renewal and writes `screenshots/demo-search-and-open.gif` alone; it leaves the demo and the other pictures as they are. Two fresh demos render the same pixels here too: the clock starts two days after the last change of the archive, the search starts once the whole term is typed, the notifications are read, and Paperless ranks the documents by their text alone. The weekly run of the demo records it as well, compares it by its pixels and, when they changed, keeps one pull request, *docs: update the animation of the demo*, that merges itself once every check passes. The job that keeps it holds the key of the release app and reaches GitHub alone, its API, `github.com` and the receiver of the artifacts: Harden-Runner blocks every other host.
+- searches, opens a result, narrows the search to July 2026 with the date filter, links a document from the smart picker and tries a search in the settings, light and dark, on a laptop and on a phone;
+- records the search and the set-up as animations, each of which starts on its result in a frame. `scripts/screenshot-media.sh` makes the video beside each, which the website plays in its place, and shrinks every PNG without changing a pixel;
+- checks what each picture shows: the search narrowed by date fails, for one, when a Paperless result outside July shows.
+
+The clock of the browser stands at the same morning in every run, so two runs render the same pixels. Set `KEEP_SCREENSHOTS=1` to look around in the demo afterwards.
+
+The animation of [Try it in three minutes](#try-it-in-three-minutes) comes from the real Paperless-ngx and Nextcloud of the demo instead. With the demo running, `--demo` signs in as `jamie`, searches for *invoice*, opens the home insurance renewal and writes `screenshots/demo-search-and-open.gif` alone. [The guide of the demo](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/demo/README.md#record-the-animation) says how two fresh demos render the same pixels, and how the weekly run keeps the animation current.
 
 ```bash
 bash demo/seed.sh
 bash scripts/screenshots.sh --demo
 ```
 
-You rarely need to run it yourself. For a pull request that changes a file of `.github/screenshots-paths.txt`, such as the CSS or a template, the visual check renders the pictures and comments with those that look different. Its artifact holds for each the place of the change before and after in one picture, in its own colors with a red frame around each change, of the frame with the most changes for an animation, and the whole picture with its changed pixels in red; the comment names each comparison and its frame and links the artifact. The job that writes the comment never runs the code of the pull request and reaches GitHub's API alone: Harden-Runner blocks every other host. After the merge, after every release and every week, the screenshot bot renders them on `main` and keeps one pull request, *docs: update the screenshots*, that merges itself once every check passes.
+You rarely need to run it yourself:
+
+- **In a pull request** that changes a file of `.github/screenshots-paths.txt`, such as the CSS or a template, the visual check renders the pictures and comments with those that look different. Its artifact shows each before and after, with a red frame around each change.
+- **After the merge,** after every release and every week, the screenshot bot renders them on `main` and keeps one pull request, *docs: update the screenshots*, that merges itself once every check passes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/diagrams/renewing-the-pictures.dark.svg">
   <img src="docs/images/diagrams/renewing-the-pictures.svg" alt="Renewing the pictures: A pull request that changes a file of screenshots-paths.txt, such as the CSS or a template, runs the visual check. scripts/screenshots.sh renders every screenshot and the social preview from the demo, with the same clock and data in every run, and the comparison of the screenshot bot keeps each picture whose pixels stayed the same. When pixels changed, one comment on the pull request lists the pictures, with an artifact of each before and after and the changed pixels in red. After the merge, after each release, every week and on demand, the screenshot bot renders the pictures on main the same way. When pixels changed, it keeps one pull request, docs: update the screenshots, which merges itself once every check passes; when the social preview is among them, it asks to upload it in the settings of the repository.">
 </picture>
 
-See [CONTRIBUTING.md](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/CONTRIBUTING.md) before opening a pull request.
+</details>
 
 ### Releases
 
-The protected `main` branch requires the checks of the CI, the Docker end-to-end tests against every supported Nextcloud version, the dependency review, CodeQL, the secret scan, the licenses of every file (REUSE), the sign-off of every commit and a Conventional Commit title. Renovate keeps the dependencies current; routine updates merge on their own once every check passes.
-
-The release bot keeps a pull request for the next release. Its version follows from the titles of the merged pull requests, and what they describe in their files in `changelog.d/` becomes its notes. Merging it publishes the release: the package, checked before and after signing with the app's certificate, its detached signature, SBOMs as SPDX and CycloneDX, the `THIRD_PARTY_NOTICES.md` and signed build provenance, then the same package in the Nextcloud App Store, verified afterwards as users can verify it. See [the release guide](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/docs/releases.md).
+The release bot merges the pull request of the next release once a day when its checks pass, and at once when it fixes a vulnerability. Its version follows from the titles of the merged pull requests, its notes from their files in `changelog.d/`. Merging it publishes the signed package with its SBOMs and build provenance, then the same package in the Nextcloud App Store, verified afterwards as users can verify it. [The release guide](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/docs/releases.md) shows each step.
 
 Project decisions and support expectations are documented in [GOVERNANCE.md](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/GOVERNANCE.md), [SUPPORT.md](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/SUPPORT.md), and [CODE_OF_CONDUCT.md](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/CODE_OF_CONDUCT.md).
 

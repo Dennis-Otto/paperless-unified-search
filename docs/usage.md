@@ -28,6 +28,8 @@ Paperless documents show in the global search of Nextcloud for every user who ca
 
 --8<-- "README.md:what-a-result-shows"
 
+--8<-- "README.md:result-details"
+
 --8<-- "README.md:smart-picker"
 
 <figure markdown="span">
@@ -50,6 +52,8 @@ Paperless documents show in the global search of Nextcloud for every user who ca
   <figcaption>New in Paperless on the dashboard of Nextcloud</figcaption>
 </figure>
 
+--8<-- "README.md:dashboard-details"
+
 --8<-- "README.md:notifications"
 
 <figure markdown="span">
@@ -58,9 +62,11 @@ Paperless documents show in the global search of Nextcloud for every user who ca
   <figcaption>A notification about new documents</figcaption>
 </figure>
 
+--8<-- "README.md:notification-details"
+
 ## Why the switch is off after a reload
 
-**Search connected services** decides whether a search leaves Nextcloud. Nextcloud counts every search that sends the term to another server as one of a connected service, Paperless as well, and asks it only while the switch is on. It turns the switch off whenever the page loads anew, so that no term goes to another server without the choice of the user, again and again.
+**Search connected services** decides whether a search leaves Nextcloud. Nextcloud counts every search that sends the term to another server as one of a connected service, Paperless as well, and asks it only while the switch is on. It turns the switch off whenever the page loads anew, so that no term goes to another server without a choice of the user.
 
 There are two ways around it, and both send the terms to Paperless with every search:
 
@@ -81,3 +87,5 @@ There are two ways around it, and both send the terms to Paperless with every se
 --8<-- "README.md:search-syntax"
 
 --8<-- "README.md:scripts"
+
+--8<-- "README.md:scripts-details"

@@ -6,10 +6,10 @@ config:
 ---
 flowchart TB
     accTitle: Die Suche einrichten
-    accDescr: Installiere die App. Gib in den Verwaltungseinstellungen von Nextcloud die URL und das Archiv-Konto ein, und wähle Paperless läuft in meinem lokalen Netzwerk, wenn Nextcloud Paperless unter einer solchen Adresse erreicht. Verbinde dann ein Paperless-Konto, das nur lesen darf: Lass die Einstellungen es mit dem Token eines Superusers von Paperless anlegen, das nicht gespeichert wird, mit Suchkonto anlegen und speichern; oder lege das Konto und sein API-Token in Paperless-ngx an, gib das Token ein und wähle Verbindung testen und speichern. Antwortet Paperless, sind die Einstellungen gespeichert; sonst wird nichts gespeichert, und die Meldung sagt, was zu korrigieren ist. Das Archiv-Konto teilt sein Archiv nur lesend mit den Benutzern, die seine Dokumente finden dürfen, und sie finden sie unter Paperless-Dokumente in der Suche von Nextcloud, mit eingeschaltetem Verbundene Dienste durchsuchen.
+    accDescr: Installiere die App. Gib in den Administrationseinstellungen von Nextcloud die URL und das Archiv-Konto ein, und wähle Paperless läuft in meinem lokalen Netzwerk, wenn Nextcloud Paperless unter einer solchen Adresse erreicht. Verbinde dann ein Paperless-Konto, das nur lesen darf: Lass die Einstellungen es mit dem Token eines Superusers von Paperless anlegen, das nicht gespeichert wird, mit Suchkonto anlegen und speichern; oder lege das Konto und sein API-Token in Paperless-ngx an, gib das Token ein und wähle Verbindung testen und speichern. Antwortet Paperless, sind die Einstellungen gespeichert; sonst wird nichts gespeichert, und die Meldung sagt, was zu korrigieren ist. Das Archiv-Konto teilt sein Archiv nur lesend mit den Benutzern, die seine Dokumente finden dürfen, und sie finden sie unter Paperless-Dokumente in der Suche von Nextcloud, mit eingeschaltetem Verbundene Dienste durchsuchen.
 
     install["1 · Die App installieren"]
-    save["2 · In den Verwaltungs-<br>einstellungen: URL, Archiv-Konto<br>und, im lokalen Netzwerk,<br>sein Schalter"]
+    save["2 · In den Administrations-<br>einstellungen: URL, Archiv-Konto<br>und, im lokalen Netzwerk,<br>sein Schalter"]
     account{"3 · Ein Paperless-<br>Konto, das nur<br>lesen darf"}
     oneclick["`**Suchkonto anlegen und<br>speichern**, mit dem Token eines<br>Superusers, nicht gespeichert`"]
     byhand["`In Paperless-ngx: das<br>Konto und sein API-Token,<br>dann **Verbindung testen<br>und speichern**`"]
