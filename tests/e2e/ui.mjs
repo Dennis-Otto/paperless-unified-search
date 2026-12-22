@@ -51,6 +51,28 @@ export async function signIn(browser, user, options = {}) {
 	}
 }
 
+// A script of the app in the address of a frame of a trace, in custom_apps/ or elsewhere.
+const APP_SCRIPT = /\/paperless_unified_search\/js\//
+
+// Notes the errors that the scripts of the app throw in the pages of a context and nothing
+// catches, such as a TypeError in a listener of settings.js: the page shows none of them,
+// and what it still does right would hide them. The returned function fails with those so
+// far. An error of a script of Nextcloud alone isn't the app's.
+export function watchAppScripts(context) {
+	const errors = []
+	context.on('weberror', (webError) => {
+		const trace = String(webError.error()?.stack ?? webError.error())
+		if (APP_SCRIPT.test(trace)) {
+			errors.push(trace)
+		}
+	})
+	return () => {
+		if (errors.length > 0) {
+			throw new Error(`A script of the app threw ${errors.length} error(s) that nothing caught:\n${errors.join('\n')}`)
+		}
+	}
+}
+
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // The names of the search in the header: the button of Nextcloud 33, the button of

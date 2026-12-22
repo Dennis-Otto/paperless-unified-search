@@ -55,7 +55,11 @@ context` with a trace through `lib/`, a deprecation, notice or warning of PHP in
 of the app, and a warning of the app that no test provokes on purpose. Its output in
 the log of the version, after *Check the log of Nextcloud*, names each finding, its
 place in the files of the app, such as `lib/Search/PaperlessSearchProvider.php:42`,
-the request during which Nextcloud wrote it and the record. Beside the tests,
+the request during which Nextcloud wrote it and the record; it also fails when the log
+lacks a warning that the tests provoke, as an empty log would hide every error. After a
+step that failed, the last errors of that log follow the logs of the containers. Before
+it, *Check the requests to Paperless* fails on a request of the app that the contract
+tests don't compare with a real Paperless yet. Beside the tests,
 `tests/e2e/upgrade.sh` installs the last release of the app, verified by its signature
 and provenance, sets it up and upgrades it with `occ upgrade` to the checkout as the
 App Store would, in a pull request with the newest Nextcloud and elsewhere with every
@@ -86,7 +90,8 @@ fix = """Run the tests with Docker against the version that failed, such as
 the containers running, so that you can look inside them. For a finding of the log,
 change the code at the place that it names, as the migration guide of PHP says for a
 deprecation; only a warning that a step of `tests/e2e/run.sh` provokes on purpose goes
-into `EXPECTED_WARNINGS` of `tests/e2e/assert_log.py`, with that step. For a failed
+into `EXPECTED_WARNINGS` of `tests/e2e/assert_log.py`, with that step. A new request to
+Paperless goes into `requests_of_the_app()` of `tests/e2e/parity.py`. For a failed
 upgrade, run `tests/e2e/upgrade.sh` against that version: a setting or a key that the
 upgrade lost needs a migration or a repair step that carries it over, and a key that
 the app retires on purpose a repair step that removes it and its place in

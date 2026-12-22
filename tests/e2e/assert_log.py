@@ -23,12 +23,21 @@
 # own.
 #
 #   assert_log.py < nextcloud.log
+#   assert_log.py provoked < nextcloud.log   as run.sh runs it: it also fails when the log
+#                                            lacks a warning that run.sh always provokes,
+#                                            or every record that only log.condition lets
+#                                            in, as an empty log and one of another place
+#                                            hold no finding either
+#   assert_log.py errors < nextcloud.log     after a step that failed: the last errors of
+#                                            the whole log, whatever app wrote them, which
+#                                            the log of Docker lacks, and never a failure
 #
 # run.sh runs it in the container of the mock of Paperless, which has Python.
 
 import json
 import re
 import sys
+from typing import NamedTuple
 
 APP_ID = "paperless_unified_search"
 # The app in the path of a file, such as that of a frame of a trace or of an error of
@@ -45,42 +54,50 @@ CODE_FIELDS = ("message", "exception", "data")
 # warning at warning, for the app PHP, with the message "<what> at <file>#<line>".
 PHP_ERROR = re.compile(r" at (?P<file>/\S+)#(?P<line>\d+)\Z")
 PHP_KINDS = ("deprecation of PHP", "notice of PHP", "warning of PHP")
+# The most errors that the mode errors prints, the last ones of the log.
+MOST_ERRORS = 10
 
-# The warnings of the app that the tests provoke on purpose, each as the start of its
-# message, a regular expression, with the steps of run.sh, or of the browser that it
-# starts, that provoke it. Any other warning of the app fails the check: add one here
-# only for a test that provokes it.
-EXPECTED_WARNINGS = tuple(
-    (re.compile(pattern), test)
-    for pattern, test in (
-        (
-            r"The test of the connection to Paperless failed: local_address ",
-            "the saves of the mock in run.sh and of other-host in accessibility.mjs, the switch for the local network off",
-        ),
-        (
-            r"The test of the connection to Paperless failed: unknown_host ",
-            "the save of https://paperless.invalid, a name without a record in the DNS, in run.sh",
-        ),
-        (
-            r"The test of the connection to Paperless failed: unreachable ",
-            "the save to a port of the mock where nothing listens, which keeps the connection, in settings.mjs",
-        ),
-        (
-            r"The test of the connection to Paperless failed: unauthorized ",
-            "the saves of e2e-wrong-token, which the mock refuses, in run.sh, accessibility.mjs and settings.mjs",
-        ),
-        (
-            r"Paperless unified search failed \(OCA\\PaperlessUnifiedSearch\\Exception\\PaperlessRequestException\)\Z",
-            "the search for e2e-error, which the mock answers with HTTP 500",
-        ),
-        (
-            r"Value type is set to zero \(0\) in database\. ",
-            (
-                "the saves of the settings in run.sh right after occ paperless_unified_search:setup, as Apache "
-                "still caches the configuration of the app for 3 seconds"
-            ),
-        ),
-    )
+
+class Expected(NamedTuple):
+    """A warning of the app that the tests provoke on purpose."""
+
+    # The start of its message, and the steps of run.sh, or of the browser that it starts,
+    # that provoke it.
+    pattern: re.Pattern
+    test: str
+    # Whether every run of run.sh provokes it, whatever the speed of the machine.
+    always: bool = True
+
+
+# Any other warning of the app fails the check: add one here only for a test that
+# provokes it.
+EXPECTED_WARNINGS = (
+    Expected(
+        re.compile(r"The test of the connection to Paperless failed: local_address "),
+        "the saves of the mock in run.sh and of other-host in accessibility.mjs, the switch for the local network off",
+    ),
+    Expected(
+        re.compile(r"The test of the connection to Paperless failed: unknown_host "),
+        "the save of https://paperless.invalid, a name without a record in the DNS, in run.sh",
+    ),
+    Expected(
+        re.compile(r"The test of the connection to Paperless failed: unreachable "),
+        "the save to a port of the mock where nothing listens, which keeps the connection, in settings.mjs",
+    ),
+    Expected(
+        re.compile(r"The test of the connection to Paperless failed: unauthorized "),
+        "the saves of e2e-wrong-token, which the mock refuses, in run.sh, accessibility.mjs and settings.mjs",
+    ),
+    Expected(
+        re.compile(r"Paperless unified search failed \(OCA\\PaperlessUnifiedSearch\\Exception\\PaperlessRequestException\)\Z"),
+        "the search for e2e-error, which the mock answers with HTTP 500",
+    ),
+    Expected(
+        re.compile(r"Value type is set to zero \(0\) in database\. "),
+        "the saves of the settings in run.sh right after occ paperless_unified_search:setup, as Apache "
+        "still caches the configuration of the app for 3 seconds",
+        always=False,
+    ),
 )
 
 
@@ -186,11 +203,11 @@ def compact(record):
 
 
 def expected(record):
-    """The test that provokes the warning of the app in the record, or None."""
+    """The expected warning of the app that the record is, or None."""
     if record.get("app") != APP_ID:
         return None
     message = str(record.get("message", ""))
-    return next((test for pattern, test in EXPECTED_WARNINGS if pattern.match(message)), None)
+    return next((warning for warning in EXPECTED_WARNINGS if warning.pattern.match(message)), None)
 
 
 def finding(record):
@@ -236,28 +253,66 @@ def counts(records):
     return ", ".join(parts)
 
 
-def main():
+def print_record(what, record):
+    """A record with what it is, its place in the files of the app and its request."""
+    print(f"\n- {what}, for the app {record.get('app')!r}: {record.get('message')}")
+    print(f"  at {place(record) or 'no file of the app'}, during {request(record)}")
+    print(f"  {compact(record)}")
+
+
+def print_errors(records):
+    """The last errors of the log, whatever app wrote them."""
+    errors = [record for record in records if (level_of(record) or 0) >= ERROR]
+    print(f"The log of Nextcloud holds {plural(len(errors), 'error')}, of any app" + (f", the last {MOST_ERRORS} of them:" if len(errors) > MOST_ERRORS else "."))
+    for record in errors[-MOST_ERRORS:]:
+        print_record(f"{LEVELS[level_of(record)]} at {record.get('time', 'no time')}", record)
+
+
+def unproven(app, seen):
+    """What the log has to hold after run.sh and doesn't, from the records of the app and how
+    often each expected warning came: without it, a log without a finding says nothing."""
+    missing = [f"no warning /{warning.pattern.pattern}/, from {warning.test}" for warning in EXPECTED_WARNINGS if warning.always and seen[warning] == 0]
+    if not any(level_of(record) in (0, 1) for record in app):
+        missing.append("no record of the app below a warning, which only log.condition of run.sh lets in")
+    return missing
+
+
+def main(arguments):
+    mode = arguments[0] if arguments else ""
+    if len(arguments) > 1 or mode not in ("", "provoked", "errors"):
+        print("Usage: assert_log.py [provoked | errors] < nextcloud.log", file=sys.stderr)
+        return 2
     records, unreadable = read_log(sys.stdin)
+    if mode == "errors":
+        print_errors(records)
+        return 0
     app = [record for record in records if of_app(record)]
     print(f"The log of Nextcloud holds {plural(len(records), 'record')}: {counts(records)}.")
     print(f"Of them, {plural(len(app), 'record')} of the app: {counts(app)}.")
     if unreadable:
         print(f"Lines of the log that hold no record in JSON, which the check leaves out: {unreadable}.")
-    for pattern, test in EXPECTED_WARNINGS:
-        seen = sum(1 for record in app if level_of(record) == WARNING and expected(record) == test)
-        print(f"Seen {plural(seen, 'time')}: the expected warning /{pattern.pattern}/, from {test}.")
+    seen = {
+        warning: sum(1 for record in app if level_of(record) == WARNING and expected(record) == warning)
+        for warning in EXPECTED_WARNINGS
+    }
+    for warning, times in seen.items():
+        print(f"Seen {plural(times, 'time')}: the expected warning /{warning.pattern.pattern}/, from {warning.test}.")
 
+    missing = unproven(app, seen) if mode == "provoked" else []
+    if missing:
+        print("\nThe log of Nextcloud lacks what run.sh provokes, so this check would miss an error as well:")
+        for what in missing:
+            print(f"- {what}")
     problems = [(found, record) for record in records for found in [finding(record)] if found]
-    if not problems:
+    if problems:
+        print(f"\nThe log of Nextcloud holds {plural(len(problems), 'record')} of the app that no test expects:")
+        for found, record in problems:
+            print_record(found, record)
+    if not problems and not missing:
         return 0
-    print(f"\nThe log of Nextcloud holds {plural(len(problems), 'record')} of the app that no test expects:")
-    for found, record in problems:
-        print(f"\n- {found}, for the app {record.get('app')!r}: {record.get('message')}")
-        print(f"  at {place(record) or 'no file of the app'}, during {request(record)}")
-        print(f"  {compact(record)}")
     print("\ntests/e2e/README.md#the-log-of-nextcloud explains each kind of finding and how to fix it.")
     return 1
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

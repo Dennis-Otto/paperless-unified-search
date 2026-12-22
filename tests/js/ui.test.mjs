@@ -7,11 +7,12 @@
 // search of Nextcloud and waits until it can search (#223). flow.mjs shows that it does
 // so in a real Nextcloud; this shows the order of its steps without a browser. And
 // filesFolder, the address at which the checks open a folder in Files (#469), and
-// results, which finds the results of the search as links or as options (#578).
+// results, which finds the results of the search as links or as options (#578). And
+// watchAppScripts, which fails on an error that a script of the app throws.
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { BASE_URL, filesFolder, groupName, openSearch, results } from '../e2e/ui.mjs'
+import { BASE_URL, filesFolder, groupName, openSearch, results, watchAppScripts } from '../e2e/ui.mjs'
 
 const PROVIDERS = 'http://nextcloud/ocs/v2.php/search/providers?from=%2Fsettings%2Fuser'
 const CONTACTS = 'http://nextcloud/contactsmenu/contacts'
@@ -231,4 +232,36 @@ test('finds every result of the group without a name', function() {
 	}
 	results(group)
 	assert.deepEqual(asked, [['link', {}], ['option', {}]])
+})
+
+// A context of Playwright, as far as watchAppScripts reaches, whose pages throw errors.
+function throwing() {
+	let listener
+	return {
+		on(event, listen) {
+			assert.equal(event, 'weberror')
+			listener = listen
+		},
+		throws: (error) => listener({ error: () => error }),
+	}
+}
+
+test('fails on an error that a script of the app throws, with its trace', function() {
+	const context = throwing()
+	const expectNoErrors = watchAppScripts(context)
+	expectNoErrors()
+	const error = new TypeError('cursor is undefined')
+	error.stack = 'TypeError: cursor is undefined\n    at load (http://nextcloud/custom_apps/paperless_unified_search/js/files.js?v=1a2b:190:4)'
+	context.throws(error)
+	assert.throws(expectNoErrors, /A script of the app threw 1 error\(s\) that nothing caught:\nTypeError: cursor is undefined\n {4}at load \(/)
+})
+
+test('leaves the errors of the scripts of Nextcloud to Nextcloud', function() {
+	const context = throwing()
+	const expectNoErrors = watchAppScripts(context)
+	const error = new TypeError('Cannot read properties of null')
+	error.stack = 'TypeError: Cannot read properties of null\n    at http://nextcloud/dist/core-main.js?v=1a2b:2:4'
+	context.throws(error)
+	context.throws('a text of apps/files')
+	expectNoErrors()
 })
