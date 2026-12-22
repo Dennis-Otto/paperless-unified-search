@@ -15,10 +15,12 @@ use OCA\PaperlessUnifiedSearch\Model\DiagnosticsHistory;
 use OCA\PaperlessUnifiedSearch\Model\SearchEvent;
 use OCA\PaperlessUnifiedSearch\Service\NextcloudFileLocator;
 use OCA\PaperlessUnifiedSearch\Service\TrustedMounts;
+use OCA\PaperlessUnifiedSearch\Service\UnseenMounts;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Accounts;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\AppServices;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Files;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\MemoryCache;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\Mounts;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Owners;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Shares;
 use OCP\Constants;
@@ -41,6 +43,7 @@ final class CheckTest extends TestCase {
 	use Accounts;
 	use AppServices;
 	use Files;
+	use Mounts;
 	use Owners;
 	use Shares;
 
@@ -456,6 +459,21 @@ final class CheckTest extends TestCase {
 		self::assertSame('', $tester->getErrorOutput());
 	}
 
+	/**
+	 * A trusted mount that the archive account sees nothing of, such as one with a mistyped ID,
+	 * gets a line of its own after the archive account; one that it sees gets none.
+	 */
+	public function testNamesATrustedMountThatTheArchiveAccountDoesNotSee(): void {
+		$this->connected();
+		$this->settings[AppConstants::APP_ID . '.' . TrustedMounts::KEY] = 'team:3 team:33';
+		$this->mounts['/archive/files/'] = [$this->teamFolder(3)];
+		$tester = $this->tester($this->documents([['id' => 1]], 2, [1, 2]));
+
+		self::assertSame(Command::SUCCESS, $tester->execute([]));
+
+		self::assertStringContainsString("✓ The archive account is archive.\n! The archive account archive sees nothing of team:33. Check the ID with", $tester->getDisplay());
+	}
+
 	public function testLeavesOutTheFilesInTrustedMountsWithoutTheIdsOfPaperless(): void {
 		$this->connected();
 		$this->settings[AppConstants::APP_ID . '.' . TrustedMounts::KEY] = 'team:3';
@@ -818,6 +836,7 @@ final class CheckTest extends TestCase {
 			$this->archiveShares(),
 			$this->documentOwners($paperlessApi, $configService, $accounts, $cacheFactory),
 			new TrustedMounts($this->appConfig()),
+			new UnseenMounts(new TrustedMounts($this->appConfig()), $this->mountManager()),
 		);
 	}
 }

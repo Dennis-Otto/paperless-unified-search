@@ -9,7 +9,9 @@ declare(strict_types=1);
 
 namespace OCA\PaperlessUnifiedSearch\Command;
 
+use OCA\PaperlessUnifiedSearch\Service\ConfigService;
 use OCA\PaperlessUnifiedSearch\Service\TrustedMounts;
+use OCA\PaperlessUnifiedSearch\Service\UnseenMounts;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputArgument;
@@ -27,6 +29,8 @@ final class TrustedMountsCommand extends Command {
 	/** @psalm-suppress PossiblyUnusedMethod */
 	public function __construct(
 		private TrustedMounts $trustedMounts,
+		private UnseenMounts $unseenMounts,
+		private ConfigService $configService,
 	) {
 		parent::__construct();
 	}
@@ -53,6 +57,9 @@ final class TrustedMountsCommand extends Command {
 				each user who may only read it then sees the title and the excerpt of that
 				document. A user who may write it sees none of its documents. An external storage
 				that a user adds in their personal settings counts never.
+
+				The command warns about a trusted mount that the archive account sees nothing of,
+				such as one with a mistyped ID.
 
 				Exits with 0, or with 2 for a name that is neither team:<ID> nor external:<ID>.
 				HELP)
@@ -90,6 +97,11 @@ final class TrustedMountsCommand extends Command {
 		$output->writeln($names === []
 			? 'No Team folder and no external storage is trusted: only the files of the archive account stand for documents.'
 			: OutputFormatter::escape(sprintf('Trusted mounts: %s. Their files stand for documents for each user who may only read them there.', implode(', ', $names))));
+
+		$unseen = $this->unseenMounts->warning($this->configService->getArchiveOwner());
+		if ($unseen !== null) {
+			self::errors($output)->writeln('<comment>Warning:</comment> ' . OutputFormatter::escape($unseen));
+		}
 
 		$unknown = $this->trustedMounts->unknown();
 		if ($unknown !== []) {

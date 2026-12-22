@@ -21,6 +21,7 @@ use OCA\PaperlessUnifiedSearch\Service\PaperlessApiService;
 use OCA\PaperlessUnifiedSearch\Service\SearchDiagnostics;
 use OCA\PaperlessUnifiedSearch\Service\SettingsMessages;
 use OCA\PaperlessUnifiedSearch\Service\TrustedMounts;
+use OCA\PaperlessUnifiedSearch\Service\UnseenMounts;
 use OCP\IUser;
 use OCP\IUserManager;
 use Symfony\Component\Console\Command\Command;
@@ -59,6 +60,7 @@ final class Check extends Command {
 		private ArchiveShares $archiveShares,
 		private DocumentOwners $documentOwners,
 		private TrustedMounts $trustedMounts,
+		private UnseenMounts $unseenMounts,
 	) {
 		parent::__construct();
 	}
@@ -156,6 +158,11 @@ final class Check extends Command {
 			: sprintf('The archive account is %s, the account of Paperless Sync.', $archive->getUID()));
 		if ($this->configService->hasPerUserArchives()) {
 			$report->noted(sprintf('%s See %s', $this->messages->forPerUserArchives(), $this->messages->perUserArchivesHelp()));
+		}
+
+		$unseen = $this->unseenMounts->warning($archive->getUID());
+		if ($unseen !== null) {
+			$report->noted($unseen);
 		}
 
 		return $archive;

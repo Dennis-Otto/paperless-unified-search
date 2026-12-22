@@ -1000,7 +1000,16 @@ occ files:scan --path=/e2e-other/files/Archive >/dev/null
 occ files:scan --path=/e2e-writer/files/Archive >/dev/null
 occ paperless_unified_search:search e2e-other mobiletest --explain --json >"${TMP_DIR}/explain-untrusted.json"
 assert_occ verdicts "${TMP_DIR}/explain-untrusted.json" '123=shown' '999=not_owned=/Archive/Shared storage [P999].txt'
-occ paperless_unified_search:trusted-mounts "external:${READ_ONLY_STORAGE}" "external:${WRITABLE_STORAGE}" >/dev/null
+# The archive account e2e-user sees neither storage, which the command says, and after it
+# sees one, names the other alone.
+occ paperless_unified_search:trusted-mounts "external:${READ_ONLY_STORAGE}" "external:${WRITABLE_STORAGE}" >"${TMP_DIR}/trusted-mounts.txt" 2>&1
+expect_text "The archive account e2e-user sees nothing of external:${READ_ONLY_STORAGE}, external:${WRITABLE_STORAGE}." "${TMP_DIR}/trusted-mounts.txt" \
+	"occ doesn't warn about mounts that the archive account doesn't see: $(cat "${TMP_DIR}/trusted-mounts.txt")"
+occ files_external:applicable "${READ_ONLY_STORAGE}" --add-user=e2e-user >/dev/null
+occ paperless_unified_search:trusted-mounts >"${TMP_DIR}/trusted-mounts-seen.txt" 2>&1
+expect_text "The archive account e2e-user sees nothing of external:${WRITABLE_STORAGE}." "${TMP_DIR}/trusted-mounts-seen.txt" \
+	"occ warns about a mount that the archive account sees: $(cat "${TMP_DIR}/trusted-mounts-seen.txt")"
+occ files_external:applicable "${READ_ONLY_STORAGE}" --remove-user=e2e-user >/dev/null
 occ paperless_unified_search:search e2e-other mobiletest --explain --json >"${TMP_DIR}/explain-trusted.json"
 assert_occ verdicts "${TMP_DIR}/explain-trusted.json" '123=shown' '999=shown=/Archive/Shared storage [P999].txt'
 occ paperless_unified_search:search e2e-writer mobiletest --explain --json >"${TMP_DIR}/explain-trusted-writable.json"

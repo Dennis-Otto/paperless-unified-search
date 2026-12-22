@@ -11,10 +11,17 @@ namespace OCA\PaperlessUnifiedSearch\Tests\Unit\Command;
 
 use OCA\PaperlessUnifiedSearch\AppInfo\AppConstants;
 use OCA\PaperlessUnifiedSearch\Command\TrustedMountsCommand;
+use OCA\PaperlessUnifiedSearch\Service\ConfigService;
 use OCA\PaperlessUnifiedSearch\Service\TrustedMounts;
+use OCA\PaperlessUnifiedSearch\Service\UnseenMounts;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\Accounts;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\MemoryAppConfig;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\Mounts;
+use OCP\IConfig;
+use OCP\Security\ICredentialsManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -23,6 +30,9 @@ use Symfony\Component\Console\Tester\CommandTester;
  * storages that hold the archive (decision 0019).
  */
 final class TrustedMountsCommandTest extends TestCase {
+	use Accounts;
+	use Mounts;
+
 	private const NONE = "No Team folder and no external storage is trusted: only the files of the archive account stand for documents.\n";
 
 	private MemoryAppConfig $config;
@@ -109,7 +119,28 @@ final class TrustedMountsCommandTest extends TestCase {
 		self::assertSame("The setting trusted_mounts also holds share:4, which names no Team folder and no external storage and counts for nothing.\n", $tester->getErrorOutput());
 	}
 
+	/**
+	 * A mistyped ID is stored, since Nextcloud may get the mount later, but not without a word:
+	 * the warning goes to the error output, and the command passes.
+	 */
+	public function testWarnsAboutAMountThatTheArchiveAccountDoesNotSee(): void {
+		$this->config->seed(AppConstants::APP_ID, 'archive_owner', 'archive');
+		$this->mounts['/archive/files/'] = [$this->teamFolder(3)];
+		$tester = new CommandTester($this->command());
+
+		self::assertSame(Command::SUCCESS, $tester->execute(['mounts' => ['team:3', 'team:33']], ['capture_stderr_separately' => true]));
+
+		self::assertSame("Trusted mounts: team:3, team:33. Their files stand for documents for each user who may only read them there.\n", $tester->getDisplay());
+		self::assertStringStartsWith('Warning: The archive account archive sees nothing of team:33. Check the ID', $tester->getErrorOutput());
+	}
+
 	private function command(): TrustedMountsCommand {
-		return new TrustedMountsCommand(new TrustedMounts($this->config));
+		$trustedMounts = new TrustedMounts($this->config);
+
+		return new TrustedMountsCommand(
+			$trustedMounts,
+			new UnseenMounts($trustedMounts, $this->mountManager()),
+			new ConfigService($this->config, $this->createStub(ICredentialsManager::class), $this->accounts('archive'), $this->createStub(LoggerInterface::class), $this->createStub(IConfig::class)),
+		);
 	}
 }
