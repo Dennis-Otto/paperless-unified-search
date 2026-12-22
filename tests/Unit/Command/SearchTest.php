@@ -13,6 +13,7 @@ use OCA\PaperlessUnifiedSearch\AppInfo\AppConstants;
 use OCA\PaperlessUnifiedSearch\Command\Search;
 use OCA\PaperlessUnifiedSearch\Service\NextcloudFileLocator;
 use OCA\PaperlessUnifiedSearch\Service\SearchExplainer;
+use OCA\PaperlessUnifiedSearch\Service\SearchTrial;
 use OCA\PaperlessUnifiedSearch\Service\TrustedMounts;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Accounts;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\AppServices;
@@ -267,7 +268,68 @@ final class SearchTest extends TestCase {
 
 		self::assertSame(Command::SUCCESS, $tester->execute(['user' => 'jamie', 'term' => 'nothing']));
 
-		self::assertSame(['Paperless found 0 document(s) for "nothing"; 0 of the 0 above show to jamie.'], self::rows($tester->getDisplay()));
+		self::assertSame(['Paperless found no document for "nothing".'], self::rows($tester->getDisplay()));
+	}
+
+	/**
+	 * A term such as like:389 answers only a user who may see document 389 (#403), and
+	 * jamie's search finds nothing: the command says so, and why 389 doesn't show, instead of
+	 * the similar documents that jamie could open, and Paperless isn't asked for them.
+	 */
+	public function testExplainsWhyDocumentsLikeOneThatTheUserMayNotSeeFindNothing(): void {
+		$tester = $this->tester($this->source(389));
+
+		self::assertSame(Command::SUCCESS, $tester->execute(['user' => 'jamie', 'term' => 'like:[P389]', '--explain' => true]));
+
+		self::assertSame([
+			'| ID  | Title | Verdict    | File                                                              |',
+			'| 389 |       | not shared | /Paperless/Insurance [P389].pdf of archive, not shared with jamie |',
+			'"like:[P389]" finds nothing for jamie: the documents similar to one tell something about it, so they show only to a user whom that document shows to as well, and document 389 doesn\'t show to jamie.',
+			'Not shared (389): the archive account archive has the file, but hasn\'t shared it with jamie. Share the file, or a folder that holds it, read-only with jamie.',
+		], self::rows($tester->getDisplay()));
+		self::assertSame([['id__in' => '389', 'page' => 1, 'page_size' => 1, 'fields' => 'id,owner,tags']], array_column(array_column($this->requests, 1), 'query'));
+	}
+
+	public function testSaysThatDocumentsLikeOneThatTheUserMayNotSeeFindNothing(): void {
+		$tester = $this->tester($this->source(389));
+
+		self::assertSame(Command::SUCCESS, $tester->execute(['user' => 'jamie', 'term' => 'like:389']));
+
+		self::assertSame([
+			'| ID  | Title | Verdict | File |',
+			'| 389 |       | hidden  |      |',
+			'"like:389" finds nothing for jamie: the documents similar to one tell something about it, so they show only to a user whom that document shows to as well, and document 389 doesn\'t show to jamie.',
+			'Add --explain to see why it doesn\'t.',
+		], self::rows($tester->getDisplay()));
+	}
+
+	public function testWritesTheDocumentThatHidesTheSimilarOnesAsJson(): void {
+		$tester = $this->tester($this->source(389));
+
+		self::assertSame(Command::SUCCESS, $tester->execute(['user' => 'jamie', 'term' => 'like:389', '--explain' => true, '--json' => true]));
+
+		self::assertSame([
+			'user' => 'jamie',
+			'term' => 'like:389',
+			'count' => 0,
+			'documents' => [],
+			'hiddenSource' => ['id' => 389, 'verdict' => 'not_shared', 'path' => '/Paperless/Insurance [P389].pdf', 'owner' => 'archive'],
+		], json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR));
+	}
+
+	/**
+	 * jamie may see 412, so the search for documents like it finds those that Paperless
+	 * ranks, as any search does.
+	 */
+	public function testListsTheDocumentsLikeOneThatTheUserMaySee(): void {
+		$tester = $this->tester($this->source(412), $this->documents([self::HITS[1]], 1));
+
+		self::assertSame(Command::SUCCESS, $tester->execute(['user' => 'jamie', 'term' => 'like:412', '--json' => true]));
+
+		$answer = json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR);
+		self::assertSame([['title' => 'Home insurance', 'id' => 389, 'verdict' => 'hidden', 'path' => '', 'owner' => '']], $answer['documents']);
+		self::assertArrayNotHasKey('hiddenSource', $answer);
+		self::assertSame('412', $this->requests[1][1]['query']['more_like_id']);
 	}
 
 	public function testSaysThatAFileFailedToAnswer(): void {
@@ -435,11 +497,24 @@ final class SearchTest extends TestCase {
 	}
 
 	/**
+	 * @return array<string, array{list<int>}>
+	 */
+	public static function documentsThatPaperlessRefuses(): array {
+		return [
+			'one that Paperless does not list' => [[]],
+			'one that is gone by the next request' => [[412]],
+		];
+	}
+
+	/**
 	 * A marker that is wrong or of a document that the account may not view is no query that
 	 * Paperless can't read.
+	 *
+	 * @param list<int> $listed the document of the term, if Paperless lists it
 	 */
-	public function testSaysWhenPaperlessRefusesTheDocumentToFindSimilarOnesOf(): void {
-		$tester = $this->tester($this->answer(403, 'Invalid more_like_id'));
+	#[DataProvider('documentsThatPaperlessRefuses')]
+	public function testSaysWhenPaperlessRefusesTheDocumentToFindSimilarOnesOf(array $listed): void {
+		$tester = $this->tester($this->source(...$listed), $this->answer(403, 'Invalid more_like_id'));
 
 		self::assertSame(Command::FAILURE, $tester->execute(['user' => 'jamie', 'term' => 'like:[P412]'], ['capture_stderr_separately' => true]));
 
@@ -497,6 +572,14 @@ final class SearchTest extends TestCase {
 		self::assertStringContainsString('not tagged   Paperless Sync lets the user see only the documents with some tags,', $this->command()->getHelp());
 	}
 
+	/**
+	 * What Paperless answers to the question for the document of a term such as like:412,
+	 * without an owner and tags, or with no document.
+	 */
+	private function source(int ...$ids): IResponse {
+		return $this->documents(array_map(static fn (int $id): array => ['id' => $id, 'owner' => null, 'tags' => []], array_values($ids)));
+	}
+
 	private function tester(IResponse|Throwable ...$answers): CommandTester {
 		return new CommandTester($this->command(...$answers));
 	}
@@ -513,8 +596,7 @@ final class SearchTest extends TestCase {
 
 		return new Search(
 			$configService,
-			$paperlessApi,
-			new SearchExplainer($locator, $accounts, $this->documentOwners($paperlessApi, $configService, $accounts, $cacheFactory), $userTags),
+			new SearchTrial($paperlessApi, new SearchExplainer($locator, $accounts, $this->documentOwners($paperlessApi, $configService, $accounts, $cacheFactory), $userTags)),
 			$accounts,
 			$this->messages(),
 			$userTags,

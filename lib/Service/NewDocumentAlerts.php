@@ -37,7 +37,9 @@ use Throwable;
  * 3. asks Paperless once per distinct saved search which of those documents it finds,
  *    within a budget of time, and rests when Paperless stops answering;
  * 4. sends each user one notification about those that they asked for and can open, each
- *    with the first of the user's saved searches that found it.
+ *    with the first of the user's saved searches that found it; a search for the documents
+ *    similar to one, such as like:412, only for a user who may see that one, as in the
+ *    search (#403).
  *
  * So with nothing new, Paperless gets one short request and nothing else. A user who asks
  * for the first time starts from what is new from then on, as does the first run after the
@@ -170,6 +172,7 @@ final class NewDocumentAlerts {
 			$files = array_filter($files, static fn (int $id): bool => $now - ($progress->waiting[$id]['arrived'] ?? 0) >= self::LONGEST_COPY_WAIT, ARRAY_FILTER_USE_KEY);
 			$found = $files === [] ? [] : $this->findTerms($choices, array_keys($files));
 			$documents = self::arrived($waiting, $files);
+			$sources = $files === [] ? [] : $this->sourcesOf($choices);
 		} catch (Throwable $error) {
 			$this->rest($progress, $now, $error);
 
@@ -195,7 +198,7 @@ final class NewDocumentAlerts {
 
 		foreach ($choices as $userId => $choice) {
 			// PHP keeps the ID of a user like 12345 as a number in the keys of the array.
-			$this->notifyUser((string)$userId, self::wantedOf($choice, array_keys($files), $found), $progress, $archiveOwner, $documents);
+			$this->notifyUser((string)$userId, $choice, array_keys($files), $found, $sources, $progress, $archiveOwner, $documents);
 		}
 	}
 
@@ -530,21 +533,86 @@ final class NewDocumentAlerts {
 	}
 
 	/**
-	 * The documents that a user asked for, in their order, each with the first of the
-	 * user's saved searches that finds it, which the notification names (#413), or with
-	 * null for a user who asked for every document.
+	 * The documents that the saved searches in use ask for similar ones of, such as 412 of
+	 * like:412, with their IDs, owners and tags, by which each user's run below finds out
+	 * whether they may see them: in one request for each MOST_WAITING of them, and none
+	 * without such a search. It holds no words of a user, so its failure rests the job, as one
+	 * of the requests before does.
 	 *
-	 * @param list<int> $documentIds
-	 * @param array<string, list<int>> $found the IDs of the documents that each term finds
-	 * @return array<int, ?string> the search of each document, by its ID
+	 * @param array<array-key, AlertChoice> $choices
+	 * @return list<array<array-key, mixed>> without those that Paperless doesn't have or its
+	 *                                       account may not view
+	 * @throws Throwable when Paperless doesn't send them
 	 */
-	private static function wantedOf(AlertChoice $choice, array $documentIds, array $found): array {
-		if ($choice->everyDocument) {
-			return array_fill_keys($documentIds, null);
+	private function sourcesOf(array $choices): array {
+		$ids = [];
+		foreach ($choices as $choice) {
+			foreach ($choice->everyDocument ? [] : $choice->terms as $term) {
+				$id = self::sourceOf($term);
+				if ($id !== null && $id > 0) {
+					$ids[$id] = $id;
+				}
+			}
 		}
 
+		$sources = [];
+		foreach (array_chunk($ids, self::MOST_WAITING) as $some) {
+			array_push($sources, ...$this->paperlessApi->findDocumentTags($some));
+		}
+
+		return $sources;
+	}
+
+	/**
+	 * The ID of the document that a saved search asks for similar ones of, or null for any
+	 * other search; 0, which no document has, for an ID that is none of Paperless.
+	 */
+	private static function sourceOf(string $term): ?int {
+		$similarTo = PaperlessApiService::similarTo($term);
+
+		return $similarTo === null ? null : (PaperlessApiService::documentIdOf($similarTo) ?? 0);
+	}
+
+	/**
+	 * The searches of a user that may find documents for them: all of them, but one for the
+	 * documents similar to one only when that one shows to the user, by the rule of a hit.
+	 * Documents similar to one tell something about it (#403).
+	 *
+	 * @param list<string> $terms the searches as the user saved them
+	 * @param list<array<array-key, mixed>> $sources as sourcesOf() found them
+	 * @return list<string>
+	 */
+	private function answeredTermsOf(IUser $user, array $terms, array $sources, string $archiveOwner): array {
+		$ids = array_values(array_filter(array_map(self::sourceOf(...), $terms), is_int(...)));
+		if ($ids === []) {
+			return $terms;
+		}
+
+		// The tags and the owner of a document that Paperless didn't send are unknown, so it
+		// shows to nobody.
+		$sentIds = array_values(array_intersect($ids, array_column($sources, 'id')));
+		[$visibleIds, $documentUsers] = $this->documentOwners->forUser($user, $sentIds, $sources);
+		$files = $this->fileLocator->findAllForUser($user, $visibleIds, $archiveOwner, $documentUsers)->files;
+
+		return array_values(array_filter($terms, static function (string $term) use ($files): bool {
+			$id = self::sourceOf($term);
+
+			return $id === null || isset($files[$id]);
+		}));
+	}
+
+	/**
+	 * The documents that the searches of a user find, in their order, each with the first of
+	 * the searches that finds it, which the notification names (#413).
+	 *
+	 * @param list<string> $terms
+	 * @param list<int> $documentIds
+	 * @param array<string, list<int>> $found the IDs of the documents that each term finds
+	 * @return array<int, string> the search of each document, by its ID
+	 */
+	private static function wantedOf(array $terms, array $documentIds, array $found): array {
 		$searches = [];
-		foreach ($choice->terms as $term) {
+		foreach ($terms as $term) {
 			foreach ($found[$term] as $id) {
 				$searches[$id] ??= $term;
 			}
@@ -565,17 +633,22 @@ final class NewDocumentAlerts {
 	 * any; for a user with tags only about those with one of them. A user whose files fail
 	 * to answer costs only their own notification.
 	 *
-	 * @param array<int, ?string> $wanted the search that found each document, by its ID
+	 * @param list<int> $documentIds the documents whose files have arrived, highest ID first
+	 * @param array<string, list<int>> $found the IDs of the documents that each term finds
+	 * @param list<array<array-key, mixed>> $sources as sourcesOf() found them
 	 * @param list<array<array-key, mixed>> $documents the documents with files, with their
 	 *                                                 owners and tags
 	 */
-	private function notifyUser(string $userId, array $wanted, AlertProgress $progress, string $archiveOwner, array $documents): void {
+	private function notifyUser(string $userId, AlertChoice $choice, array $documentIds, array $found, array $sources, AlertProgress $progress, string $archiveOwner, array $documents): void {
 		try {
 			$user = $this->userManager->get($userId);
 			if ($user === null || !$user->isEnabled()) {
 				return;
 			}
 
+			$wanted = $choice->everyDocument
+				? array_fill_keys($documentIds, null)
+				: self::wantedOf($this->answeredTermsOf($user, $choice->terms, $sources, $archiveOwner), $documentIds, $found);
 			[$visibleIds, $documentUsers] = $this->documentOwners->forUser($user, array_keys($wanted), $documents);
 			$files = $this->fileLocator->findAllForUser($user, $visibleIds, $archiveOwner, $documentUsers)->files;
 			if ($files !== []) {

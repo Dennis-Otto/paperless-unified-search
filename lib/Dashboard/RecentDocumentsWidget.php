@@ -169,7 +169,8 @@ final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IBu
 	 * The newest documents that the user can open, at most as many as the dashboard asks
 	 * for, and with $since only those that Paperless added after that moment, the sinceId
 	 * of an item. A file that fails to answer costs only its own item, and a Paperless
-	 * that fails no more than an empty widget that says so.
+	 * that fails no more than an empty widget that says so. An empty widget names the files
+	 * of Nextcloud when it is they that failed, rather than Paperless, which answered.
 	 */
 	public function getItemsV2(string $userId, ?string $since = null, int $limit = 7): WidgetItems {
 		$user = $this->userManager->get($userId);
@@ -178,28 +179,33 @@ final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IBu
 			return new WidgetItems();
 		}
 
+		$filesFailed = false;
 		try {
 			// A user who may see only the documents with some tags gets the newest of those,
 			// and none while Paperless has none of their tags (decision 0015).
 			$tagIds = $this->userTags->tagIdsOf($user->getUID());
-			$shown = $tagIds === [] ? [] : $this->findShown($user, $archiveOwner, $tagIds, $since, max(1, $limit));
-			$items = $shown === null ? null : $this->createItems($shown);
+			$shown = $tagIds === [] ? [] : $this->findShown($user, $archiveOwner, $tagIds, $since, max(1, $limit), $filesFailed);
+			if ($shown === null) {
+				return new WidgetItems([], $this->l10n->t('Paperless can\'t be reached right now.'));
+			}
+			$items = $this->createItems($shown);
+			$filesFailed = $filesFailed || count($items) < count($shown);
 		} catch (Throwable $error) {
+			// The requests to Paperless catch their own errors: this is one of Nextcloud, such
+			// as of its files.
 			$this->logger->warning('The dashboard could not show the newest Paperless documents ({errorType})', [
 				'app' => AppConstants::APP_ID,
 				'errorType' => $error::class,
 			]);
-			$items = null;
+			$items = [];
+			$filesFailed = true;
 		}
 
-		if ($items === null) {
-			return new WidgetItems([], $this->l10n->t('Paperless can\'t be reached right now.'));
-		}
-
-		return new WidgetItems(
-			$items,
-			$items === [] ? $this->l10n->t('None of the newest Paperless documents has a file that you can open.') : '',
-		);
+		return new WidgetItems($items, match (true) {
+			$items !== [] => '',
+			$filesFailed => $this->l10n->t('Nextcloud could not read the files of the newest Paperless documents.'),
+			default => $this->l10n->t('None of the newest Paperless documents has a file that you can open.'),
+		});
 	}
 
 	/**
@@ -214,9 +220,11 @@ final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IBu
 	 * and so do the PAGING_SECONDS: the dashboard asks for no further page after them.
 	 *
 	 * @param ?list<int> $tagIds
+	 * @param bool $filesFailed becomes true when a file failed to answer, which may have been
+	 *                          one that the user can open
 	 * @return ?list<array{array<array-key, mixed>, File}>
 	 */
-	private function findShown(IUser $user, string $archiveOwner, ?array $tagIds, ?string $since, int $wanted): ?array {
+	private function findShown(IUser $user, string $archiveOwner, ?array $tagIds, ?string $since, int $wanted, bool &$filesFailed): ?array {
 		$started = $this->seconds();
 		/** @var array<int, array{array<array-key, mixed>, File}> $openable the documents with a file, and the file, by their IDs */
 		$openable = [];
@@ -234,7 +242,7 @@ final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IBu
 			} else {
 				$documents = self::addedAfter($found['documents'], $since);
 				$older = $found['more'] && count($documents) === count($found['documents']);
-				$openable += $this->openable($user, $archiveOwner, $documents);
+				$openable += $this->openable($user, $archiveOwner, $documents, $filesFailed);
 			}
 		}
 
@@ -243,7 +251,7 @@ final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IBu
 			$ownerIds = $this->documentOwners->paperlessIdsOf($user);
 			$owned = $ownerIds === [] ? null : $this->recentDocuments->findOwnedBy($ownerIds);
 			if ($owned !== null) {
-				$openable += $this->openable($user, $archiveOwner, self::addedAfter($owned['documents'], $since));
+				$openable += $this->openable($user, $archiveOwner, self::addedAfter($owned['documents'], $since), $filesFailed);
 			}
 		}
 
@@ -266,9 +274,10 @@ final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IBu
 	 * The documents whose file the user can open, each with that file, by their IDs.
 	 *
 	 * @param list<array<array-key, mixed>> $documents
+	 * @param bool $filesFailed as findShown() has it
 	 * @return array<int, array{array<array-key, mixed>, File}>
 	 */
-	private function openable(IUser $user, string $archiveOwner, array $documents): array {
+	private function openable(IUser $user, string $archiveOwner, array $documents, bool &$filesFailed): array {
 		$ids = [];
 		foreach ($documents as $document) {
 			$id = self::idOf($document);
@@ -277,13 +286,14 @@ final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IBu
 			}
 		}
 		[$visibleIds, $documentUsers] = $this->documentOwners->forUser($user, $ids, $documents);
-		$files = $this->fileLocator->findAllForUser($user, $visibleIds, $archiveOwner, $documentUsers)->files;
+		$found = $this->fileLocator->findAllForUser($user, $visibleIds, $archiveOwner, $documentUsers);
+		$filesFailed = $filesFailed || $found->error !== null;
 
 		$openable = [];
 		foreach ($documents as $document) {
 			$id = self::idOf($document);
-			if ($id !== null && isset($files[$id])) {
-				$openable[$id] = [$document, $files[$id]];
+			if ($id !== null && isset($found->files[$id])) {
+				$openable[$id] = [$document, $found->files[$id]];
 			}
 		}
 

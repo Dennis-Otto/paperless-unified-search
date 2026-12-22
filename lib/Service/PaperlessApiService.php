@@ -509,8 +509,8 @@ final class PaperlessApiService {
 	 * @throws Throwable the error of a request without answer, or without the settings
 	 */
 	public function findSimilarSource(string $documentId): ?array {
-		$id = filter_var($documentId, FILTER_VALIDATE_INT, ['options' => ['max_range' => self::LARGEST_ID]]);
-		if ($id === false) {
+		$id = self::documentIdOf($documentId);
+		if ($id === null) {
 			return null;
 		}
 
@@ -541,6 +541,16 @@ final class PaperlessApiService {
 	 */
 	public static function similarTo(string $term): ?string {
 		return preg_match(self::SIMILAR_TERM, trim($term), $match) === 1 ? $match[1] : null;
+	}
+
+	/**
+	 * The ID of a document as similarTo() finds it in a term, as a number, or null for one
+	 * that no document of Paperless can have.
+	 */
+	public static function documentIdOf(string $documentId): ?int {
+		$id = filter_var($documentId, FILTER_VALIDATE_INT, ['options' => ['max_range' => self::LARGEST_ID]]);
+
+		return $id === false ? null : $id;
 	}
 
 	/**

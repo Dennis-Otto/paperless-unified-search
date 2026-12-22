@@ -549,6 +549,104 @@ final class NewDocumentAlertsTest extends TestCase {
 	}
 
 	/**
+	 * A saved search for the documents similar to one, such as like:412, finds a new document
+	 * only for a user who may see 412, as in the search (#403): jamie, who has a file of it,
+	 * but not sam, whose notification names the other search that found the new document, nor
+	 * dennis, who has no other one. One request asks for the documents of all these searches,
+	 * without one of an ID that no document can have.
+	 */
+	public function testASearchForDocumentsLikeOneNotifiesOnlyWhoMaySeeThatOne(): void {
+		$this->wants('jamie', false, 'like:412', 'tag:unpaid');
+		$this->wants('sam', false, 'like:[P412]', 'like:99999999999', 'tag:unpaid');
+		$this->wants('dennis', false, 'like:412');
+		$this->wants('alex', true, 'like:7');
+		$this->seen(412);
+		$this->file('/archive/files/Letter [P413].pdf');
+		$this->file('/jamie/files/Electricity [P412].pdf');
+		foreach (['jamie', 'sam', 'dennis', 'alex'] as $user) {
+			$this->file('/' . $user . '/files/Letter [P413].pdf');
+		}
+		$found = $this->documents([['id' => 413]]);
+
+		$this->runJob($this->paperless(
+			$this->documents([['id' => 413, 'title' => 'Letter']]),
+			$found,
+			$found,
+			$found,
+			$this->answer(403, 'Invalid more_like_id'),
+			$this->documents([['id' => 412, 'owner' => null, 'tags' => []]]),
+		));
+
+		self::assertSame(
+			['jamie' => 'like:412', 'sam' => 'tag:unpaid', 'alex' => null],
+			array_combine(array_column($this->sent, 'user'), array_map(static fn (array $sent): ?string => $sent['subject']['documents'][0]['search'] ?? null, $this->sent)),
+		);
+		self::assertSame(['id__in' => '412', 'page' => 1, 'page_size' => 1, 'fields' => 'id,owner,tags'], $this->requests[5][1]['query']);
+	}
+
+	/**
+	 * A user with tags finds documents similar to one only when that one has one of their
+	 * tags (decision 0015), also with a file of it.
+	 */
+	public function testASearchForDocumentsLikeOneOutsideTheTagsOfTheUserFindsNothing(): void {
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Katja';
+		$this->wants('jamie', false, 'like:412', 'like:411');
+		$this->seen(412, [['id' => 413, 'title' => 'Letter', 'since' => self::NOW - 300], ['id' => 414, 'title' => 'Bill', 'since' => self::NOW - 300]]);
+		foreach (['Letter [P413]', 'Bill [P414]'] as $name) {
+			$this->file('/archive/files/' . $name . '.pdf');
+			$this->file('/jamie/files/' . $name . '.pdf');
+		}
+		$this->file('/jamie/files/Outside [P412].pdf');
+		$this->file('/jamie/files/Inside [P411].pdf');
+
+		$this->runJob($this->paperless(
+			$this->documents([]),
+			$this->documents([['id' => 413, 'owner' => null, 'tags' => [8]], ['id' => 414, 'owner' => null, 'tags' => [8]]]),
+			$this->documents([['id' => 413]]),
+			$this->documents([['id' => 414]]),
+			$this->documents([['id' => 412, 'owner' => null, 'tags' => [1]], ['id' => 411, 'owner' => null, 'tags' => [8]]]),
+			$this->answer(200, (string)json_encode(['count' => 2, 'next' => null, 'results' => [['id' => 1, 'name' => 'Inbox'], ['id' => 8, 'name' => 'Katja']]])),
+		));
+
+		self::assertSame([['Bill', 'like:411']], array_map(static fn (array $document): array => [$document['title'], $document['search']], $this->sent[0]['subject']['documents']));
+	}
+
+	/**
+	 * A document that Paperless doesn't list, or whose account may not view it, shows to
+	 * nobody, also not to a user with a file that carries its marker.
+	 */
+	public function testASearchForDocumentsLikeOneThatPaperlessDoesNotListFindsNothing(): void {
+		$this->wants('jamie', false, 'like:412');
+		$this->seen(412);
+		$this->file('/archive/files/Letter [P413].pdf');
+		$this->file('/jamie/files/Letter [P413].pdf');
+		$this->file('/jamie/files/Electricity [P412].pdf');
+
+		$this->runJob($this->paperless($this->documents([['id' => 413, 'title' => 'Letter']]), $this->documents([['id' => 413]]), $this->documents([])));
+
+		self::assertSame([], $this->sent);
+		self::assertSame([], $this->stored()['waiting']);
+	}
+
+	/**
+	 * The question for the documents of these searches holds no words of a user, and
+	 * Paperless answers it as those before: without an answer, the run rests, and the new
+	 * documents wait for the next one.
+	 */
+	public function testWithoutTheDocumentsOfTheSearchesForSimilarOnesTheRunRests(): void {
+		$this->wants('jamie', false, 'like:412');
+		$this->seen(412);
+		$this->file('/archive/files/Letter [P413].pdf');
+		$this->file('/jamie/files/Letter [P413].pdf');
+
+		$this->runJob($this->paperless($this->documents([['id' => 413, 'title' => 'Letter']]), $this->documents([['id' => 413]]), new RuntimeException('cURL error 28: Operation timed out')));
+
+		self::assertSame([], $this->sent);
+		self::assertSame([413], array_column($this->stored()['waiting'], 'id'));
+		self::assertSame(1, $this->stored()['failures']);
+	}
+
+	/**
 	 * A document of the same owner without one of their tags goes to the archive account
 	 * instead: its file arrives there, and jamie, who may see only the documents with
 	 * their tags, hears nothing about it.

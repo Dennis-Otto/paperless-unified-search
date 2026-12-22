@@ -781,6 +781,21 @@ test('Try a search says when Paperless finds nothing', async function() {
 	assert.deepEqual(get('try-result').children, [])
 })
 
+// The search answers a term such as like:389 only to a user who finds document 389 as well
+// (#403): the status names that document with the verdict on it, and no table lists the
+// similar ones; what else may explain the verdict stays.
+test('Try a search says why the documents similar to a hidden one don\'t show', async function() {
+	const { get } = load(page(), { answers: [json({ ...TRIED, count: 0, documents: [], fileError: true, hiddenSource: { id: 389, verdict: 'not_shared' } })] })
+	get('try-term').value = 'like:389'
+	get('try-user').value = 'jamie'
+
+	await get('try-form').dispatch('submit')
+
+	assert.equal(get('try-status').textContent, 'Shown to jamie: nothing. The documents similar to one show only to a user who finds that document as well. Document 389: Not shared with jamie.')
+	assert.equal(get('try-status').classList.toString(), SUCCESS)
+	assert.deepEqual(get('try-result').children.map(function(part) { return part.textContent }), ['Nextcloud failed to read a file, so a document without a file below may have one.'])
+})
+
 test('Try a search warns when Nextcloud failed to read a file', async function() {
 	const { get } = load(page(), { answers: [json({ ...TRIED, documents: TRIED.documents.slice(0, 1), fileError: true })] })
 

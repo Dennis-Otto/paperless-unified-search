@@ -51,6 +51,9 @@ final class RecentDocumentsWidgetTest extends TestCase {
 
 	private const NOW = 1791500000;
 
+	/** What an empty widget says when the files of Nextcloud failed, and Paperless answered. */
+	private const FILES_FAILED = 'Nextcloud could not read the files of the newest Paperless documents.';
+
 	/**
 	 * The newest documents of Paperless, newest first, as it sends them with the fields of
 	 * the dashboard: jamie may open the files of 412 and 389, no file stands for 999, and
@@ -584,6 +587,10 @@ final class RecentDocumentsWidgetTest extends TestCase {
 		self::assertCount(1, $this->requests);
 	}
 
+	/**
+	 * Paperless answered, and the files of Nextcloud failed: the widget names them, not
+	 * Paperless, whose administrator would look for a problem that it doesn't have.
+	 */
 	public function testFilesThatFailShowAnEmptyWidgetThatSaysSo(): void {
 		$root = $this->createStub(IRootFolder::class);
 		$root->method('getUserFolder')->willThrowException(new RuntimeException('The storage is not available.'));
@@ -598,7 +605,24 @@ final class RecentDocumentsWidgetTest extends TestCase {
 		$items = $this->widget($this->paperless($this->documents(self::DOCUMENTS)), $logger, $root)->getItemsV2('jamie')->jsonSerialize();
 
 		self::assertSame([], $items['items']);
-		self::assertSame('Paperless can\'t be reached right now.', $items['emptyContentMessage']);
+		self::assertSame(self::FILES_FAILED, $items['emptyContentMessage']);
+	}
+
+	/**
+	 * A file that fails to say whose it is may be one that the user can open: a widget
+	 * without any other document doesn't say that there is none.
+	 */
+	public function testAFileThatFailsToNameItsOwnerLeavesAWidgetThatSaysSo(): void {
+		$broken = $this->createStub(File::class);
+		$broken->method('getName')->willReturn('Electricity invoice [P412].pdf');
+		$broken->method('getPath')->willReturn('/dennis/files/Electricity invoice [P412].pdf');
+		$broken->method('getOwner')->willThrowException(new RuntimeException('The storage is not available.'));
+		$this->visible['dennis'][] = $broken;
+
+		$items = $this->widget($this->paperless($this->documents(self::DOCUMENTS)))->getItemsV2('dennis')->jsonSerialize();
+
+		self::assertSame([], $items['items']);
+		self::assertSame(self::FILES_FAILED, $items['emptyContentMessage']);
 	}
 
 	/**
@@ -651,6 +675,7 @@ final class RecentDocumentsWidgetTest extends TestCase {
 		$items = $this->widget($this->paperless(...$this->answers(self::DOCUMENTS)), $logger)->getItemsV2('jamie')->jsonSerialize();
 
 		self::assertSame([], $items['items']);
+		self::assertSame(self::FILES_FAILED, $items['emptyContentMessage']);
 	}
 
 	/**

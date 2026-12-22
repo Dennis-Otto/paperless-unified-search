@@ -82,7 +82,9 @@ final class ArchiveShares {
 						continue;
 					}
 					$path = self::pathOf($archiveOwner, $share);
-					$shares[] = new ArchiveShare($kind, $kind === ArchiveShare::KIND_LINK ? '' : self::recipientOf($share), $path, $share->getPermissions());
+					$shares[] = $kind === ArchiveShare::KIND_LINK
+						? new ArchiveShare($kind, '', $path, $share->getPermissions(), '')
+						: new ArchiveShare($kind, self::recipientOf($share), $path, $share->getPermissions(), $type . ' ' . $share->getSharedWith());
 				} catch (NotFoundException) {
 					// A share of a file that no longer exists grants nothing.
 				} catch (Throwable $exception) {
@@ -141,14 +143,16 @@ final class ArchiveShares {
 	}
 
 	/**
-	 * The recipient by the name that Nextcloud shows for it, such as the name of a team or
-	 * a conversation, or else by its ID, as of a user or a group.
+	 * The recipient by the name that Nextcloud shows for it, such as the name of a user, a
+	 * team or a conversation, or else by its ID: Nextcloud has no name for an account that is
+	 * gone, and a blank one for a personal team of someone else.
 	 */
 	private static function recipientOf(IShare $share): string {
 		/** @var ?string $name Nextcloud leaves it null where it has none, unlike what its docblock says */
+		/** @var ?string $name Nextcloud leaves it null where it has none, unlike what its docblock says */
 		$name = $share->getSharedWithDisplayName();
 
-		return $name !== null && $name !== '' ? $name : $share->getSharedWith();
+		return $name !== null && trim($name) !== '' ? $name : $share->getSharedWith();
 	}
 
 	/**

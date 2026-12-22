@@ -66,10 +66,6 @@ final class PaperlessVersionTest extends TestCase {
 	}
 
 	/**
-	 * Paperless names its versions in the headers X-Version and X-Api-Version of every
-	 * answer to a request with a valid token.
-	 */
-	/**
 	 * @return array<string, array{string, bool}>
 	 */
 	public static function checksOfASimilarDocument(): array {
@@ -90,6 +86,10 @@ final class PaperlessVersionTest extends TestCase {
 		self::assertSame($checks, $paperless->checksSimilarDocument());
 	}
 
+	/**
+	 * Paperless names its versions in the headers X-Version and X-Api-Version of every
+	 * answer to a request with a valid token.
+	 */
 	public function testTheVersionComesFromTheHeadersOfAnAnswer(): void {
 		$response = $this->createStub(IResponse::class);
 		$response->method('getHeader')->willReturnMap([

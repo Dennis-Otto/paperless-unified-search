@@ -12,6 +12,10 @@ argument:
   try USER ID=VERDICT ...         the answer of Try a search of the settings page: the
                                   documents of USER with these verdicts, in this order,
                                   each with its ID, title and verdict and nothing more
+  hidden-source ID=VERDICT        the JSON of the same command, or the answer of Try a
+                                  search, for a term such as like:610 whose document 610
+                                  doesn't show to the user: no document, and this one with
+                                  its verdict
   setupcheck SEVERITY TEXT [DOC]  the JSON of occ setupchecks: the check of the app has
                                   this severity, its description holds the text, and it
                                   links this page of the documentation, or none
@@ -112,6 +116,13 @@ if mode == "try":
     for item in documents:
         if sorted(item) != ["id", "tags", "title", "verdict"]:
             fail(f"Try a search tells more of a document than its ID, title, tags and verdict: {item!r}")
+    sys.exit(0)
+
+if mode == "hidden-source":
+    document, verdict = sys.argv[2].split("=", 1)
+    source = payload.get("hiddenSource") or {}
+    if payload.get("documents") != [] or payload.get("count") != 0 or (str(source.get("id")), source.get("verdict")) != (document, verdict):
+        fail(f"Expected no document but the hidden one {document} with the verdict {verdict}, got {payload!r}")
     sys.exit(0)
 
 if mode == "setupcheck":

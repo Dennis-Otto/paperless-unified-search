@@ -803,11 +803,12 @@ occ paperless_unified_search:search e2e-other mobiletest --explain --json >"${TM
 assert_occ verdicts "${TMP_DIR}/explain-unshared.json" '123=not_shared=/Documents/Mobile viewer test [P123].pdf' 999=no_file
 # Try a search of the settings page gives administrators the same answer without a
 # shell, with the IDs, titles and tags alone, and refuses an account that doesn't exist.
+# $3 is the term, mobiletest unless given.
 try_search() {
 	expect_status "$1" "Trying a search as $2" \
 		--user "e2e-admin:${PASSWORD}" \
 		--request POST \
-		--data-urlencode 'term=mobiletest' \
+		--data-urlencode "term=${3:-mobiletest}" \
 		--data-urlencode "user=$2" \
 		"${SETTINGS_URL}/try"
 }
@@ -1194,6 +1195,18 @@ for term in 'like:2147483647' 'like:[P777]' 'like:abc' 'like:[P012]' 'like:[P610
 	search e2e-other 'Mozilla/5.0 (Android) Nextcloud-android/20260390' "${TMP_DIR}/similar-none.json" "${term}"
 	assert_response no-results "${TMP_DIR}/similar-none.json"
 done
+# occ and Try a search follow the same rule: instead of the documents similar to 610, they
+# say why 610 doesn't show to e2e-other, and for 620, which does, they list them.
+occ paperless_unified_search:search e2e-other 'like:[P610]' --explain --json >"${TMP_DIR}/explain-hidden-source.json"
+assert_occ hidden-source "${TMP_DIR}/explain-hidden-source.json" 610=not_shared
+try_search 200 e2e-other 'like:[P610]'
+assert_occ hidden-source "${TMP_DIR}/answer.json" 610=not_shared
+occ paperless_unified_search:search e2e-other 'like:[P620]' --limit=1 --json >"${TMP_DIR}/explain-similar.json"
+expect_text '"verdict": "' "${TMP_DIR}/explain-similar.json" 'occ lists no documents similar to 620.'
+if grep --quiet --fixed-strings 'hiddenSource' "${TMP_DIR}/explain-similar.json"; then
+	echo "occ calls document 620 hidden from e2e-other: $(cat "${TMP_DIR}/explain-similar.json")" >&2
+	exit 1
+fi
 
 # The date filter of Nextcloud's search narrows the documents by their date in Paperless,
 # which the mock filters as Paperless does (#153). The web search sends each bound of the

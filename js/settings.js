@@ -460,9 +460,41 @@
 			return table
 		}
 
+		// What else explains a document that doesn't show: a file that failed to answer, and
+		// the archives of Paperless Sync for each user.
+		function warningsOf(answer) {
+			const warnings = []
+			if (answer.fileError) {
+				const warning = document.createElement('p')
+				warning.classList.add('paperless-unified-search-warning')
+				warning.textContent = translate('Nextcloud failed to read a file, so a document without a file below may have one.')
+				warnings.push(warning)
+			}
+			// A document of a user's own archive is no file of the archive account below.
+			if (answer.perUserArchives) {
+				const warning = document.createElement('p')
+				warning.classList.add('paperless-unified-search-warning')
+				warning.append(perUserArchivesText.content.cloneNode(true))
+				warnings.push(warning)
+			}
+			return warnings
+		}
+
 		function showTry(answer) {
 			if (!Array.isArray(answer.documents)) {
 				throw new Error(translate('Nextcloud gave an unexpected answer. Reload the page and try again.'))
+			}
+
+			// The search answers like:412 only to a user who finds document 412 as well.
+			const source = answer.hiddenSource
+			if (source) {
+				showStatusIn(tryStatus, translate('Shown to {user}: nothing. The documents similar to one show only to a user who finds that document as well. Document {id}: {verdict}.', {
+					user: answer.user,
+					id: source.id,
+					verdict: verdictOf(source, answer.user),
+				}), 'success')
+				tryResult.replaceChildren(...warningsOf(answer))
+				return
 			}
 
 			const documents = answer.documents
@@ -475,24 +507,7 @@
 					listed: documents.length,
 					count: answer.count,
 				}), 'success')
-			const parts = []
-			if (answer.fileError) {
-				const warning = document.createElement('p')
-				warning.classList.add('paperless-unified-search-warning')
-				warning.textContent = translate('Nextcloud failed to read a file, so a document without a file below may have one.')
-				parts.push(warning)
-			}
-			// A document of a user's own archive is no file of the archive account below.
-			if (answer.perUserArchives) {
-				const warning = document.createElement('p')
-				warning.classList.add('paperless-unified-search-warning')
-				warning.append(perUserArchivesText.content.cloneNode(true))
-				parts.push(warning)
-			}
-			if (documents.length > 0) {
-				parts.push(documentsTable(documents, answer.user))
-			}
-			tryResult.replaceChildren(...parts)
+			tryResult.replaceChildren(...warningsOf(answer), ...(documents.length > 0 ? [documentsTable(documents, answer.user)] : []))
 		}
 
 		tryForm.addEventListener('submit', async function(event) {

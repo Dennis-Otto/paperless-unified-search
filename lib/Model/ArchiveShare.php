@@ -30,16 +30,19 @@ final class ArchiveShare {
 
 	/**
 	 * @param self::KIND_* $kind
-	 * @param string $recipient the ID of the user or the group, the name of the team or the
-	 *                          recipient of another kind, and none of a public link
+	 * @param string $recipient the recipient by the name that Nextcloud shows for it, or
+	 *                          else by its ID, and none of a public link
 	 * @param string $path the path in the folders of the archive account, such as /Paperless
 	 * @param int $permissions the permissions of Nextcloud, such as Constants::PERMISSION_READ
+	 * @param string $recipientId what tells the recipient from every other one of its kind,
+	 *                            as two users may have one name
 	 */
 	public function __construct(
 		public readonly string $kind,
 		public readonly string $recipient,
 		public readonly string $path,
 		public readonly int $permissions,
+		public readonly string $recipientId,
 	) {
 	}
 
