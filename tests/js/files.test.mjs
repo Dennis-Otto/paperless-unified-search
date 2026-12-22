@@ -112,10 +112,14 @@ function entry(n, properties = {}) {
 	}
 }
 
-// The translation of Nextcloud for English, which fills in the {placeholders}.
-function english(app, text, vars) {
+// The translation of Nextcloud for English, which fills in the {placeholders}, and cleans the
+// text as HTML unless the script tells it not to, as DOMPurify does with a text that has a "<".
+function english(app, text, vars, count, options) {
 	assert.equal(app, 'paperless_unified_search')
-	return text.replace(/{(\w+)}/g, (placeholder, name) => String(vars[name]))
+	const filled = text.replace(/{(\w+)}/g, (placeholder, name) => String(vars[name]))
+	return options.sanitize === false || !filled.includes('<')
+		? filled
+		: filled.replace(/<[^>]*>/g, '').replaceAll('&', '&amp;')
 }
 
 // Loads the script into a page of Files. `answers` are what fetch answers in turn, a
@@ -230,6 +234,12 @@ test('asks the search provider of the app for the documents similar to the last 
 	assert.equal(dialog.find('paperless-unified-search-similar__close').attributes['aria-label'], 'Close')
 })
 
+test('names a file as it is, also one whose name looks like HTML', async function() {
+	const dialog = await run(load({ answers: [results([])] }), { type: 'file', basename: 'Costs <2026> & more [P412].pdf' })
+
+	assert.equal(dialog.find('paperless-unified-search-similar__heading').textContent, 'Documents similar to Costs <2026> & more [P412].pdf')
+})
+
 test('shows the results with their previews and links, and only links of the web', async function() {
 	const page = load({ answers: [results([
 		entry(1),
@@ -288,16 +298,24 @@ test('shows more after a full page, from its cursor, with the focus on the first
 	assert.equal(shown(dialog).more, 'hidden')
 })
 
-test('leaves the focus where it is after a further page without a result to show', async function() {
-	const first = Array.from({ length: 10 }, (unused, index) => entry(index + 1))
-	const page = load({ answers: [results(first, { cursor: 2 }), results([entry(11, { resourceUrl: 'javascript:x' })])] })
+test('keeps the focus in the dialog after a further page without a result to show', async function() {
+	const nothing = [entry(11, { resourceUrl: 'javascript:x' })]
+	const page = load({ answers: [results([entry(1)], { cursor: 2 }), results(nothing, { cursor: 3 }), results(nothing)] })
 	const dialog = await run(page)
+	const more = dialog.find('paperless-unified-search-similar__more')
+	const close = dialog.find('paperless-unified-search-similar__close')
 
-	await dialog.find('paperless-unified-search-similar__more').listeners.click()
-
-	assert.equal(shown(dialog).results.length, 10)
+	// A further page follows, so the button keeps the focus, which it lost while it rested.
+	await more.listeners.click()
+	assert.equal(shown(dialog).results.length, 1)
 	assert.equal(shown(dialog).kind, 'done')
 	assert.equal(new URL(page.requests[1].url).searchParams.get('cursor'), '2')
+	assert.deepEqual({ more: more.focused, close: close.focused }, { more: true, close: false })
+
+	// No page follows, and the button goes.
+	await more.listeners.click()
+	assert.equal(shown(dialog).more, 'hidden')
+	assert.equal(close.focused, true)
 })
 
 test('offers no further page without a cursor or without pages', async function() {
@@ -319,12 +337,15 @@ test('offers the next page after a short page that comes with a cursor', async f
 })
 
 test('names what went wrong when Nextcloud answers without results, and can try again', async function() {
-	const html = (status) => new Response('<!DOCTYPE html><html><body>Maintenance</body></html>', { status, headers: { 'Content-Type': 'text/html' } })
+	const html = (status, headers = {}) => new Response('<!DOCTYPE html><html><body>Maintenance</body></html>', { status, headers: { 'Content-Type': 'text/html', ...headers } })
 	for (const [answer, message] of [
 		[new TypeError('Failed to fetch'), 'Nextcloud could not be reached. Check your connection and try again.'],
 		[json({ message: 'Current user is not logged in' }, 401), 'Your session has expired. Reload the page and try again.'],
 		[json({}, 412), 'Your session has expired. Reload the page and try again.'],
-		[html(503), 'Nextcloud is in maintenance mode, for example for an upgrade. Try again in a few minutes.'],
+		[html(503, { 'X-Nextcloud-Maintenance-Mode': '1' }), 'Nextcloud is in maintenance mode, for example for an upgrade. Try again in a few minutes.'],
+		// A pending upgrade, and a proxy whose Nextcloud is down, which waiting doesn't fix.
+		[html(503, { 'Retry-After': '120' }), 'Nextcloud is in maintenance mode, for example for an upgrade. Try again in a few minutes.'],
+		[html(503), 'The request failed (HTTP 503).'],
 		[json({ ocs: { data: [] } }, 500), 'The request failed (HTTP 500).'],
 		[html(200), 'Nextcloud gave an unexpected answer. Reload the page and try again.'],
 		[json({ ocs: { data: 'Paperless documents' } }), 'Nextcloud gave an unexpected answer. Reload the page and try again.'],
@@ -335,7 +356,20 @@ test('names what went wrong when Nextcloud answers without results, and can try 
 		const dialog = await run(load({ answers: [answer] }))
 		assert.deepEqual(shown(dialog), { results: [], status: message, kind: 'error', more: 'shown' }, message)
 		assert.equal(dialog.find('paperless-unified-search-similar__more').textContent, 'Try again')
+		// The dialog opened just now, with its own first focus.
+		assert.equal(dialog.find('paperless-unified-search-similar__more').focused, false)
 	}
+})
+
+test('keeps the focus on the button after another failure', async function() {
+	const page = load({ answers: [new TypeError('Failed to fetch'), new TypeError('Failed to fetch')] })
+	const dialog = await run(page)
+	const more = dialog.find('paperless-unified-search-similar__more')
+
+	await more.listeners.click()
+
+	assert.equal(shown(dialog).kind, 'error')
+	assert.equal(more.focused, true)
 })
 
 test('tries the same page again after a failure', async function() {

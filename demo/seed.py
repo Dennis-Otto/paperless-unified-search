@@ -53,7 +53,7 @@ import sys
 import time
 import uuid
 from pathlib import Path
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -119,8 +119,10 @@ def request(url, *, method="GET", headers=None, data=None):
                 return error.code, error.read()
             wait = error.headers.get("Retry-After", "")
             time.sleep(min(int(wait), 60) if wait.isdigit() else 30)
-        except URLError as error:
-            raise Failed(f"{url} doesn't answer: {error.reason}") from error
+        except OSError as error:
+            # A URLError when there is no connection, and else, such as a time-out or a reset
+            # connection on the way to the answer, the error of the socket itself.
+            raise Failed(f"{url} doesn't answer: {getattr(error, 'reason', error)}") from error
 
 
 def decode(status, body, what):

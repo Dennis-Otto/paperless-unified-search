@@ -40,13 +40,13 @@ allow-licenses:
   - Unicode-DFS-2016
   - Unlicense
   - Zlib
-  # The copyleft licenses that a AGPL-3.0-or-later project can carry.
+  # The copyleft licenses that an AGPL-3.0-or-later project can carry.
   - GPL-2.0-or-later
   - GPL-3.0-only
   - GPL-3.0-or-later
   - AGPL-3.0-only
   - AGPL-3.0-or-later
-# Tools of the checks that the app never ships: psalm's JSON mapper.
+# Tools of the checks and of the bots, which the app never ships.
 allow-dependencies-licenses:
   # The tools of the blueprint bot (.github/copier-requirements.txt), which no release
   # ships: Copier's Jinja filters (GPL-3.0-only) and typing-extensions, whose
@@ -58,4 +58,5 @@ allow-dependencies-licenses:
   # (CC-BY-SA-4.0).
   - pkg:npm/%40cspell/dict-django
   - pkg:npm/%40cspell/dict-en-common-misspellings
+  # The JSON mapper of Psalm (OSL-3.0).
   - pkg:composer/netresearch/jsonmapper

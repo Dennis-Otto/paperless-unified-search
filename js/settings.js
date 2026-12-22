@@ -6,10 +6,11 @@
 (function() {
 	'use strict'
 
-	// The texts end up as textContent, so the values of {placeholders} stay unescaped.
+	// The texts end up as textContent, so the values of {placeholders} stay as they are,
+	// neither escaped nor cleaned as HTML.
 	function translate(text, vars) {
 		if (window.t) {
-			return window.t('paperless_unified_search', text, vars, undefined, { escape: false })
+			return window.t('paperless_unified_search', text, vars, undefined, { escape: false, sanitize: false })
 		}
 
 		return text.replace(/{(\w+)}/g, function(placeholder, name) {
@@ -373,6 +374,8 @@
 				} catch (error) {
 					clearDiagnosticsButton.disabled = false
 					showStatus(messageOf(error), 'error')
+					// The message is above the history, which may be longer than the window.
+					status.scrollIntoView({ block: 'nearest' })
 				}
 			})
 		}

@@ -81,6 +81,8 @@ test('the comment names the pictures with their changed pixels in red, and only 
 				{ path: 'screenshots/13-new.png', status: 'new', share: null, diff: 'diff/screenshots/13-new.png' },
 				// What a report may not hold is left out.
 				{ path: '../outside.png', status: 'changed', share: 0.1, diff: 'diff/../outside.png' },
+				// A line break would end the row of the table.
+				{ path: 'screenshots/outside.png\n', status: 'changed', share: 0.1 },
 				'no picture',
 			],
 		},

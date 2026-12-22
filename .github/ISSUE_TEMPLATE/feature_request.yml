@@ -24,9 +24,12 @@ body:
       label: Area
       options:
         - Administration settings or connection test
+        - Personal settings or notifications
         - Search results
+        - Smart picker, dashboard or similar documents in Files
         - Matching synchronized files
         - Opening a result in the browser or the mobile apps
+        - occ commands
         - Documentation
         - Other
   - type: textarea

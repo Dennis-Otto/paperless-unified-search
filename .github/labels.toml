@@ -56,16 +56,23 @@ group = "type"
 [[label]]
 name = "area: settings"
 color = "bfdadc"
-description = "Administration settings, the connection test and the trusted-service option"
+description = "Administration and personal settings, the connection test, notifications and occ"
 group = "area"
-form_options = ["Administration settings or connection test"]
+form_options = [
+  "Administration settings or connection test",
+  "Personal settings or notifications",
+  "occ commands",
+]
 
 [[label]]
 name = "area: search"
 color = "bfdadc"
-description = "Search results in Nextcloud's global search and the Paperless API"
+description = "Results in the search, the smart picker, the dashboard and Files, and the Paperless API"
 group = "area"
-form_options = ["Search results"]
+form_options = [
+  "Search results",
+  "Smart picker, dashboard or similar documents in Files",
+]
 
 [[label]]
 name = "area: files"

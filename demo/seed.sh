@@ -213,7 +213,8 @@ NEXTCLOUD_PORT="$(setting NEXTCLOUD_PORT)"
 PAPERLESS_PORT="$(setting PAPERLESS_PORT)"
 # Docker hands these to the commands in the containers that name them with --env, and
 # to no other.
-export NEXTCLOUD_ADMIN_USER NEXTCLOUD_ADMIN_PASSWORD ARCHIVE_USER ARCHIVE_PASSWORD DEMO_USER 	PAPERLESS_SYNC_VERSION PAPERLESS_SYNC_SHA256
+export NEXTCLOUD_ADMIN_USER NEXTCLOUD_ADMIN_PASSWORD ARCHIVE_USER ARCHIVE_PASSWORD DEMO_USER \
+	PAPERLESS_SYNC_VERSION PAPERLESS_SYNC_SHA256
 if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
 	for password in "${NEXTCLOUD_ADMIN_PASSWORD}" "${ARCHIVE_PASSWORD}" "${DEMO_PASSWORD}" "${PAPERLESS_ADMIN_PASSWORD}"; do
 		echo "::add-mask::${password}"
@@ -260,8 +261,7 @@ if [[ "$(occ config:app:get paperless_sync installed_version 2>/dev/null || true
 				. getenv("PAPERLESS_SYNC_VERSION") . "/paperless_sync.tar.gz";
 			$package = file_get_contents($url);
 			if ($package === false || hash("sha256", $package) !== getenv("PAPERLESS_SYNC_SHA256")) {
-				fwrite(STDERR, "The package of Paperless Sync at $url is not the one with the SHA-256 in demo/seed.sh.
-");
+				fwrite(STDERR, "The package of Paperless Sync at $url is not the one with the SHA-256 in demo/seed.sh.\n");
 				exit(1);
 			}
 			file_put_contents("/tmp/paperless_sync.tar.gz", $package);'
