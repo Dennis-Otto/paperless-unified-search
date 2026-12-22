@@ -67,7 +67,7 @@ Paperless Sync ist der Begleiter, keine Pflicht: [Jede Synchronisierung](configu
 
     ---
 
-    Das Dashboard listet die Dokumente, die Paperless zuletzt hinzugefügt hat und die du öffnen kannst, und eine Benachrichtigung sagt dir, welche davon deine gespeicherten Suchen finden. [Wie](usage.de.md#auf-dem-dashboard)
+    Das Dashboard listet die Dokumente, die Paperless zuletzt hinzugefügt hat und die du öffnen kannst, und die einer eigenen Suche, etwa deine unbezahlten Rechnungen, und eine Benachrichtigung sagt dir, welche davon deine gespeicherten Suchen finden. [Wie](usage.de.md#auf-dem-dashboard)
 
 - :material-toggle-switch-outline:{ .lg .middle } **Suchbegriffe unter Kontrolle**
 
@@ -126,8 +126,8 @@ Jedes Bild folgt dem hellen oder dunklen Design dieser Website. Wähle eines, um
 </figure>
 
 <figure markdown="span">
-  ![Das Dashboard von Jamie mit dem Widget Neu in Paperless: die Inspektion des Autos, die Stromrechnung, die Verlängerung der Hausratversicherung, die Internetrechnung und der Grundsteuerbescheid, die neuesten zuerst, jedes mit dem Symbol seiner PDF-Datei und einer Zeile mit dem Tag, an dem Paperless es hinzugefügt hat, seinem Korrespondenten, seinem Typ und seinen Tags, etwa Sep 3, 2026 · Example Motors · Receipt · warranty](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/11-dashboard.png#only-light){ width="1280" height="720" }
-  ![Das Dashboard von Jamie mit dem Widget Neu in Paperless: die Inspektion des Autos, die Stromrechnung, die Verlängerung der Hausratversicherung, die Internetrechnung und der Grundsteuerbescheid, die neuesten zuerst, jedes mit dem Symbol seiner PDF-Datei und einer Zeile mit dem Tag, an dem Paperless es hinzugefügt hat, seinem Korrespondenten, seinem Typ und seinen Tags, etwa Sep 3, 2026 · Example Motors · Receipt · warranty](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/11-dashboard-dark.png#only-dark){ width="1280" height="720" }
+  ![Das Dashboard von Jamie mit dem Widget Neu in Paperless: die Inspektion des Autos, die Stromrechnung, die Verlängerung der Hausratversicherung, die Internetrechnung und der Grundsteuerbescheid, die neuesten zuerst, jedes mit dem Symbol seiner PDF-Datei und einer Zeile mit dem Tag, an dem Paperless es hinzugefügt hat, seinem Korrespondenten, seinem Typ und seinen Tags, etwa Sep 3, 2026 · Example Motors · Receipt · warranty; daneben die Liste Unpaid bills einer eigenen Suche, mit der Stromrechnung und dem Grundsteuerbescheid](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/11-dashboard.png#only-light){ width="1280" height="720" }
+  ![Das Dashboard von Jamie mit dem Widget Neu in Paperless: die Inspektion des Autos, die Stromrechnung, die Verlängerung der Hausratversicherung, die Internetrechnung und der Grundsteuerbescheid, die neuesten zuerst, jedes mit dem Symbol seiner PDF-Datei und einer Zeile mit dem Tag, an dem Paperless es hinzugefügt hat, seinem Korrespondenten, seinem Typ und seinen Tags, etwa Sep 3, 2026 · Example Motors · Receipt · warranty; daneben die Liste Unpaid bills einer eigenen Suche, mit der Stromrechnung und dem Grundsteuerbescheid](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/11-dashboard-dark.png#only-dark){ width="1280" height="720" }
   <figcaption>Die neuesten Dokumente auf dem Dashboard</figcaption>
 </figure>
 

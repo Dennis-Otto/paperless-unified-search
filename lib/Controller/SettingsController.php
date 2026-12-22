@@ -253,7 +253,8 @@ final class SettingsController extends Controller {
 	 * whom, without the term. The names of the tags only add to the answer, as they do to a
 	 * result: without them, the answer holds no tags. It also says whether Paperless Sync
 	 * gives each user an archive of their own, whose documents show as files of no archive
-	 * account, so that the page can say why. For a term such as like:412 whose document 412
+	 * account, so that the page can say why. A term such as [P412] asks about document 412
+	 * alone. For a term such as like:412 whose document 412
 	 * doesn't show to the user, who then finds nothing, the answer has no documents and
 	 * names that one with its verdict in hiddenSource.
 	 */
@@ -293,9 +294,11 @@ final class SettingsController extends Controller {
 		try {
 			$tried = $this->trial->run($account, $term, self::TRY_LIMIT, $archiveOwner);
 		} catch (PaperlessQueryRejected $rejection) {
-			return $rejection->refusesTheDocument()
-				? $this->refusal($this->l10n->t('Paperless has no document with this ID that its account may view, so it can\'t find similar ones. Correct the term and try again.'), 'unknown_document')
-				: $this->refusal($this->l10n->t('Paperless can\'t read this term in its advanced syntax, such as a range of dates that isn\'t complete like created:[2026 to. Correct the term and try again.'), 'query_rejected');
+			return match (true) {
+				!$rejection->refusesTheDocument() => $this->refusal($this->l10n->t('Paperless can\'t read this term in its advanced syntax, such as a range of dates that isn\'t complete like created:[2026 to. Correct the term and try again.'), 'query_rejected'),
+				PaperlessApiService::documentNamedBy($term) !== null => $this->refusal($this->l10n->t('The account of the API token finds no document %s in Paperless, so it shows to nobody: it was deleted there, or belongs to a user of Paperless who doesn\'t let that account view it.', [$term]), 'unknown_document'),
+				default => $this->refusal($this->l10n->t('Paperless has no document with this ID that its account may view, so it can\'t find similar ones. Correct the term and try again.'), 'unknown_document'),
+			};
 		} catch (PaperlessRequestException $exception) {
 			return $this->refusal($this->messages->forFailure($exception), $exception->reason->value);
 		}

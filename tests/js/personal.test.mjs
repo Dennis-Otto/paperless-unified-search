@@ -20,6 +20,7 @@ const script = new Script(readFileSync(url, 'utf8'), { filename: url.href })
 
 const SAVE_URL = '/apps/paperless_unified_search/personal'
 const ALERTS_URL = '/apps/paperless_unified_search/personal/alerts'
+const DASHBOARD_URL = '/apps/paperless_unified_search/personal/dashboard'
 const SUCCESS = 'paperless-unified-search-status--success'
 const ERROR = 'paperless-unified-search-status--error'
 const PENDING = 'paperless-unified-search-status--pending'
@@ -140,7 +141,7 @@ function load(elements, { answers = [], t = english } = {}) {
 	const pending = []
 	const listeners = []
 	const checkbox = elements.get('paperless-unified-search-personal-always-search')
-	const status = elements.get('paperless-unified-search-personal-status') ?? elements.get('paperless-unified-search-personal-alerts-status')
+	const status = elements.get('paperless-unified-search-personal-status') ?? elements.get('paperless-unified-search-personal-alerts-status') ?? elements.get('paperless-unified-search-personal-dashboard-status')
 	const window = {
 		OC: { requestToken: 'request-token' },
 		t,
@@ -514,4 +515,106 @@ test('without a section of notifications, the checkbox of the search works alone
 	await page.checkbox.click()
 
 	assert.equal(shown(page).text, ON)
+})
+
+// The section while only the search of the dashboard shows, and what it shows.
+function dashboardSection(term = '', title = '') {
+	return new Map([
+		['paperless-unified-search-personal', new Element({ dataset: { dashboardUrl: DASHBOARD_URL } })],
+		['paperless-unified-search-personal-dashboard-term', new Element({ event: 'keydown', value: term })],
+		['paperless-unified-search-personal-dashboard-title', new Element({ event: 'keydown', value: title })],
+		['paperless-unified-search-personal-dashboard-save', new Element({ event: 'click' })],
+		['paperless-unified-search-personal-dashboard-status', new Element()],
+	])
+}
+
+function dashboardOf(elements) {
+	const [, term, title, button, status] = elements.values()
+	return {
+		term,
+		title,
+		button,
+		save: () => button.listeners[0](),
+		shown: () => ({ term: term.value, title: title.value, button: button.disabled, text: status.textContent, kind: status.classList.toString() }),
+	}
+}
+
+test('saves the search of the dashboard with its title, as the server keeps them', async function() {
+	const elements = dashboardSection(' tag:unpaid ', 'Unpaid bills')
+	const { requests, pending } = load(elements, { answers: [json({ term: 'tag:unpaid', title: 'Unpaid bills', checked: true })] })
+	const dashboard = dashboardOf(elements)
+
+	await dashboard.save()
+
+	assert.equal(requests[0].url, DASHBOARD_URL)
+	assert.deepEqual(requests[0].body, { term: ' tag:unpaid ', title: 'Unpaid bills' })
+	assert.deepEqual(pending, [{ text: 'Saving…', kind: PENDING, disabled: undefined }])
+	assert.deepEqual(dashboard.shown(), {
+		term: 'tag:unpaid',
+		title: 'Unpaid bills',
+		button: false,
+		text: 'Saved. Your dashboard shows the list once you add it there with “Customize”.',
+		kind: SUCCESS,
+	})
+})
+
+test('says that the dashboard lists nothing without a search, and that a search could not be checked', async function() {
+	const elements = dashboardSection('', 'Unpaid bills')
+	load(elements, { answers: [json({ term: '', title: '', checked: true }), json({ term: 'tax', title: '', checked: false })] })
+	const dashboard = dashboardOf(elements)
+
+	await dashboard.save()
+	assert.deepEqual([dashboard.shown().title, dashboard.shown().text], ['', 'Saved. Your dashboard lists no search of yours.'])
+
+	dashboard.term.value = 'tax'
+	await dashboard.save()
+	assert.equal(dashboard.shown().text, 'Saved, but Paperless could not check your search. A search that Paperless can\'t read finds no documents.')
+	assert.equal(dashboard.shown().kind, SUCCESS)
+})
+
+test('keeps what the user changes while the search of the dashboard saves', async function() {
+	for (const field of ['term', 'title']) {
+		const elements = dashboardSection('tax', 'Tax')
+		load(elements, { answers: [json({ term: 'tax', title: 'Tax', checked: true })] })
+		const dashboard = dashboardOf(elements)
+
+		const saving = dashboard.save()
+		assert.equal(dashboard.button.disabled, true)
+		dashboard[field].value += ' 2026'
+		await saving
+
+		assert.equal(dashboard.shown()[field], field === 'term' ? 'tax 2026' : 'Tax 2026')
+		assert.match(dashboard.shown().text, / What you changed meanwhile is not saved yet\.$/)
+	}
+})
+
+test('shows why the search of the dashboard is refused, and an answer that is none', async function() {
+	const elements = dashboardSection('created:[2026 to', 'Tax')
+	load(elements, { answers: [json({ message: 'Paperless can\'t read this term.', code: 'query_rejected' }, 400), json({ term: 'tax' }), json({ title: 'Tax' })] })
+	const dashboard = dashboardOf(elements)
+
+	await dashboard.save()
+	assert.deepEqual(dashboard.shown(), { term: 'created:[2026 to', title: 'Tax', button: false, text: 'Paperless can\'t read this term.', kind: ERROR })
+	for (let answer = 0; answer < 2; answer++) {
+		await dashboard.save()
+		assert.equal(dashboard.shown().text, 'Nextcloud gave an unexpected answer. Reload the page and try again.')
+	}
+})
+
+test('saves the search of the dashboard with Enter, once at a time', async function() {
+	const elements = dashboardSection('tax')
+	const { requests } = load(elements, { answers: [json({ term: 'tax', title: '', checked: true })] })
+	const dashboard = dashboardOf(elements)
+	let prevented = 0
+	const press = (field, key, isComposing = false) => field.listeners[0]({ key, isComposing, preventDefault: () => prevented++ })
+
+	press(dashboard.term, 'a')
+	// Enter that takes a word of an input method is none of the form.
+	press(dashboard.term, 'Enter', true)
+	assert.equal(requests.length, 0)
+	press(dashboard.title, 'Enter')
+	press(dashboard.term, 'Enter')
+
+	assert.equal(requests.length, 1)
+	assert.equal(prevented, 1)
 })

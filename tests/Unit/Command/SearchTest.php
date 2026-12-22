@@ -332,6 +332,21 @@ final class SearchTest extends TestCase {
 		self::assertSame('412', $this->requests[1][1]['query']['more_like_id']);
 	}
 
+	/**
+	 * The marker of a document asks about that one alone, whatever its words.
+	 */
+	public function testExplainsADocumentByItsMarker(): void {
+		$tester = $this->tester($this->documents([self::HITS[1]], 1), $this->documents([]));
+
+		self::assertSame(Command::SUCCESS, $tester->execute(['user' => 'jamie', 'term' => '[p389]', '--explain' => true]));
+		self::assertStringContainsString('Paperless found 1 document(s) for "[p389]"; 0 of the 1 above show to jamie.', $tester->getDisplay());
+		self::assertStringContainsString('Not shared (389):', $tester->getDisplay());
+		self::assertSame('389', $this->requests[0][1]['query']['id__in']);
+
+		self::assertSame(Command::FAILURE, $tester->execute(['user' => 'jamie', 'term' => '[P7]']));
+		self::assertSame("The account of the API token finds no document [P7] in Paperless, so it shows to nobody: it was deleted there, or belongs to a user of Paperless who doesn't let that account view it.\n", $tester->getDisplay());
+	}
+
 	public function testSaysThatAFileFailedToAnswer(): void {
 		$broken = $this->createStub(File::class);
 		$broken->method('getName')->willReturn('Letter [P360].pdf');

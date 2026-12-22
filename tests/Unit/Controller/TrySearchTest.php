@@ -406,6 +406,26 @@ final class TrySearchTest extends TestCase {
 	}
 
 	/**
+	 * The marker of a document asks about that one alone, by its ID, so an administrator
+	 * needn't know a term that finds it; and when Paperless shows none to its account, the
+	 * answer says so, instead of that a search found nothing.
+	 */
+	public function testTheMarkerOfADocumentAsksAboutThatOneAlone(): void {
+		$payload = $this->payload($this->controller($this->documents([self::HITS[1]], 1))->trySearch('[P389]', 'jamie'));
+
+		self::assertSame([['id' => 389, 'title' => 'Home insurance', 'tags' => [], 'verdict' => 'not_shared']], $payload['documents']);
+		self::assertSame('389', $this->requests[0][1]['query']['id__in']);
+		self::assertArrayNotHasKey('query', $this->requests[0][1]['query']);
+
+		$response = $this->controller($this->documents([]))->trySearch('[P7]', 'jamie');
+		self::assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+		self::assertSame([
+			'message' => 'The account of the API token finds no document [P7] in Paperless, so it shows to nobody: it was deleted there, or belongs to a user of Paperless who doesn\'t let that account view it.',
+			'code' => 'unknown_document',
+		], $this->payload($response));
+	}
+
+	/**
 	 * A failure of the files of Nextcloud is none of Paperless: it reaches Nextcloud, which
 	 * logs it, instead of a message that blames the connection.
 	 */

@@ -13,6 +13,7 @@ use OCA\PaperlessUnifiedSearch\AppInfo\AppConstants;
 use OCA\PaperlessUnifiedSearch\Controller\PersonalSettingsController;
 use OCA\PaperlessUnifiedSearch\Service\AlwaysSearch;
 use OCA\PaperlessUnifiedSearch\Service\ConfigService;
+use OCA\PaperlessUnifiedSearch\Service\DashboardSearches;
 use OCA\PaperlessUnifiedSearch\Service\PaperlessApiService;
 use OCA\PaperlessUnifiedSearch\Service\SavedSearches;
 use OCA\PaperlessUnifiedSearch\Service\SearchDiagnostics;
@@ -47,6 +48,7 @@ final class PersonalSettingsControllerTest extends TestCase {
 
 	private const CHOSEN = 'dennis.' . AppConstants::APP_ID . '.always_search';
 	private const ALERTS = 'dennis.' . AppConstants::APP_ID . '.new_document_alerts';
+	private const DASHBOARD = 'dennis.' . AppConstants::APP_ID . '.dashboard_search';
 	private const INVALID_DATE = '{"query":["Invalid date value \'[2026\' for field \'created\'."]}';
 	/** The headers of an answer of Paperless 3.3.0, as it names its version. */
 	private const PAPERLESS_3 = ['X-Version' => '3.3.0', 'X-Api-Version' => '10'];
@@ -358,6 +360,62 @@ final class PersonalSettingsControllerTest extends TestCase {
 	 * $this->answers says, with no documents by default, or none at all with
 	 * $this->unanswered, and that records the queries that reach it.
 	 */
+	public function testTheSearchOfTheDashboardIsStoredAndTakenBack(): void {
+		$response = $this->controller('dennis')->saveDashboardSearch(" tag:unpaid \n", ' Unpaid  bills ');
+
+		self::assertSame(Http::STATUS_OK, $response->getStatus());
+		self::assertSame(['term' => 'tag:unpaid', 'title' => 'Unpaid bills', 'checked' => true], $this->answer($response));
+		self::assertSame([self::DASHBOARD => ['term' => 'tag:unpaid', 'title' => 'Unpaid bills']], $this->preferences);
+		self::assertSame([['query' => 'tag:unpaid', 'page' => 1, 'page_size' => 1, 'fields' => 'id']], $this->queries);
+
+		// Another title for the same search asks Paperless nothing.
+		$this->controller('dennis')->saveDashboardSearch('tag:unpaid', 'To pay');
+		self::assertSame(['term' => 'tag:unpaid', 'title' => 'To pay'], $this->preferences[self::DASHBOARD]);
+		self::assertCount(1, $this->queries);
+
+		$response = $this->controller('dennis')->saveDashboardSearch('', 'To pay');
+		self::assertSame(['term' => '', 'title' => '', 'checked' => true], $this->answer($response));
+		self::assertSame([], $this->preferences);
+		self::assertCount(1, $this->queries);
+	}
+
+	public function testTheSearchOfTheDashboardIsRefused(): void {
+		$long = str_repeat('a', 501);
+		$this->answers['created:[2026 to'] = $this->paperlessAnswer(400, self::INVALID_DATE);
+		$refusals = [];
+		foreach ([[null, 'tax'], ['dennis', $long], ['dennis', 'created:[2026 to']] as [$userId, $term]) {
+			$response = $this->controller($userId)->saveDashboardSearch($term);
+			$answer = $this->answer($response);
+			$refusals[] = [$response->getStatus(), $answer['code'], $answer['term'] ?? null];
+		}
+		self::assertSame([
+			[Http::STATUS_UNAUTHORIZED, 'not_signed_in', null],
+			[Http::STATUS_BAD_REQUEST, 'search_too_long', null],
+			[Http::STATUS_BAD_REQUEST, 'query_rejected', 'created:[2026 to'],
+		], $refusals);
+
+		$this->settings[AppConstants::APP_ID . '.personal_always_search'] = false;
+		$response = $this->controller('dennis')->saveDashboardSearch('tax');
+		self::assertSame([Http::STATUS_FORBIDDEN, 'not_allowed'], [$response->getStatus(), $this->answer($response)['code']]);
+		self::assertSame([], $this->preferences);
+	}
+
+	/**
+	 * A search of 500 characters is stored, the most; and without an answer of Paperless, a
+	 * search is stored unchecked. Whether Paperless has the document of like:412 says nothing
+	 * about the syntax, and the answer doesn't tell.
+	 */
+	public function testTheSearchOfTheDashboardIsStoredWithoutAnAnswer(): void {
+		self::assertTrue($this->answer($this->controller('dennis')->saveDashboardSearch(str_repeat('a', 500)))['checked']);
+
+		$this->answers['like:412'] = $this->paperlessAnswer(403, 'Invalid more_like_id');
+		self::assertSame(['term' => 'like:412', 'title' => '', 'checked' => true], $this->answer($this->controller('dennis')->saveDashboardSearch('like:412')));
+
+		$this->unanswered = new RuntimeException('Timeout');
+		self::assertSame(['term' => 'tax', 'title' => '', 'checked' => false], $this->answer($this->controller('dennis')->saveDashboardSearch('tax')));
+		self::assertSame(['term' => 'tax', 'title' => ''], $this->preferences[self::DASHBOARD]);
+	}
+
 	private function controller(?string $userId): PersonalSettingsController {
 		if ($this->connected) {
 			$this->settings[AppConstants::APP_ID . '.paperless_url'] = 'https://paperless.example.com';
@@ -390,6 +448,7 @@ final class PersonalSettingsControllerTest extends TestCase {
 			$configService,
 			new AlwaysSearch($configService, $this->userConfig()),
 			new SavedSearches($this->userConfig()),
+			new DashboardSearches($configService, $this->userConfig()),
 			new PaperlessApiService($configService, $clientService, new SearchDiagnostics($this->appConfig(), $clock, $this->createStub(ICacheFactory::class)), $clock, $appManager, new SearchRest($this->createStub(ICacheFactory::class), $this->createStub(LoggerInterface::class))),
 			$this->session($userId),
 			$l10n,

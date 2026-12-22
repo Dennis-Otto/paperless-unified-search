@@ -45,11 +45,18 @@ final class PaperlessApiService {
 	private const RECENT_FIELDS = 'id,title,added,correspondent,document_type,tags,owner';
 
 	/**
+	 * The fields of a document that the dashboard shows of a user's own search: those of a
+	 * result without the excerpt, for which a list has no room.
+	 */
+	private const LISTED_FIELDS = 'id,title,created,correspondent,document_type,tags,owner';
+
+	/**
 	 * The fields of a document that the job of the notifications reads from the newest
-	 * documents, with its owner, as for a search, and the only one that it reads from the
+	 * documents, with its owner, as for a search, and the moment that Paperless added it, by
+	 * which the job notices that the IDs began anew, and the only one that it reads from the
 	 * documents that a term finds.
 	 */
-	private const NEW_FIELDS = 'id,title,owner';
+	private const NEW_FIELDS = 'id,title,owner,added';
 
 	/**
 	 * The fields of the documents for occ paperless_unified_search:check, which looks for
@@ -172,6 +179,13 @@ final class PaperlessApiService {
 	 * term is a search like any other.
 	 */
 	private const SIMILAR_TERM = '/^like:(?|\[p([1-9]\d*)\]|p?([1-9]\d*))$/i';
+
+	/**
+	 * A term that asks for one document by the marker of its file, such as [P412], in
+	 * capitals or not. Only the whole marker with its brackets fits: P412 or 412 alone may be
+	 * words of a document, such as the number of a part.
+	 */
+	private const MARKER_TERM = '/^\[p([1-9]\d*)\]$/i';
 
 	/**
 	 * What Paperless answers with HTTP 403 to the question for documents similar to one that
@@ -415,7 +429,8 @@ final class PaperlessApiService {
 	 * mode looks for every word it gets, and the field still being typed would match no
 	 * document. Paperless 2 never gets it: it ignores the parameter and would list all
 	 * documents. A term such as like:[P412] asks for the documents similar to that one, as
-	 * SIMILAR_TERM says, without the document itself, which Paperless leaves out. The filters
+	 * SIMILAR_TERM says, without the document itself, which Paperless leaves out, and [P412]
+	 * alone for that document, as MARKER_TERM says. The filters
 	 * narrow the documents in every case; none of them replaces the term, the page or the
 	 * fields.
 	 *
@@ -447,19 +462,25 @@ final class PaperlessApiService {
 	 * @param bool $retry whether a request without answer gets a second try, as send() decides
 	 * @param bool $simply whether a term that Paperless refuses in its advanced syntax goes to
 	 *                     its simple mode; without, the refusal is thrown
+	 * @param int $timeout the seconds that each request may take in all
 	 * @return array{array{count: int, next: ?string, results: list<array<array-key, mixed>>}, ?PaperlessVersion}
 	 */
-	private function searchOrSimply(string $term, array $parameters, bool $retry, bool $simply = true): array {
+	private function searchOrSimply(string $term, array $parameters, bool $retry, bool $simply = true, int $timeout = self::TIMEOUT): array {
 		$similarTo = self::similarTo($term);
+		$named = self::documentNamedBy($term);
 		try {
-			return $this->search(($similarTo === null ? ['query' => $term] : ['more_like_id' => $similarTo]) + $parameters, $term, $retry);
+			return $this->search(match (true) {
+				$similarTo !== null => ['more_like_id' => $similarTo],
+				$named !== null => ['id__in' => (string)$named],
+				default => ['query' => $term],
+			} + $parameters, $term, $retry, $timeout);
 		} catch (PaperlessQueryRejected $rejection) {
 			$words = self::wordsOf($term);
 			if (!$simply || !$rejection->allowsSimpleSearch() || $words === '' || mb_strlen($words) > self::LONGEST_TERM) {
 				throw $rejection;
 			}
 
-			return $this->search(['text' => $words] + $parameters, $words, $retry);
+			return $this->search(['text' => $words] + $parameters, $words, $retry, $timeout);
 		}
 	}
 
@@ -494,6 +515,35 @@ final class PaperlessApiService {
 		$this->configService->rememberPaperlessVersion($version);
 
 		return self::documentsOf($data);
+	}
+
+	/**
+	 * A page of the documents that a user's own search for the dashboard finds, with the
+	 * fields that it shows: the ones with the latest date first, since such a list is one of
+	 * what to do or what came in, such as the unpaid bills, not the best match for a word; the
+	 * documents similar to one, such as those of like:412, in the order of Paperless. The
+	 * dashboard waits for the answer, so the request gets one try and a short time, and no
+	 * place in the history of the problems of the search, as findRecentDocuments(). The
+	 * personal settings refuse a term that Paperless can't read, so it gets none in the
+	 * simple mode either.
+	 *
+	 * @param array<string, string> $filters filters of Paperless on the documents, such as
+	 *                                       TAGS_ANY => '4,9'
+	 * @return array{count: int, next: ?string, results: list<array<array-key, mixed>>}
+	 * @throws PaperlessQueryRejected when Paperless refuses the term, the page or the document
+	 *                                to find similar ones of
+	 * @throws PaperlessRequestException when Paperless answers, but not with documents
+	 * @throws Throwable the error of a request without answer, or without the settings
+	 */
+	public function findListedDocuments(string $term, int $count, array $filters = [], int $page = 1): array {
+		[$documents, $version] = $this->searchOrSimply($term, [
+			'page' => $page,
+			'page_size' => max(1, min(100, $count)),
+			'fields' => self::LISTED_FIELDS,
+		] + (self::similarTo($term) === null ? ['ordering' => '-created'] : []) + $filters, false, false, self::RECENT_TIMEOUT);
+		$this->configService->rememberPaperlessVersion($version);
+
+		return $documents;
 	}
 
 	/**
@@ -554,6 +604,14 @@ final class PaperlessApiService {
 	}
 
 	/**
+	 * The ID of the document that a term asks for by the marker of its file, such as [P412],
+	 * or null for any other term, also for the marker of an ID that no document can have.
+	 */
+	public static function documentNamedBy(string $term): ?int {
+		return preg_match(self::MARKER_TERM, trim($term), $match) === 1 ? self::documentIdOf($match[1]) : null;
+	}
+
+	/**
 	 * The newest documents of Paperless, those with the highest IDs first, as many as asked
 	 * for, with their IDs and titles, for the job of the notifications: as far as the account
 	 * of the token may view them, also those that no user can open.
@@ -598,6 +656,12 @@ final class PaperlessApiService {
 	 * @throws Throwable the error of a request without answer, or without the settings
 	 */
 	public function findMatchingDocuments(string $term, array $documentIds): array {
+		// Such a term asks for its document alone: Paperless takes one list of IDs, not two.
+		$named = self::documentNamedBy($term);
+		if ($named !== null) {
+			return in_array($named, $documentIds, true) ? [$named] : [];
+		}
+
 		[$documents] = $this->searchOrSimply($term, [
 			'id__in' => implode(',', $documentIds),
 			'page' => 1,
@@ -769,16 +833,18 @@ final class PaperlessApiService {
 	 * @param array<string, int|string> $query
 	 * @param string $term the term of the query, which the history must not show
 	 * @param bool $retry whether a request without answer gets a second try, as send() decides
+	 * @param int $timeout the seconds that the request may take in all
 	 * @return array{array{count: int, next: ?string, results: list<array<array-key, mixed>>}, ?PaperlessVersion}
 	 */
-	private function search(array $query, string $term, bool $retry): array {
+	private function search(array $query, string $term, bool $retry, int $timeout): array {
 		[$data, $version] = $this->requestDocuments(
 			$this->configService->getUrl(),
 			$this->configService->getToken(),
 			$this->configService->isLocalNetworkAllowed(),
 			$query,
 			$term,
-			retry: $retry,
+			$timeout,
+			$retry,
 		);
 
 		return [self::documentsOf($data), $version];

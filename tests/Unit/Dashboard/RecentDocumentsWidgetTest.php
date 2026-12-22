@@ -9,35 +9,25 @@ declare(strict_types=1);
 
 namespace OCA\PaperlessUnifiedSearch\Tests\Unit\Dashboard;
 
-use DateTime;
 use DateTimeImmutable;
-use DateTimeZone;
 use LogicException;
 use OCA\PaperlessUnifiedSearch\AppInfo\AppConstants;
 use OCA\PaperlessUnifiedSearch\Dashboard\RecentDocumentsWidget;
-use OCA\PaperlessUnifiedSearch\Service\FilePictures;
-use OCA\PaperlessUnifiedSearch\Service\NextcloudFileLocator;
-use OCA\PaperlessUnifiedSearch\Service\PaperlessNames;
 use OCA\PaperlessUnifiedSearch\Service\RecentDocuments;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Accounts;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\AppServices;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Files;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\MemoryCache;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Owners;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\Widgets;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Dashboard\IReloadableWidget;
 use OCP\Dashboard\Model\WidgetButton;
 use OCP\Files\File;
 use OCP\Files\Folder;
-use OCP\Files\IMimeTypeDetector;
 use OCP\Files\IRootFolder;
 use OCP\Http\Client\IClient;
 use OCP\Http\Client\IResponse;
-use OCP\ICacheFactory;
-use OCP\IDateTimeFormatter;
-use OCP\IL10N;
-use OCP\IPreview;
-use OCP\IURLGenerator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -48,6 +38,7 @@ final class RecentDocumentsWidgetTest extends TestCase {
 	use Owners;
 	use AppServices;
 	use Files;
+	use Widgets;
 
 	private const NOW = 1791500000;
 
@@ -91,11 +82,6 @@ final class RecentDocumentsWidgetTest extends TestCase {
 		'overlayIconUrl' => '',
 		'sinceId' => '2026-07-22T10:00:00+02:00',
 	];
-
-	private MemoryCache $cache;
-
-	/** @var list<array{DateTime, string, ?DateTimeZone}> each date that the dashboard formatted, with its format and timezone */
-	private array $formatted = [];
 
 	protected function setUp(): void {
 		$this->cache = new MemoryCache(static fn (): int => self::NOW);
@@ -905,47 +891,16 @@ final class RecentDocumentsWidgetTest extends TestCase {
 		$configService = $this->configService($accounts);
 		$paperlessApi = $this->paperlessApi($configService, $client);
 		$logger ??= $this->createStub(LoggerInterface::class);
-
-		$cacheFactory = $this->createStub(ICacheFactory::class);
-		$cacheFactory->method('createDistributed')->willReturn($this->cache);
-
-		$l10n = $this->createStub(IL10N::class);
-		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
-
-		$urlGenerator = $this->createStub(IURLGenerator::class);
-		$urlGenerator->method('linkToRouteAbsolute')->willReturnCallback(
-			static fn (string $route, array $parameters): string => match ($route) {
-				'files.view.showFile' => 'https://cloud.example.com/f/' . $parameters['fileid'],
-				'files.view.indexView' => 'https://cloud.example.com/apps/files/' . $parameters['view'],
-				'core.Preview.getPreviewByFileId' => 'https://cloud.example.com/index.php/core/preview?' . http_build_query($parameters),
-			},
-		);
-		$urlGenerator->method('imagePath')->willReturnCallback(static fn (string $app, string $image): string => '/apps/' . $app . '/img/' . $image);
-		$urlGenerator->method('getAbsoluteURL')->willReturnCallback(static fn (string $url): string => 'https://cloud.example.com' . $url);
-
-		$previewManager = $this->createStub(IPreview::class);
-		$previewManager->method('isMimeSupported')->willReturn(true);
-
-		// Nextcloud's formatter of dates for a user in Berlin, in English.
-		$dateTimeFormatter = $this->createStub(IDateTimeFormatter::class);
-		$dateTimeFormatter->method('formatDate')->willReturnCallback(
-			function (DateTime $date, string $format = 'long', ?DateTimeZone $timeZone = null): string {
-				$this->formatted[] = [$date, $format, $timeZone];
-
-				return (clone $date)->setTimezone($timeZone ?? new DateTimeZone('Europe/Berlin'))->format('M j, Y');
-			},
-		);
+		$cacheFactory = $this->cacheFactory();
 
 		return new RecentDocumentsWidget(
-			$l10n,
-			$urlGenerator,
+			$this->widgetTexts(),
+			$this->widgetUrls(),
 			$accounts,
 			$configService,
 			new RecentDocuments($paperlessApi, $configService, $cacheFactory, $logger),
-			new NextcloudFileLocator($root ?? $this->rootFolder(), $logger),
-			new PaperlessNames($paperlessApi, $configService, $cacheFactory, $logger),
-			new FilePictures($previewManager, $this->createStub(IMimeTypeDetector::class), $urlGenerator),
-			$dateTimeFormatter,
+			$this->widgetDocuments($paperlessApi, $configService, $accounts, $logger, $root),
+			$this->widgetDates(),
 			$logger,
 			$this->documentOwners($paperlessApi, $configService, $accounts, $cacheFactory),
 			$this->userTags($paperlessApi, $configService, $cacheFactory),

@@ -1658,7 +1658,8 @@ FIELDS = {
     "SEARCH_FIELDS": "id,title,created,correspondent,document_type,tags,owner,__search_hit__",
     "RECENT_FIELDS": "id,title,added,correspondent,document_type,tags,owner",
     "OWNER_FIELDS": "id,owner,tags",
-    "NEW_FIELDS": "id,title,owner",
+    "LISTED_FIELDS": "id,title,created,correspondent,document_type,tags,owner",
+    "NEW_FIELDS": "id,title,owner,added",
     "MATCH_FIELDS": "id",
     "NAMES_CHECK_FIELDS": "id,correspondent,document_type,tags",
 }

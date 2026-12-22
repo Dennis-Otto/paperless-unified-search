@@ -134,7 +134,7 @@ final class NewDocumentAlertsTest extends TestCase {
 			'ordering' => '-id',
 			'page' => 1,
 			'page_size' => 1,
-			'fields' => 'id,title,owner',
+			'fields' => 'id,title,owner,added',
 		], $this->requests[0][1]['query']);
 		self::assertSame([], $this->sent);
 		self::assertSame(412, $this->stored()['lastSeen']);
@@ -183,7 +183,7 @@ final class NewDocumentAlertsTest extends TestCase {
 			'ordering' => '-id',
 			'page' => 1,
 			'page_size' => 100,
-			'fields' => 'id,title,owner',
+			'fields' => 'id,title,owner,added',
 			'added__date__gte' => gmdate('Y-m-d', self::NOW - 300 - 86400),
 		], $this->requests[0][1]['query']);
 		self::assertSame([], $this->sent);
@@ -482,6 +482,70 @@ final class NewDocumentAlertsTest extends TestCase {
 		self::assertSame([414], array_column($this->stored()['waiting'], 'id'));
 		self::assertSame(414, $this->stored()['lastSeen']);
 		self::assertArrayNotHasKey('missing', $this->stored());
+	}
+
+	/**
+	 * A new Paperless at the same address, or one restored from an older backup, numbers its
+	 * documents below the highest ID so far. The job notices it by a document that Paperless
+	 * added since its last answer under such an ID, notifies nobody about what the new one
+	 * holds by then, and everyone about the documents after it.
+	 */
+	public function testANewPaperlessAtTheSameAddressStartsAnew(): void {
+		$this->wants('jamie', true);
+		$this->seen(5000);
+		$this->file('/archive/files/New [P4].pdf');
+		$this->file('/jamie/files/New [P4].pdf');
+		$moved = [
+			['id' => 3, 'title' => 'Third', 'added' => gmdate('c', self::NOW - 9000)],
+			['id' => 2, 'title' => 'Second', 'added' => gmdate('c', self::NOW - 299)],
+		];
+
+		$this->runJob($this->paperless($this->documents($moved)));
+
+		self::assertSame([], $this->sent);
+		self::assertSame(3, $this->stored()['lastSeen']);
+		self::assertSame([], $this->stored()['waiting']);
+		self::assertSame([['info', 'Paperless numbers its documents anew, from {highest} on instead of {lastSeen}: the notifications about new documents go on from there', ['app' => AppConstants::APP_ID, 'highest' => 3, 'lastSeen' => 5000]]], $this->logged);
+
+		$this->now += 300;
+		$this->runJob($this->paperless($this->documents([['id' => 4, 'title' => 'New', 'added' => gmdate('c', self::NOW + 100)], ...$moved])));
+
+		self::assertSame(['New'], array_column($this->sent[0]['subject']['documents'], 'title'));
+		self::assertSame(4, $this->stored()['lastSeen']);
+	}
+
+	/**
+	 * @return array<string, array{array<string, mixed>, array<string, mixed>}>
+	 */
+	public static function noNewNumbers(): array {
+		return [
+			'the newest document was deleted' => [['id' => 411, 'added' => gmdate('c', self::NOW - 300)], []],
+			'an answer without the moments' => [['id' => 411], []],
+			'an answer with another text' => [['id' => 411, 'added' => 'soon'], []],
+			'a document that Paperless had skipped' => [['id' => 411, 'added' => '2030-01-01T00:00:00+00:00'], ['missing' => [['id' => 411, 'since' => self::NOW]]]],
+			'a document that waits for its file' => [['id' => 411, 'added' => '2030-01-01T00:00:00+00:00'], ['waiting' => [['id' => 411, 'title' => 'Waits', 'since' => self::NOW]]]],
+			'the highest document so far' => [['id' => 412, 'added' => '2030-01-01T00:00:00+00:00'], []],
+			'no document' => [['title' => 'Without an ID', 'added' => '2030-01-01T00:00:00+00:00'], []],
+		];
+	}
+
+	/**
+	 * Without a document that Paperless added since under an ID counted as seen, the highest
+	 * ID so far stays, as when somebody deleted the newest document.
+	 *
+	 * @param array<string, mixed> $document
+	 * @param array<string, mixed> $progress
+	 */
+	#[DataProvider('noNewNumbers')]
+	public function testALowerIdAloneStartsNothingAnew(array $document, array $progress): void {
+		$this->wants('jamie', true);
+		$this->seen(412);
+		$this->settings[self::PROGRESS] = $progress + $this->settings[self::PROGRESS];
+
+		$this->runJob($this->paperless($this->documents([$document])));
+
+		self::assertSame(412, $this->stored()['lastSeen']);
+		self::assertSame([], $this->logged);
 	}
 
 	/**

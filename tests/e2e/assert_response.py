@@ -119,6 +119,14 @@ if mode == "page":
     print(data.get("cursor"))
     sys.exit(0)
 
+if mode == "marker":
+    # The search for [P123], the marker of a document: that one alone, whose line names its
+    # file, since there is no term to show an excerpt around.
+    found = [(entry.get("title"), entry.get("subline")) for entry in data.get("entries", [])]
+    if found != [("Mobile viewer test", SUBLINE.partition(" — ")[0] + " — Mobile viewer test [P123].pdf")] or data.get("isPaginated") is not False:
+        fail(f"Expected document 123 alone, got {data!r}")
+    sys.exit(0)
+
 if mode == "own":
     # The own file of e2e-writer, whom Paperless Sync gives the owner of document 999 (#342).
     found = [(entry.get("title"), entry.get("attributes", {}).get("path")) for entry in data.get("entries", [])]

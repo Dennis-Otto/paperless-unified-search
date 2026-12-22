@@ -12,6 +12,7 @@ use OCA\PaperlessUnifiedSearch\Command\Search;
 use OCA\PaperlessUnifiedSearch\Command\Setup;
 use OCA\PaperlessUnifiedSearch\Command\Test;
 use OCA\PaperlessUnifiedSearch\Command\TrustedMountsCommand;
+use OCA\PaperlessUnifiedSearch\Dashboard\OwnSearchWidget;
 use OCA\PaperlessUnifiedSearch\Dashboard\RecentDocumentsWidget;
 use OCA\PaperlessUnifiedSearch\Listener\LoadAdditionalScriptsListener;
 use OCA\PaperlessUnifiedSearch\Notification\Notifier;
@@ -95,13 +96,16 @@ final class ApplicationTest extends TestCase {
 		$this->application()->register($context);
 	}
 
-	public function testRegistersTheWidgetOfTheDashboard(): void {
-		$context = $this->createMock(IRegistrationContext::class);
-		$context->expects(self::once())
-			->method('registerDashboardWidget')
-			->with(RecentDocumentsWidget::class);
+	public function testRegistersTheWidgetsOfTheDashboard(): void {
+		$widgets = [];
+		$context = $this->createStub(IRegistrationContext::class);
+		$context->method('registerDashboardWidget')->willReturnCallback(static function (string $widget) use (&$widgets): void {
+			$widgets[] = $widget;
+		});
 
 		$this->application()->register($context);
+
+		self::assertSame([RecentDocumentsWidget::class, OwnSearchWidget::class], $widgets);
 	}
 
 	public function testRegistersTheActionOfFilesForTheEventThatLoadsTheScriptsOfApps(): void {

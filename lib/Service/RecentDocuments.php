@@ -9,7 +9,9 @@ declare(strict_types=1);
 
 namespace OCA\PaperlessUnifiedSearch\Service;
 
+use Closure;
 use OCA\PaperlessUnifiedSearch\AppInfo\AppConstants;
+use OCA\PaperlessUnifiedSearch\Exception\PaperlessQueryRejected;
 use OCA\PaperlessUnifiedSearch\Exception\PaperlessRequestException;
 use OCP\ICache;
 use OCP\ICacheFactory;
@@ -17,11 +19,12 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * The documents that Paperless added last, which the dashboard lists. They are the same
- * for every user, since every request to Paperless carries the token of the settings: the
- * distributed cache of Nextcloud keeps each page of them for a minute, for all users, and
- * each user sees those whose file they can open. A Paperless that sent none rests for a
- * minute as well, so that no dashboard waits for it again meanwhile.
+ * The documents that the dashboard lists: those that Paperless added last, and those that
+ * the own search of a user finds. They are the same for every user, since every request to
+ * Paperless carries the token of the settings: the distributed cache of Nextcloud keeps each
+ * page of them for a minute, for all users, and each user sees those whose file they can
+ * open. A list that Paperless didn't send rests for a minute as well, so that no dashboard
+ * waits for it again meanwhile.
  */
 final class RecentDocuments {
 	/**
@@ -64,9 +67,39 @@ final class RecentDocuments {
 	public function find(?array $tagIds = null, int $page = 1): ?array {
 		return $this->page(
 			($tagIds === null ? 'all' : 'tags ' . implode(',', $tagIds)) . ' page ' . $page,
-			$tagIds === null ? [] : [PaperlessApiService::TAGS_ANY => implode(',', $tagIds)],
 			$page,
+			fn (): array => $this->paperlessApi->findRecentDocuments(self::COUNT, self::withTags($tagIds), $page),
 		);
+	}
+
+	/**
+	 * A page of the documents that a term finds, the latest first, as find() has it: for the
+	 * dashboard of a user with a search of their own. The cache keeps it for every user with
+	 * the same term and the same tags.
+	 *
+	 * @param ?list<int> $tagIds
+	 * @param int $page the page, from 1, with as many documents as COUNT
+	 * @return ?array{documents: list<array<array-key, mixed>>, more: bool}
+	 * @throws PaperlessQueryRejected when Paperless refuses the term, or the document that it
+	 *                                asks for similar ones of
+	 */
+	public function findBySearch(string $term, ?array $tagIds, int $page = 1): ?array {
+		return $this->page(
+			'search ' . ($tagIds === null ? 'all' : 'tags ' . implode(',', $tagIds)) . ' page ' . $page . ' ' . $term,
+			$page,
+			fn (): array => $this->paperlessApi->findListedDocuments($term, self::COUNT, self::withTags($tagIds), $page),
+		);
+	}
+
+	/**
+	 * The filter of Paperless for the documents with at least one of these tags, none for a
+	 * user who may see every document.
+	 *
+	 * @param ?list<int> $tagIds
+	 * @return array<string, string>
+	 */
+	private static function withTags(?array $tagIds): array {
+		return $tagIds === null ? [] : [PaperlessApiService::TAGS_ANY => implode(',', $tagIds)];
 	}
 
 	/**
@@ -78,17 +111,22 @@ final class RecentDocuments {
 	 * @return ?array{documents: list<array<array-key, mixed>>, more: bool}
 	 */
 	public function findOwnedBy(array $ownerIds): ?array {
-		return $this->page('owners ' . implode(',', $ownerIds), [PaperlessApiService::OWNERS_ANY => implode(',', $ownerIds)], 1);
+		return $this->page(
+			'owners ' . implode(',', $ownerIds),
+			1,
+			fn (): array => $this->paperlessApi->findRecentDocuments(self::COUNT, [PaperlessApiService::OWNERS_ANY => implode(',', $ownerIds)]),
+		);
 	}
 
 	/**
-	 * A page of the newest documents with these filters, from the cache or from Paperless,
-	 * under the key of the server, the token and $variant.
+	 * A page of a list of documents, from the cache or from Paperless, under the key of the
+	 * server, the token and $variant.
 	 *
-	 * @param array<string, string> $filters
+	 * @param Closure(): array{count: int, next: ?string, results: list<array<array-key, mixed>>} $request
 	 * @return ?array{documents: list<array<array-key, mixed>>, more: bool}
+	 * @throws PaperlessQueryRejected when Paperless refuses the term of a search
 	 */
-	private function page(string $variant, array $filters, int $page): ?array {
+	private function page(string $variant, int $page, Closure $request): ?array {
 		$list = $this->listOf($variant);
 		$cached = self::pageOf($this->getCache()->get(self::documentsKey($list)));
 		if ($cached !== null) {
@@ -99,7 +137,7 @@ final class RecentDocuments {
 		}
 
 		try {
-			$found = $this->paperlessApi->findRecentDocuments(self::COUNT, $filters, $page);
+			$found = $request();
 		} catch (Throwable $error) {
 			// Paperless refuses a page past the last one with 404. A page before it, cached a
 			// little earlier, can still name a further page when documents went meanwhile:
@@ -110,8 +148,12 @@ final class RecentDocuments {
 
 				return $documents;
 			}
+			// What the user searches for, which no rest changes, and no failure of Paperless.
+			if ($error instanceof PaperlessQueryRejected) {
+				throw $error;
+			}
 			$this->getCache()->set(self::restingKey($list), true, self::TTL);
-			$this->logger->warning('Paperless sent the dashboard no newest documents ({error})', [
+			$this->logger->warning('Paperless sent the dashboard no documents ({error})', [
 				'app' => AppConstants::APP_ID,
 				'error' => $error instanceof PaperlessRequestException ? $error->getMessage() : $error::class,
 			]);

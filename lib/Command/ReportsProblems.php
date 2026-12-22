@@ -41,9 +41,13 @@ trait ReportsProblems {
 	 * decrypted, or no connection at all.
 	 */
 	private static function notConfigured(OutputInterface $output, ConfigService $configService): void {
-		self::error($output, $configService->isTokenUnreadable()
+		self::error($output, self::whyNotConfigured($configService));
+	}
+
+	private static function whyNotConfigured(ConfigService $configService): string {
+		return $configService->isTokenUnreadable()
 			? 'The stored API token can\'t be decrypted, as after a move or a restore of Nextcloud with another secret in config.php. Enter it again with occ paperless_unified_search:setup.'
-			: 'Paperless Unified Search isn\'t connected to Paperless yet. Connect it with occ paperless_unified_search:setup.');
+			: 'Paperless Unified Search isn\'t connected to Paperless yet. Connect it with occ paperless_unified_search:setup.';
 	}
 
 	/**

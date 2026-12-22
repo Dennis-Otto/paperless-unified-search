@@ -23,6 +23,9 @@ argument:
                                   SUMMARY of the shares of the archive account, such as
                                   "✓ Shared read-only: 1 user.", and right after it
                                   exactly these warnings about shares, each a line "! /…"
+  check COUNT WITH ID ...         the JSON of paperless_unified_search:check --json: Paperless
+                                  answers and has COUNT documents, WITH of them with a file
+                                  of the archive account e2e-user, and these IDs without one
   token [WARNING ...]             the text of paperless_unified_search:check: right after
                                   the line of the connection, the warnings about the
                                   account of the API token, such as superuser, in this
@@ -93,6 +96,19 @@ try:
     payload = json.loads(text)
 except json.JSONDecodeError as error:
     fail(f"occ wrote no JSON ({error}): {text!r}")
+
+if mode == "check":
+    count, with_file, without = int(sys.argv[2]), int(sys.argv[3]), [int(document) for document in sys.argv[4:]]
+    documents = {"count": count, "withFile": with_file, "withoutFile": without, "withoutDocument": []}
+    paperless = payload.get("paperless") or {}
+    if (payload.get("showsDocuments"), payload.get("archiveAccount"), payload.get("documents"), payload.get("searchesFailSince")) != (True, "e2e-user", documents, None):
+        fail(f"Expected {documents!r} of the archive account e2e-user, got {payload!r}")
+    if (paperless.get("url"), paperless.get("answers"), paperless.get("version"), paperless.get("apiVersion"), paperless.get("failure")) != ("http://paperless-mock:8080", True, "3.3.0", "10", None):
+        fail(f"The check describes the mock of Paperless wrongly: {paperless!r}")
+    levels = {message.get("level") for message in payload.get("messages", [])}
+    if not levels or not levels <= {"ok", "warning"} or not all(message.get("text") for message in payload["messages"]):
+        fail(f"The check has other messages than its lines: {payload.get('messages')!r}")
+    sys.exit(0)
 
 if mode == "verdicts":
     expected = []

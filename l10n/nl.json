@@ -220,7 +220,26 @@
 		"Show more": "Meer tonen",
 		"Try again": "Opnieuw proberen",
 		"Looking for similar documents…": "Vergelijkbare documenten zoeken…",
-		"Paperless found no similar document with a file that you can open.": "Paperless heeft geen vergelijkbaar document gevonden met een bestand dat je kunt openen."
+		"Paperless found no similar document with a file that you can open.": "Paperless heeft geen vergelijkbaar document gevonden met een bestand dat je kunt openen.",
+		"The account of the API token finds no document %s in Paperless, so it shows to nobody: it was deleted there, or belongs to a user of Paperless who doesn't let that account view it.": "Het account van het API-token vindt geen document %s in Paperless, dus wordt het aan niemand getoond: het is daar verwijderd, of het is van een gebruiker van Paperless die dit account het niet laat bekijken.",
+		"My Paperless search": "Mijn Paperless-zoekopdracht",
+		"Choose a search": "Zoekopdracht kiezen",
+		"Change the search": "Zoekopdracht wijzigen",
+		"Choose a search in the syntax of Paperless, such as tag:unpaid, and the documents that it finds show here.": "Kies een zoekopdracht in de syntaxis van Paperless, zoals tag:onbetaald, en de documenten die ze vindt, staan hier.",
+		"Paperless can't read your search.": "Paperless kan je zoekopdracht niet lezen.",
+		"Nextcloud could not read the files of the documents that your search finds.": "Nextcloud kon de bestanden van de documenten die je zoekopdracht vindt, niet lezen.",
+		"Your search finds no document that you can open.": "Je zoekopdracht vindt geen document dat je kunt openen.",
+		"My Paperless search on the dashboard": "Mijn Paperless-zoekopdracht op het dashboard",
+		"A list on your dashboard with the documents that a search of yours finds and that you can open, the latest first, such as your unpaid bills. Save the search here, then add the list to your dashboard with “Customize”.": "Een lijst op je dashboard met de documenten die een zoekopdracht van jou vindt en die je kunt openen, het nieuwste eerst, zoals je onbetaalde rekeningen. Sla de zoekopdracht hier op en voeg de lijst daarna met “Aanpassen” toe aan je dashboard.",
+		"Your dashboard sends the search to the Paperless server of this Nextcloud whenever it shows the list, without the switch “Search connected services”.": "Je dashboard stuurt de zoekopdracht naar de Paperless-server van deze Nextcloud telkens als het de lijst toont, zonder de schakelaar “Verbonden diensten zoeken”.",
+		"Search in the syntax of Paperless": "Zoekopdracht in de syntaxis van Paperless",
+		"Title of the list": "Titel van de lijst",
+		"The same goes for a search of their own whose documents their dashboard lists.": "Hetzelfde geldt voor een eigen zoekopdracht waarvan het dashboard van een gebruiker de documenten toont.",
+		"To ask about one document alone, enter the marker in the name of its file, such as [P123].": "Om naar één document te vragen, voer je de markering uit de naam van het bestand in, zoals [P123].",
+		"The search in Paperless doesn't work right now. Try again in a moment.": "Het zoeken in Paperless werkt op dit moment niet. Probeer het zo opnieuw.",
+		"Saved. Your dashboard shows the list once you add it there with “Customize”.": "Opgeslagen. Je dashboard toont de lijst zodra je ze daar met “Aanpassen” toevoegt.",
+		"Saved. Your dashboard lists no search of yours.": "Opgeslagen. Je dashboard toont geen zoekopdracht van jou.",
+		"Saved, but Paperless could not check your search. A search that Paperless can't read finds no documents.": "Opgeslagen, maar Paperless kon je zoekopdracht niet controleren. Een zoekopdracht die Paperless niet kan lezen, vindt geen documenten."
 	},
 	"pluralForm": "nplurals=2; plural=(n != 1);"
 }

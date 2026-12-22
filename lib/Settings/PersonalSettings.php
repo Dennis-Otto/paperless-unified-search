@@ -11,8 +11,10 @@ namespace OCA\PaperlessUnifiedSearch\Settings;
 
 use OCA\PaperlessUnifiedSearch\AppInfo\AppConstants;
 use OCA\PaperlessUnifiedSearch\Model\AlertChoice;
+use OCA\PaperlessUnifiedSearch\Model\DashboardSearch;
 use OCA\PaperlessUnifiedSearch\Service\AlwaysSearch;
 use OCA\PaperlessUnifiedSearch\Service\ConfigService;
+use OCA\PaperlessUnifiedSearch\Service\DashboardSearches;
 use OCA\PaperlessUnifiedSearch\Service\SavedSearches;
 use OCA\PaperlessUnifiedSearch\Service\UserTags;
 use OCP\AppFramework\Http\TemplateResponse;
@@ -22,8 +24,9 @@ use OCP\Settings\ISettings;
 
 /**
  * The section Paperless of the personal settings: the choice of a user to include Paperless
- * in every search of their own, without the switch Search connected services, and what they
- * want to be notified about, each as far as the administrators let users choose it; and for
+ * in every search of their own, without the switch Search connected services, the search
+ * whose documents their dashboard lists, and what they want to be notified about, each as far
+ * as the administrators let users choose it; and for
  * a user whom Paperless Sync lets see only the documents with some tags (decision 0015), which
  * tags those are, so that the user can tell the limit from a search that fails.
  */
@@ -33,6 +36,7 @@ final class PersonalSettings implements ISettings {
 		private ConfigService $configService,
 		private AlwaysSearch $alwaysSearch,
 		private SavedSearches $savedSearches,
+		private DashboardSearches $dashboardSearches,
 		private IUserSession $userSession,
 		private IURLGenerator $urlGenerator,
 	) {
@@ -41,6 +45,7 @@ final class PersonalSettings implements ISettings {
 	public function getForm(): TemplateResponse {
 		$userId = $this->userSession->getUser()?->getUID();
 		$alerts = $userId !== null ? $this->savedSearches->of($userId) : new AlertChoice();
+		$dashboard = $userId !== null ? $this->dashboardSearches->of($userId) : new DashboardSearch();
 		$tags = $userId !== null ? $this->tagsOf($userId) : [];
 
 		return new TemplateResponse(AppConstants::APP_ID, 'personal', [
@@ -53,6 +58,10 @@ final class PersonalSettings implements ISettings {
 			'terms' => implode("\n", $alerts->terms),
 			'mostTerms' => SavedSearches::MOST_TERMS,
 			'alertsUrl' => $this->urlGenerator->linkToRoute(AppConstants::APP_ID . '.personalSettings.saveAlerts'),
+			'dashboardSearchAllowed' => $this->dashboardSearches->areAllowed(),
+			'dashboardTerm' => $dashboard->term,
+			'dashboardTitle' => $dashboard->title,
+			'dashboardUrl' => $this->urlGenerator->linkToRoute(AppConstants::APP_ID . '.personalSettings.saveDashboardSearch'),
 			'tags' => $tags,
 		]);
 	}

@@ -6,7 +6,7 @@ declare(strict_types=1);
  * SPDX-FileCopyrightText: 2026 Dennis Otto
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * @var array{alwaysSearchAllowed: bool, alwaysSearch: bool, trusted: bool, saveUrl: string, alertsAllowed: bool, everyDocument: bool, terms: string, mostTerms: int, alertsUrl: string, tags: list<string>} $_
+ * @var array{alwaysSearchAllowed: bool, alwaysSearch: bool, trusted: bool, saveUrl: string, alertsAllowed: bool, everyDocument: bool, terms: string, mostTerms: int, alertsUrl: string, dashboardSearchAllowed: bool, dashboardTerm: string, dashboardTitle: string, dashboardUrl: string, tags: list<string>} $_
  */
 
 script('paperless_unified_search', 'personal');
@@ -21,7 +21,8 @@ $trusted = $_['trusted'];
 	id="paperless-unified-search-personal"
 	class="section paperless-unified-search-settings"
 	data-save-url="<?php p($_['saveUrl']); ?>"
-	data-alerts-url="<?php p($_['alertsUrl']); ?>">
+	data-alerts-url="<?php p($_['alertsUrl']); ?>"
+	data-dashboard-url="<?php p($_['dashboardUrl']); ?>">
 	<h2><?php p($l->t('Paperless')); ?></h2>
 
 	<?php if ($_['tags'] !== []) { ?>
@@ -57,6 +58,51 @@ $trusted = $_['trusted'];
 		</div>
 
 		<p id="paperless-unified-search-personal-status" class="paperless-unified-search-status" role="status" aria-live="polite"></p>
+	<?php } ?>
+
+	<?php if ($_['dashboardSearchAllowed']) { ?>
+		<h3><?php p($l->t('My Paperless search on the dashboard')); ?></h3>
+
+		<p id="paperless-unified-search-personal-dashboard-hint" class="settings-hint">
+			<?php p($l->t('A list on your dashboard with the documents that a search of yours finds and that you can open, the latest first, such as your unpaid bills. Save the search here, then add the list to your dashboard with “Customize”.')); ?>
+			<?php p($l->t('Your dashboard sends the search to the Paperless server of this Nextcloud whenever it shows the list, without the switch “Search connected services”.')); ?>
+		</p>
+
+		<p>
+			<label for="paperless-unified-search-personal-dashboard-term">
+				<?php p($l->t('Search in the syntax of Paperless')); ?>
+			</label>
+			<input
+				id="paperless-unified-search-personal-dashboard-term"
+				type="text"
+				autocomplete="off"
+				spellcheck="false"
+				maxlength="<?php p((string)\OCA\PaperlessUnifiedSearch\Service\SavedSearches::LONGEST_TERM); ?>"
+				aria-describedby="paperless-unified-search-personal-dashboard-hint"
+				placeholder="tag:unpaid"
+				value="<?php p($_['dashboardTerm']); ?>">
+		</p>
+
+		<p>
+			<label for="paperless-unified-search-personal-dashboard-title">
+				<?php p($l->t('Title of the list')); ?>
+			</label>
+			<input
+				id="paperless-unified-search-personal-dashboard-title"
+				type="text"
+				autocomplete="off"
+				maxlength="<?php p((string)\OCA\PaperlessUnifiedSearch\Model\DashboardSearch::LONGEST_TITLE); ?>"
+				placeholder="<?php p($l->t('My Paperless search')); ?>"
+				value="<?php p($_['dashboardTitle']); ?>">
+		</p>
+
+		<div class="paperless-unified-search-actions">
+			<button id="paperless-unified-search-personal-dashboard-save" type="button" class="primary">
+				<?php p($l->t('Save')); ?>
+			</button>
+		</div>
+
+		<p id="paperless-unified-search-personal-dashboard-status" class="paperless-unified-search-status" role="status" aria-live="polite"></p>
 	<?php } ?>
 
 	<?php if ($_['alertsAllowed']) { ?>

@@ -723,6 +723,73 @@ final class CheckTest extends TestCase {
 		self::assertSame([], $this->askedForShares);
 	}
 
+	/**
+	 * With --json, the standard output holds one object for a monitoring and nothing else:
+	 * the numbers and the IDs, all of them, and the same sentences as the lines.
+	 */
+	public function testWritesWhatItFindsAsJson(): void {
+		$this->connected();
+		$this->file('/archive/files/Paperless/Überweisung [P2].pdf');
+		$this->file('/archive/files/Paperless/Deleted [P99].pdf');
+		$this->share(IShare::TYPE_USER, 'jamie', '/Paperless');
+		$tester = $this->tester($this->documents([['id' => 14]], 14, range(14, 1)));
+
+		self::assertSame(Command::SUCCESS, $tester->execute(['--json' => true], ['capture_stderr_separately' => true]));
+
+		$report = json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR);
+		$messages = $report['messages'];
+		unset($report['messages']);
+		self::assertSame([
+			'showsDocuments' => true,
+			'paperless' => ['url' => 'https://paperless.example.com', 'answers' => true, 'version' => '3.3.0', 'apiVersion' => '10', 'failure' => null],
+			'archiveAccount' => 'archive',
+			'documents' => ['count' => 14, 'withFile' => 1, 'withoutFile' => [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], 'withoutDocument' => [99]],
+			'searchesFailSince' => null,
+		], $report);
+		self::assertSame(['ok', 'ok', 'ok', 'warning', 'warning', 'ok'], array_column($messages, 'level'));
+		self::assertSame('Paperless 3.3.0 (API 10) answers at https://paperless.example.com.', $messages[0]['text']);
+		self::assertStringContainsString("\n    \"archiveAccount\": \"archive\",\n", $tester->getDisplay());
+		self::assertStringContainsString('"url": "https://paperless.example.com"', $tester->getDisplay());
+		self::assertSame('', $tester->getErrorOutput());
+	}
+
+	/**
+	 * A Paperless that doesn't answer, and searches that fail since: the object names the
+	 * code of the failure, and the error output the same sentence as without --json.
+	 */
+	public function testWritesAFailureAsJson(): void {
+		$this->connected();
+		$this->diagnostics()->recordFailure(SearchEvent::STEP_PAPERLESS, new RuntimeException('Refused'), 10, []);
+		$tester = $this->tester(new RuntimeException('cURL error 28: Operation timed out'), new RuntimeException('cURL error 28: Operation timed out'));
+
+		self::assertSame(Command::FAILURE, $tester->execute(['--json' => true], ['capture_stderr_separately' => true]));
+
+		$report = json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR);
+		self::assertFalse($report['showsDocuments']);
+		self::assertSame(['url' => 'https://paperless.example.com', 'answers' => false, 'version' => null, 'apiVersion' => null, 'failure' => 'timeout'], $report['paperless']);
+		self::assertSame(['count' => null, 'withFile' => null, 'withoutFile' => null, 'withoutDocument' => null], $report['documents']);
+		self::assertSame(gmdate('Y-m-d\TH:i:s', 1791500000) . '+00:00', $report['searchesFailSince']);
+		self::assertSame(['level' => 'error', 'text' => rtrim($tester->getErrorOutput())], $report['messages'][0]);
+	}
+
+	/**
+	 * What Paperless doesn't tell stays null, and an app without a connection or an archive
+	 * account says so as an error.
+	 */
+	public function testWritesWhatItCannotTellAsNull(): void {
+		$this->connected();
+		$this->file('/archive/files/Paperless/Document [P1].pdf');
+		$tester = $this->tester($this->documents([['id' => 1]], 3, headers: ['X-Version' => '2.20.0', 'X-Api-Version' => '9']));
+		$tester->execute(['--json' => true]);
+		self::assertSame(['count' => 3, 'withFile' => null, 'withoutFile' => null, 'withoutDocument' => null], json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR)['documents']);
+
+		$this->settings = [];
+		$tester = $this->tester();
+		self::assertSame(Command::FAILURE, $tester->execute(['--json' => true], ['capture_stderr_separately' => true]));
+		$report = json_decode($tester->getDisplay(), true, 512, JSON_THROW_ON_ERROR);
+		self::assertSame(['', false, null, ['error', 'error']], [$report['paperless']['url'], $report['paperless']['answers'], $report['archiveAccount'], array_column($report['messages'], 'level')]);
+	}
+
 	public function testIsTheCheckOfTheApp(): void {
 		self::assertSame('paperless_unified_search:check', $this->command()->getName());
 	}

@@ -325,6 +325,11 @@ def documents_of(term):
         return DEMO_DOCUMENTS
     if term == "pagetest":
         return PAGE_TEST_DOCUMENTS
+    if term.startswith("tag:"):
+        # The one field of the syntax of Paperless that the mock knows: a tag by its name, as
+        # for the unpaid bills of a user's own search on the dashboard.
+        wanted = {tag for tag, name in LISTS[TAGS_PATH].items() if name.lower() == term.removeprefix("tag:")}
+        return [document for document in ARCHIVE if wanted & set(document.get("tags", ()))]
     return [document for document in ARCHIVE if term in document.get("finds", ())]
 
 

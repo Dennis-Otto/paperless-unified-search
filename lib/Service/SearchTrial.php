@@ -39,10 +39,13 @@ final class SearchTrial {
 	 * the search (#403): for anyone else there are none, and the answer says why that one
 	 * doesn't show to them, instead of listing documents that their search never shows.
 	 *
+	 * A term such as [P412] asks for document 412 alone, so an answer without it says that
+	 * Paperless has none that its account may view, rather than that a search found nothing.
+	 *
 	 * @param bool $explain whether each document that doesn't show names its reason, which
 	 *                      costs a search of the file cache per question
-	 * @throws PaperlessQueryRejected when Paperless refuses the term, or has no document to
-	 *                                find similar ones of that its account may view
+	 * @throws PaperlessQueryRejected when Paperless refuses the term, or has no document of
+	 *                                the ID in it that its account may view
 	 * @throws PaperlessRequestException when a request to Paperless failed, also one without
 	 *                                   an answer
 	 * @throws Throwable the error of a search of the files that failed
@@ -63,6 +66,9 @@ final class SearchTrial {
 		}
 
 		$response = self::asked(fn (): array => $this->paperlessApi->searchDocuments($term, 1, $limit));
+		if ($response['results'] === [] && PaperlessApiService::documentNamedBy($term) !== null) {
+			throw new PaperlessQueryRejected(404, refusedDocument: true);
+		}
 
 		return $this->tried($user, $response['count'], array_slice($response['results'], 0, $limit), $archiveOwner, $explain);
 	}

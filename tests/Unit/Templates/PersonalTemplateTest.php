@@ -29,6 +29,7 @@ final class PersonalTemplateTest extends TestCase {
 	private const CHECKBOX = 'paperless-unified-search-personal-always-search';
 	private const EVERY = 'paperless-unified-search-personal-every-document';
 	private const TERMS = 'paperless-unified-search-personal-terms';
+	private const DASHBOARD = 'paperless-unified-search-personal-dashboard';
 
 	protected function setUp(): void {
 		TemplateAssets::$loaded = [];
@@ -81,7 +82,7 @@ final class PersonalTemplateTest extends TestCase {
 		$page = $this->render(false, false);
 
 		self::assertSame('/personal/alerts', $this->element($page, 'paperless-unified-search-personal')->getAttribute('data-alerts-url'));
-		self::assertSame('Notify me about new documents', $this->text($this->query($page, '//h3')));
+		self::assertSame('Notify me about new documents', $this->text($this->query($page, '(//h3)[2]')));
 		$every = $this->element($page, self::EVERY);
 		self::assertSame('checkbox', $every->getAttribute('type'));
 		self::assertFalse($every->hasAttribute('checked'));
@@ -118,11 +119,34 @@ final class PersonalTemplateTest extends TestCase {
 	}
 
 	/**
+	 * The search of the dashboard and its title show as text, each with a label, and the hint
+	 * says that the search goes to Paperless, which is what the user agrees to.
+	 */
+	public function testTheSearchOfTheDashboardShowsWithItsTitle(): void {
+		$page = $this->render(false, false, alerts: ['dashboardTerm' => 'correspondent:"tax office"', 'dashboardTitle' => 'Tax <b>2026</b>']);
+
+		self::assertSame('/personal/dashboard', $this->element($page, 'paperless-unified-search-personal')->getAttribute('data-dashboard-url'));
+		$term = $this->element($page, self::DASHBOARD . '-term');
+		self::assertSame('correspondent:"tax office"', $term->getAttribute('value'));
+		self::assertSame('500', $term->getAttribute('maxlength'));
+		self::assertSame(self::DASHBOARD . '-hint', $term->getAttribute('aria-describedby'));
+		self::assertStringContainsString('Your dashboard sends the search to the Paperless server', $this->text($this->element($page, self::DASHBOARD . '-hint')));
+		$title = $this->element($page, self::DASHBOARD . '-title');
+		self::assertSame('Tax <b>2026</b>', $title->getAttribute('value'));
+		self::assertSame('60', $title->getAttribute('maxlength'));
+		self::assertSame('Search in the syntax of Paperless', $this->text($this->query($page, '//label[@for="' . self::DASHBOARD . '-term"]')));
+		self::assertSame('Title of the list', $this->text($this->query($page, '//label[@for="' . self::DASHBOARD . '-title"]')));
+		self::assertSame('Save', $this->text($this->element($page, self::DASHBOARD . '-save')));
+		self::assertSame('status', $this->element($page, self::DASHBOARD . '-status')->getAttribute('role'));
+	}
+
+	/**
 	 * Each part shows while the administrators let users choose it.
 	 */
 	public function testOnlyWhatTheAdministratorsAllowShows(): void {
-		$onlyAlerts = $this->render(false, false, alerts: ['alwaysSearchAllowed' => false]);
+		$onlyAlerts = $this->render(false, false, alerts: ['alwaysSearchAllowed' => false, 'dashboardSearchAllowed' => false]);
 		self::assertNull($onlyAlerts->getElementById(self::CHECKBOX));
+		self::assertNull($onlyAlerts->getElementById(self::DASHBOARD . '-term'));
 		self::assertNull($onlyAlerts->getElementById('paperless-unified-search-personal-status'));
 		self::assertNotNull($onlyAlerts->getElementById(self::EVERY));
 		self::assertStringNotContainsString('Nextcloud searches your Paperless documents', (string)$onlyAlerts->textContent);
@@ -131,7 +155,7 @@ final class PersonalTemplateTest extends TestCase {
 		self::assertNotNull($onlySearch->getElementById(self::CHECKBOX));
 		self::assertNull($onlySearch->getElementById(self::EVERY));
 		self::assertNull($onlySearch->getElementById(self::TERMS));
-		self::assertSame(0, $onlySearch->getElementsByTagName('h3')->length);
+		self::assertSame(['My Paperless search on the dashboard'], array_map($this->text(...), iterator_to_array($onlySearch->getElementsByTagName('h3'))));
 	}
 
 	/**
@@ -140,7 +164,7 @@ final class PersonalTemplateTest extends TestCase {
 	 * reads nothing of it (#412).
 	 */
 	public function testAUserWithTagsReadsWhichTagsTheSearchShows(): void {
-		$tagged = $this->render(false, false, alerts: ['alwaysSearchAllowed' => false, 'alertsAllowed' => false, 'tags' => ['Katja', '<b>Household</b>']]);
+		$tagged = $this->render(false, false, alerts: ['alwaysSearchAllowed' => false, 'alertsAllowed' => false, 'dashboardSearchAllowed' => false, 'tags' => ['Katja', '<b>Household</b>']]);
 
 		$line = $this->element($tagged, 'paperless-unified-search-personal-tags');
 		self::assertSame('Your administrator lets you find only the documents that have one of these tags in Paperless: Katja, <b>Household</b>.', $this->text($line));
@@ -179,6 +203,10 @@ final class PersonalTemplateTest extends TestCase {
 			'terms' => '',
 			'mostTerms' => 10,
 			'alertsUrl' => '/personal/alerts',
+			'dashboardSearchAllowed' => true,
+			'dashboardTerm' => '',
+			'dashboardTitle' => '',
+			'dashboardUrl' => '/personal/dashboard',
 			'tags' => [],
 		];
 

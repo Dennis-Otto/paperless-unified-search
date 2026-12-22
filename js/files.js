@@ -118,6 +118,21 @@
 		return { entries: data.entries, cursor: more ? data.cursor : null }
 	}
 
+	// Whether the search in Paperless fails now, which a page without results can't tell: the
+	// search of Nextcloud answers a failure with an empty page. Without an answer to that, the
+	// page counts as one of a search that found nothing.
+	async function searchFails() {
+		try {
+			const response = await window.fetch(window.OC.generateUrl('/apps/' + APP + '/search/state'), {
+				credentials: 'same-origin',
+				headers: { Accept: 'application/json', requesttoken: window.OC.requestToken },
+			})
+			return response.ok && (await response.json()).fails === true
+		} catch {
+			return false
+		}
+	}
+
 	// A result as the search of Nextcloud shows it: the preview of the file, the title of the
 	// document and the line below it, as a link that opens the file. Null for one without an
 	// address that it may link.
@@ -184,6 +199,9 @@
 			let page
 			try {
 				page = await similarPage(id, cursor)
+				if (shown === 0 && page.entries.length === 0 && await searchFails()) {
+					throw new Error(translate('The search in Paperless doesn\'t work right now. Try again in a moment.'))
+				}
 			} catch (error) {
 				status.dataset.kind = 'error'
 				status.textContent = error.message
