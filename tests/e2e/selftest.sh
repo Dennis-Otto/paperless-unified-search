@@ -24,6 +24,10 @@
 #   nextcloud-images.txt, without Docker, and the fix adds the pin of a new max-version,
 #   removes that of an old min-version and leaves every other pin alone; and, when Python
 #   is installed, that the manager of Renovate in .github/renovate.json5 reads each pin.
+# - canary.sh, with fakes of curl, gpg and Docker: it takes the newest beta or release
+#   candidate of a major version above the newest release, or else the daily build of
+#   master, builds and tests it only with a valid signature of the release key, and names it
+#   for the issue.
 # - package.sh, in a repository of its own: the files that Git tracks, without what a
 #   .nextcloudignore leaves out, in its folder and below it, with the content of the
 #   checkout and the version given.
@@ -55,14 +59,19 @@
 #   Python is installed, with the mock on both sides, one of them changed: a field of
 #   another type, a renamed one, other links, markup, status, headers and words each fail,
 #   by the name of the point, and what a document merely lacks doesn't. The known
-#   differences of Paperless-ngx 2 pass, and one that no longer holds fails.
+#   differences of Paperless-ngx 2 pass, and one that no longer holds fails. And its check of
+#   the journal of the mock, which names each request that it doesn't compare.
 # - the bulk edits of assert_contract.py, when Python is installed, against a server of
 #   its own: an edit that Paperless-ngx 2 fails while its worker writes is sent again
 #   after 1, 2, 4 and 8 s, and a refusal in JSON or another error fails at once.
 # - assert_log.py, with records of the log of Nextcloud of its own, when Python is
 #   installed: it fails on an error of the app, also one that Nextcloud logs for core
 #   with a trace through lib/, on a deprecation, notice or warning of PHP in a file of
-#   the app and on a warning of the app that no test provokes, and passes the rest.
+#   the app and on a warning of the app that no test provokes, and passes the rest; at the
+#   end of run.sh it also fails on a log without what run.sh provokes, and after a step
+#   that failed it prints the last errors.
+# - assert_response.py on a search without results, when Python is installed: an answer of
+#   another shape is none.
 # - that no script here pipes a command into grep --quiet, which fails the pipe now
 #   and then under set -o pipefail.
 # - scripts/screenshots.sh --demo, with a fake docker: it records the animation of the
@@ -611,6 +620,81 @@ printf '<info></info>\n' >"${pinning}/appinfo/info.xml"
 expect "pin-images.sh without a range of versions" 1 "$(pin_images "${pin_check[@]}")"
 expect_in "the message without a range of versions" "appinfo/info.xml names no range of Nextcloud versions" "${WORK}/log"
 
+## canary.sh
+
+# In a copy of the script, with a fake of run.sh and fakes of curl, gpg and Docker in front
+# of PATH: the newest release is 35.0.4, or FAKE_RELEASED, and the image that canary.sh
+# builds holds 36.0.0. FAKE_PRERELEASES names the packages of the folder of prereleases, and
+# FAKE_SIGNATURE the key that signed the package, none for a signature that isn't valid.
+canary="${WORK}/canary"
+mkdir -p "${canary}/tests/e2e" "${canary}/bin"
+cp "${SCRIPT_DIR}/canary.sh" "${canary}/tests/e2e/canary.sh"
+# shellcheck disable=SC2016 # the fake expands them, not this script
+echo 'echo "Tested ${NEXTCLOUD_IMAGE}, ignoring max-version: ${E2E_IGNORE_MAX_VERSION:-0}"' >"${canary}/tests/e2e/run.sh"
+cat >"${canary}/bin/curl" <<'SCRIPT'
+#!/usr/bin/env bash
+url="${*: -1}"
+while [[ "$1" != --output ]]; do shift; done
+echo "curl ${url}" >>"${FAKE_DOCKER_LOG}"
+if [[ "${url}" == */prereleases/ ]]; then
+	for package in ${FAKE_PRERELEASES}; do
+		printf '<a href="nextcloud-%s.tar.bz2">nextcloud-%s.tar.bz2</a> <a href="nextcloud-%s.tar.bz2.asc">asc</a>\n' "${package}" "${package}" "${package}"
+	done >"$2"
+else
+	echo "${url}" >"$2"
+	touch -d 2026-12-18T00:00:00Z "$2"
+fi
+SCRIPT
+cat >"${canary}/bin/gpg" <<'SCRIPT'
+#!/usr/bin/env bash
+if [[ " $* " == *" --verify "* && -n "${FAKE_SIGNATURE}" ]]; then
+	echo "[GNUPG:] VALIDSIG ${FAKE_SIGNATURE} 2026-12-18 1797552000 0 4 0 1 10 00 ${FAKE_SIGNATURE}"
+fi
+SCRIPT
+printf '#!/usr/bin/env bash\n' >"${canary}/bin/gpgconf"
+cat >"${canary}/bin/docker" <<'SCRIPT'
+#!/usr/bin/env bash
+echo "docker $1 $2" >>"${FAKE_DOCKER_LOG}"
+case "$1" in
+	build) cat >/dev/null ;;
+	run) [[ " $* " == *" coming:test "* ]] && echo 36.0.0 || echo "${FAKE_RELEASED:-35.0.4}" ;;
+esac
+SCRIPT
+chmod +x "${canary}/bin/"*
+release_key="$(sed -n 's/^RELEASE_KEY="\(.*\)"$/\1/p' "${SCRIPT_DIR}/canary.sh")"
+
+# Runs canary.sh with the fakes and the variables given, and prints its exit status.
+run_canary() {
+	local status=0
+	: >"${WORK}/docker.log"
+	: >"${WORK}/output"
+	(PATH="${canary}/bin:${PATH}" FAKE_DOCKER_LOG="${WORK}/docker.log" GITHUB_OUTPUT="${WORK}/output" CANARY_IMAGE=coming:test \
+		FAKE_PRERELEASES="" FAKE_SIGNATURE="${release_key}" env "$@" bash "${canary}/tests/e2e/canary.sh" >"${WORK}/log" 2>&1) || status=$?
+	echo "${status}"
+}
+# The package that canary.sh downloaded.
+coming_package() {
+	sed -n 's/^curl .*\/\(.*\)\.tar\.bz2$/\1/p' "${WORK}/docker.log"
+}
+
+expect "canary.sh with prereleases of the next major version" 0 \
+	"$(run_canary FAKE_PRERELEASES="36.0.0rc1 36.0.0beta12 36.0.0rc2 35.0.5rc3 36.0.0beta2")"
+expect "the newest release candidate, before every beta" nextcloud-36.0.0rc2 "$(coming_package)"
+expect_in "the test of the coming Nextcloud" "Tested coming:test, ignoring max-version: 1" "${WORK}/log"
+expect "the coming version for the issue" "version=Nextcloud 36.0.0 (nextcloud-36.0.0rc2.tar.bz2 of 2026-12-18)" "$(cat "${WORK}/output")"
+expect "canary.sh with betas alone" 0 "$(run_canary FAKE_PRERELEASES="36.0.0beta2 36.0.0beta12")"
+expect "the newest beta, by its number" nextcloud-36.0.0beta12 "$(coming_package)"
+expect "canary.sh with prereleases of the released version alone" 0 "$(run_canary FAKE_PRERELEASES="35.0.0rc1 35.0.5rc3")"
+expect "the daily build without a prerelease of a newer version" latest-master "$(coming_package)"
+expect "canary.sh once the next major version is out" 0 "$(run_canary FAKE_RELEASED=36.0.0 FAKE_PRERELEASES="36.0.0rc2")"
+expect "the daily build once the next major version is out" latest-master "$(coming_package)"
+for signature in "" 0000000000000000000000000000000000000000; do
+	expect "canary.sh with a package signed by ${signature:-nobody}" 1 "$(run_canary FAKE_SIGNATURE="${signature}")"
+	expect_in "the message about the signature of the package" "carries no valid signature of the release key ${release_key}." "${WORK}/log"
+	expect "the image of a package signed by ${signature:-nobody}" 0 "$(grep --count '^docker build ' "${WORK}/docker.log" || true)"
+	expect "the test of a package signed by ${signature:-nobody}" 0 "$(grep --count '^Tested ' "${WORK}/log" || true)"
+done
+
 ## package.sh and upgrade.sh up to Docker
 
 # package.sh packs the files that Git tracks, without what a .nextcloudignore leaves
@@ -832,17 +916,15 @@ SCRIPT
 	expect "upgrade.sh when the API fails the lookup" 1 "$(upgrade env GITHUB_ACTIONS=true GH_TOKEN=e2e-only-token FAKE_LATEST_STATUS=502)"
 	expect_in "the message about the failed lookup" "GitHub's API answered the request for the last release of o/r with: gh: Server Error (HTTP 502); run the test again later." "${WORK}/log"
 	expect "the tries of the lookup that fails" 3 "$(grep --count --fixed-strings 'gh api repos/o/r/releases/latest' "${WORK}/docker.log" || true)"
-	expect "the pauses between the tries of the lookup" "sleep 5 sleep 10" "$(grep '^sleep ' "${WORK}/docker.log" | tr '
-' ' ' | sed 's/ $//')"
+	expect "the pauses between the tries of the lookup" "sleep 5 sleep 10" "$(grep '^sleep ' "${WORK}/docker.log" | paste -s -d ' ')"
 	# A passing 502 of the API, as on the day of an outage, costs a second try, not the run.
 	echo releases/latest >"${WORK}/flaky"
-	expect "upgrade.sh after a passing error of the API" 1 		"$(upgrade env GITHUB_ACTIONS=true GH_TOKEN=e2e-only-token FAKE_API_FLAKY="${WORK}/flaky")"
+	expect "upgrade.sh after a passing error of the API" 1 "$(upgrade env GITHUB_ACTIONS=true GH_TOKEN=e2e-only-token FAKE_API_FLAKY="${WORK}/flaky")"
 	expect_in "the release after a second try of the lookup" "The release to upgrade from: v1.0.0" "${WORK}/log"
 	expect_in "the start of Nextcloud after a passing error of the API" "docker compose --project-name paperless_unified_search_upgrade --file ${app}/tests/e2e/compose.yaml up " "${WORK}/docker.log"
-	expect "the pause before the second try" "sleep 5" "$(grep '^sleep ' "${WORK}/docker.log" | tr '
-' ' ' | sed 's/ $//')"
+	expect "the pause before the second try" "sleep 5" "$(grep '^sleep ' "${WORK}/docker.log" | paste -s -d ' ')"
 	echo '.assets[].name' >"${WORK}/flaky"
-	expect "upgrade.sh after a passing error of the API for the assets" 1 		"$(upgrade env GITHUB_ACTIONS=true GH_TOKEN=e2e-only-token E2E_UPGRADE_FROM=v1.0.0 FAKE_API_FLAKY="${WORK}/flaky")"
+	expect "upgrade.sh after a passing error of the API for the assets" 1 "$(upgrade env GITHUB_ACTIONS=true GH_TOKEN=e2e-only-token E2E_UPGRADE_FROM=v1.0.0 FAKE_API_FLAKY="${WORK}/flaky")"
 	expect "the tries of the assets" 2 "$(grep --count --fixed-strings 'gh api repos/o/r/releases/tags/v1.0.0 --jq .assets[].name' "${WORK}/docker.log" || true)"
 	expect_in "the provenance after a passing error of the API" "gh release download v1.0.0 --repo o/r --pattern provenance.sigstore.json --output " "${WORK}/docker.log"
 	# A token outside of GitHub Actions, as many a developer exports one, leaves the
@@ -1572,9 +1654,14 @@ import parity  # noqa: E402
 
 mock_server.REQUESTS = sys.argv[2]
 ACCEPT = "application/json; version=9"
-FIELDS = "id,title,created,correspondent,document_type,tags,owner,__search_hit__"
-RECENT_FIELDS = "id,title,added,correspondent,document_type,tags,owner"
-OWNER_FIELDS = "id,owner"
+FIELDS = {
+    "SEARCH_FIELDS": "id,title,created,correspondent,document_type,tags,owner,__search_hit__",
+    "RECENT_FIELDS": "id,title,added,correspondent,document_type,tags,owner",
+    "OWNER_FIELDS": "id,owner,tags",
+    "NEW_FIELDS": "id,title,owner",
+    "MATCH_FIELDS": "id",
+    "NAMES_CHECK_FIELDS": "id,correspondent,document_type,tags",
+}
 
 
 class Quiet(mock_server.Handler):
@@ -1611,7 +1698,7 @@ MOCK, CHANGED = serve(Quiet), serve(Changed)
 
 
 def compare(line="3"):
-    return parity.compare(line, CHANGED, MOCK, ACCEPT, FIELDS, RECENT_FIELDS, OWNER_FIELDS)
+    return parity.compare(line, CHANGED, MOCK, ACCEPT, FIELDS)
 
 
 def results(change):
@@ -1674,6 +1761,7 @@ report("type", answer=results(lambda result: result.update(id=str(result["id"]))
 report("paged", answer=results(lambda result: result.get("title", "").startswith("Page test") and result.update(id=str(result["id"]))))
 report("date", answer=results(lambda result: "created" in result and result.update(created="2026-08-12T00:00:00+02:00")))
 report("rename", answer=results(renamed))
+report("users", answer=results(lambda result: result.pop("is_staff", None)))
 report("removed", answer=uncorrected)
 report("link", answer=moved)
 report("markup", answer=excerpts(lambda text: text.replace("<b>", "<mark>").replace("</b>", "</mark>")))
@@ -1729,6 +1817,29 @@ status, headers, _ = parity.send(parity.Ask("", "/api/documents/", {"fields": "i
 print(f"unknown version: {status} {headers.get('X-Version')}")
 status, _, body = parity.send(parity.Ask("", "/api/documents/", {"fields": "id,__search_hit__", "page_size": 1}), MOCK, ACCEPT)
 print(f"excerpt of a list: {'__search_hit__' in json.loads(body)['results'][0]}")
+
+# The journal of the mock at the end of run.sh: every request of the app is one that the
+# comparison sends as well, or a part of one, whatever its values and the order of its
+# parameters. Not what the set-up of the search account changes, nor what the tests ask.
+JOURNAL = [
+    "GET /health HTTP/1.1 200",
+    "GET /api/documents/?query=mobiletest&page=1&page_size=25&fields=id HTTP/1.1 200",
+    "GET /api/documents/?fields=id&page_size=25&page=2&tags__id__in=8&query=pagetest HTTP/1.1 200",
+    "GET /api/documents/?query=mobiletest&created__date__gte=2026-08-27&page=1&page_size=25&fields=id HTTP/1.1 200",
+    "GET /api/tags/?id__in=1%2C4&page_size=2 HTTP/1.1 200",
+    "GET /api/ui_settings/ HTTP/1.1 200",
+    "POST /api/bulk_edit_objects/ HTTP/1.1 200",
+    "POST /e2e/documents HTTP/1.1 201",
+    "DELETE /api/users/5/ HTTP/1.1 204",
+]
+print(f"journal of compared requests: {parity.uncompared(JOURNAL)}")
+UNCOMPARED = [
+    "GET /api/documents/?query=a&archived=1&page=1 HTTP/1.1 200",
+    "GET /api/documents/?query=b&archived=0&page=2 HTTP/1.1 200",
+    "GET /api/documents/?text=a&more_like_id=1 HTTP/1.1 400",
+    "GET /api/storage_paths/ HTTP/1.1 404",
+]
+print(f"journal of other requests: {'|'.join(parity.uncompared(JOURNAL + UNCOMPARED))}")
 PYTHON
 	parity_says() {
 		sed -n "s/^$1: //p" "${WORK}/parity"
@@ -1738,6 +1849,7 @@ PYTHON
 	expect "a field of another type in the documents of the paging checks" "results[].id" "$(parity_says paged)"
 	expect "a date that became a moment" "results[].created" "$(parity_says date)"
 	expect "a renamed field" "results[].subject,results[].title" "$(parity_says rename)"
+	expect "a field that a user of Paperless lost" "results[].is_staff" "$(parity_says users)"
 	expect "a field that a search no longer sends" corrected_query "$(parity_says removed)"
 	expect "another form of the link to the next page" next "$(parity_says link)"
 	expect "other markup of an excerpt" "results[].__search_hit__.highlights, its markup" "$(parity_says markup)"
@@ -1754,7 +1866,7 @@ PYTHON
 	expect "no results, which say nothing about their form" none "$(parity_says 'nothing found')"
 	expect "every known difference of Paperless-ngx 2 seen" "5 of 5" "$(parity_says 'line 2 known')"
 	expect "no other difference of Paperless-ngx 2" 0 "$(parity_says 'line 2 differences')"
-	expect "the requests that the app sends to Paperless-ngx 2" 28 "$(parity_says 'line 2 requests')"
+	expect "the requests that the app sends to Paperless-ngx 2" 43 "$(parity_says 'line 2 requests')"
 	expect "known differences that no longer hold" "display_count,header X-Api-Version,header X-Version,results[].__search_hit__.highlights, its entities,results[].__search_hit__.highlights, its markup" "$(parity_says stale)"
 	# shellcheck disable=SC2016 # The backticks are Markdown of the table, not a command.
 	expect "the row of a difference in the summary" '| `status` | `403` | `401` | A wrong token, No token |' "$(parity_says 'first row')"
@@ -1765,6 +1877,21 @@ PYTHON
 	expect "null in a field that has to have a value" False "$(parity_says 'null in a field that has to have a value')"
 	expect "the mock on a version of the API that it doesn't know" "406 None" "$(parity_says 'unknown version')"
 	expect "the mock on the excerpt of a list without a search" False "$(parity_says 'excerpt of a list')"
+	expect "a journal of requests that the comparison sends as well" "[]" "$(parity_says 'journal of compared requests')"
+	expect "the requests of a journal that nobody compares, each kind once" \
+		"GET /api/documents/?query=a&archived=1&page=1 HTTP/1.1 200|GET /api/documents/?text=a&more_like_id=1 HTTP/1.1 400|GET /api/storage_paths/ HTTP/1.1 404" \
+		"$(parity_says 'journal of other requests')"
+	# As run.sh pipes the journal into it: it names the requests, and an empty journal fails.
+	journal_check() {
+		local status=0
+		printf '%s' "$1" | "${python}" -B "${SCRIPT_DIR}/parity.py" journal 2>&1 | tr -d '\r' >"${WORK}/journal-check" || status=$?
+		echo "${status}"
+	}
+	expect "the check of a journal" 0 "$(journal_check 'GET /api/ui_settings/ HTTP/1.1 200')"
+	expect "the check of a journal with a request that nobody compares" 1 "$(journal_check 'GET /api/storage_paths/ HTTP/1.1 404')"
+	expect_in "the request that nobody compares" "- GET /api/storage_paths/ HTTP/1.1 404" "${WORK}/journal-check"
+	expect "the check of an empty journal" 1 "$(journal_check '')"
+	expect "run.sh checks the journal of the mock" 1 "$(grep --count --fixed-strings 'python /mock/parity.py journal' "${SCRIPT_DIR}/run.sh")"
 else
 	echo "Python 3.9 or newer is not installed here; the CI tests the comparison of the mock with Paperless."
 fi
@@ -1818,7 +1945,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 assert_contract.PAPERLESS = f"http://127.0.0.1:{server.server_port}"
 PAUSES = []
 assert_contract.time = types.SimpleNamespace(sleep=PAUSES.append, monotonic=lambda: 0)
-paperless = assert_contract.Paperless("application/json; version=9", [], [], [])
+paperless = assert_contract.Paperless("application/json; version=9", {})
 paperless.token = "contract-token"
 
 
@@ -1871,11 +1998,11 @@ fi
 # is one that the app wrote or whose message, exception or data names a file of the app
 # or its namespace: Nextcloud logs an uncaught exception for the app index, core or PHP,
 # with the trace through lib/ (#237). The records below are as Nextcloud writes them.
-# Runs assert_log.py on the records given, one per line, prints its exit status, and
-# keeps its output in ${WORK}/log-check.
+# Runs assert_log.py on the records given, one per line, in the mode of LOG_MODE when that
+# is set, prints its exit status, and keeps its output in ${WORK}/log-check.
 log_check() {
 	local status=0
-	printf '%s\n' "$@" | "${python}" -B "${SCRIPT_DIR}/assert_log.py" 2>&1 | tr -d '\r' >"${WORK}/log-check" || status=$?
+	printf '%s\n' "$@" | "${python}" -B "${SCRIPT_DIR}/assert_log.py" ${LOG_MODE:+"${LOG_MODE}"} 2>&1 | tr -d '\r' >"${WORK}/log-check" || status=$?
 	echo "${status}"
 }
 if [[ -n "${python}" ]]; then
@@ -1931,8 +2058,60 @@ if [[ -n "${python}" ]]; then
 	expect_in "a frame of the trace in a finding" "${app_dir}/lib/Search/PaperlessSearchProvider.php:42 OCA\\\\PaperlessUnifiedSearch\\\\Search\\\\PaperlessSearchProvider->names" "${WORK}/log-check"
 	expect "the check of an empty log" 0 "$(log_check)"
 	expect_in "the levels of an empty log" "The log of Nextcloud holds 0 records: 0 debug, 0 info, 0 warning, 0 error, 0 fatal." "${WORK}/log-check"
+
+	# At the end of run.sh, the log has to hold the warnings that its steps provoke, and a
+	# record of the app below a warning: an empty log, one that Nextcloud writes elsewhere
+	# and one without log.condition hold no finding either.
+	provoked=()
+	for reason in local_address unknown_host unreachable unauthorized; do
+		provoked+=('{"level":2,"app":"paperless_unified_search","message":"The test of the connection to Paperless failed: '"${reason}"' (…)"}')
+	done
+	expect "the log of run.sh" 0 "$(LOG_MODE=provoked log_check "${fine[@]}" "${provoked[@]}")"
+	expect "the log of run.sh without a warning that it provokes" 1 "$(LOG_MODE=provoked log_check "${fine[@]}" "${provoked[@]:1}")"
+	expect_in "the missing warning" "- no warning /The test of the connection to Paperless failed: local_address /, from the saves of the mock" "${WORK}/log-check"
+	expect "the missing warnings that it names" 1 "$(grep --count '^- no ' "${WORK}/log-check")"
+	expect "the log of run.sh without log.condition" 1 "$(LOG_MODE=provoked log_check "${fine[5]}" "${provoked[@]}")"
+	expect_in "the missing records below a warning" "- no record of the app below a warning, which only log.condition of run.sh lets in" "${WORK}/log-check"
+	expect "an empty log at the end of run.sh" 1 "$(LOG_MODE=provoked log_check)"
+	expect "the log of run.sh with a finding" 1 "$(LOG_MODE=provoked log_check "${fine[@]}" "${provoked[@]}" "${findings[0]##*|}")"
+	expect "run.sh asks for the warnings that it provokes" 1 "$(grep --count --fixed-strings 'python /mock/assert_log.py provoked' "${SCRIPT_DIR}/run.sh")"
+
+	# After a step that failed, run.sh prints the last errors of the log, also of another app,
+	# such as that of a full disk, and nothing below an error.
+	expect "the errors of a log" 0 "$(LOG_MODE=errors log_check "${fine[@]}" "${findings[0]##*|}")"
+	expect_in "the count of the errors of a log" "The log of Nextcloud holds 2 errors, of any app." "${WORK}/log-check"
+	expect_in "an error of core" "for the app 'core': The database went away" "${WORK}/log-check"
+	expect_in "an error of the app with its place" "  at lib/Search/PaperlessSearchProvider.php:42, during GET " "${WORK}/log-check"
+	expect "a warning among the errors of a log" 0 "$(grep --count --fixed-strings 'Login failed' "${WORK}/log-check" || true)"
+	many=()
+	for ((number = 1; number <= 12; number++)); do
+		many+=('{"level":3,"app":"core","time":"T'"${number}"'","message":"Error '"${number}"'"}')
+	done
+	expect "the errors of a long log" 0 "$(LOG_MODE=errors log_check "${many[@]}")"
+	expect_in "the count of the errors of a long log" "holds 12 errors, of any app, the last 10 of them:" "${WORK}/log-check"
+	expect "the last errors of a long log" "3 12" "$(sed -n 's/^- error at T\([0-9]*\), .*/\1/p' "${WORK}/log-check" | sed -n '1p;$p' | paste -s -d ' ')"
+	expect "assert_log.py with a mode that isn't one" 2 "$(LOG_MODE=warnings log_check "${fine[@]}")"
 else
 	echo "Python 3.9 or newer is not installed here; the CI tests the check of the log of Nextcloud."
+fi
+
+## The answer of a search without results
+
+# assert_response.py no-results, which run.sh asks wherever a user may find nothing: an
+# answer of another shape holds no result either, but doesn't show that the search ran.
+if [[ -n "${python}" ]]; then
+	nothing_found() {
+		local status=0
+		printf '%s' "$1" | "${python}" -B "${SCRIPT_DIR}/assert_response.py" no-results >/dev/null 2>&1 || status=$?
+		echo "${status}"
+	}
+	expect "a search without results" 0 "$(nothing_found '{"ocs":{"data":{"name":"Paperless documents","isPaginated":false,"entries":[],"cursor":null}}}')"
+	expect "a search with a result" 1 "$(nothing_found '{"ocs":{"data":{"name":"Paperless documents","isPaginated":false,"entries":[{"title":"Mobile viewer test"}],"cursor":null}}}')"
+	expect "a search without results on this page alone" 1 "$(nothing_found '{"ocs":{"data":{"name":"Paperless documents","isPaginated":true,"entries":[],"cursor":"2"}}}')"
+	expect "an answer without data" 1 "$(nothing_found '{"ocs":{"meta":{"status":"failure"},"data":[]}}')"
+	expect "an answer that is no search" 1 "$(nothing_found '{"ocs":{"data":{"entries":[]}}}')"
+else
+	echo "Python 3.9 or newer is not installed here; the CI tests the answer of a search without results."
 fi
 
 ## What upgrade.sh compares before and after the upgrade
@@ -2368,4 +2547,4 @@ if ((failures > 0)); then
 	echo "${failures} of ${checks} checks of the scripts of the end-to-end tests failed." >&2
 	exit 1
 fi
-echo "The ${checks} checks of scope.sh, run-all.sh, pin-images.sh, package.sh, upgrade.sh up to Docker, the issues of the weekly runs, the room on the disk of a runner, the journal of the mock, the comparison of the mock with Paperless, the bulk edits of the contract, the check of the log of Nextcloud, what the upgrade compares, the initial states of a page, the pipes of the scripts, the animation of the demo, the videos of the animations and the steps of the demo pass."
+echo "The ${checks} checks of the scripts around the end-to-end tests pass."

@@ -8,11 +8,13 @@
 // on the result opens that file in Files, in the Viewer, which names it in its
 // header. A user who chose in the personal settings to include Paperless in every
 // search of their own finds its results after a reload without the switch (#220). In Files,
-// the menu of that file finds the documents similar to it (#411).
+// the menu of a file finds the documents similar to its document (#411), in a dialog that
+// axe-core checks. An error that a script of the app throws on the way fails the check.
 // run.sh starts it in the image of Playwright after accessibility.mjs, inside the
 // network of the Compose project.
 
 import { chromium } from 'playwright-core'
+import { THEMES, seriousViolations } from './axe.mjs'
 import { SIZES, flowSizes } from './sizes.mjs'
 import {
 	ALWAYS_SEARCH,
@@ -31,6 +33,7 @@ import {
 	search,
 	signIn,
 	waitForViewer,
+	watchAppScripts,
 } from './ui.mjs'
 
 const USER = process.env.E2E_SEARCH_USER ?? 'e2e-user'
@@ -48,6 +51,11 @@ const START = '/index.php/settings/user'
 // when none of them has a further file that the user can open.
 const SIMILAR_SEARCH = '/ocs/v2.php/search/providers/paperless_unified_search_documents/search?'
 const NO_SIMILAR = 'Paperless found no similar document with a file that you can open.'
+const SIMILAR_DIALOG = '#paperless-unified-search-similar'
+// A file in the same folder whose document has similar ones with a file of the user, in the
+// order in which the mock ranks them: those that run.sh put into the folder Pages.
+const PAGE_FILE = 'Page test [P610].pdf'
+const SIMILAR_PAGES = [620, 624, 626, 627, 630, 635, 640].map((id) => `Page test ${id}`)
 
 // The sizes of this run, from E2E_FLOW_SIZES, and every size without it.
 const RUN = flowSizes(process.env.E2E_FLOW_SIZES)
@@ -62,6 +70,7 @@ async function searchAndOpen(browser, session, size) {
 	const started = Date.now()
 	const context = await browser.newContext({ storageState: session, locale: 'en-US', ...size.options })
 	context.setDefaultTimeout(TIMEOUT)
+	const expectNoErrors = watchAppScripts(context)
 	const page = await context.newPage()
 	// What went wrong in the page, for the error of a step that doesn't come.
 	const problems = []
@@ -100,6 +109,7 @@ async function searchAndOpen(browser, session, size) {
 		await result.click()
 		// The header names the file of the result; drawing the PDF is Nextcloud's own job.
 		await waitForViewer(page, FILE, { drawn: false })
+		expectNoErrors()
 		const seconds = ((Date.now() - started) / 1000).toFixed(1)
 		console.log(`Search dialog on a ${size.name}: ${TITLE} with its excerpt among the Paperless documents, opened in the Viewer, in ${seconds} s.`)
 	} catch (error) {
@@ -123,6 +133,7 @@ async function searchAndOpen(browser, session, size) {
 async function searchAlways(browser, session, size) {
 	const context = await browser.newContext({ storageState: session, locale: 'en-US', ...size.options })
 	context.setDefaultTimeout(TIMEOUT)
+	const expectNoErrors = watchAppScripts(context)
 	const page = await context.newPage()
 	try {
 		await page.goto(`${BASE_URL}${PERSONAL}`, { waitUntil: 'domcontentloaded' })
@@ -139,6 +150,7 @@ async function searchAlways(browser, session, size) {
 		await openSearch(page)
 		await search(page, (input) => input.fill(TERM))
 		await results(resultGroup(page, 'Paperless documents'), { name: RESULT, exact: true }).waitFor()
+		expectNoErrors()
 		console.log(`Search dialog on a ${size.name} after choosing to always search Paperless: ${TITLE} without the switch.`)
 	} catch (error) {
 		throw new Error(`On a ${size.name}, with the choice to always search Paperless, at ${page.url()}: ${error.message}`, { cause: error })
@@ -157,32 +169,69 @@ async function searchAlways(browser, session, size) {
 	}
 }
 
+// Opens Find similar documents in Paperless from the menu of a file in the folder that Files
+// shows, and waits for the answer of the search of Nextcloud, which the dialog of the app
+// asks for the term. Returns the dialog.
+async function openSimilar(page, file, term) {
+	const row = page.locator(`[data-cy-files-list-row-name=${JSON.stringify(file)}]`)
+	await row.waitFor()
+	const answer = page.waitForResponse((response) => response.url().includes(SIMILAR_SEARCH))
+	// When a click below fails, the page closes, which fails this as well: its error, which
+	// nothing would wait for, must not end the process before the one of the click is shown.
+	answer.catch(() => {})
+	await row.locator('[data-cy-files-list-row-actions] button[aria-haspopup="menu"]').click()
+	// Nextcloud 33 leaves the menu of another file, hidden, in the page once it was open.
+	await page.locator('[data-cy-files-list-row-action="paperless_unified_search-similar"] button').filter({ visible: true }).click()
+	const dialog = page.getByRole('dialog', { name: `Documents similar to ${file}`, exact: true })
+	await dialog.waitFor()
+	const response = await answer
+	const asked = new URL(response.url()).searchParams.get('term')
+	if (response.status() !== 200 || asked !== term) {
+		throw new Error(`The dialog asked the search for ${JSON.stringify(asked)} and got HTTP ${response.status()}.`)
+	}
+	return dialog
+}
+
 // The user opens the menu of the file of a document in Files and finds the documents similar
-// to it (#411): the dialog of the app asks the search of Nextcloud for like:123 and names its
-// answer, here without a further document that the user has a file of. run.sh checks that the
-// search reached Paperless with more_like_id=123.
+// to it (#411): the dialog of the app asks the search of Nextcloud for like:123 and says that
+// none of them has a further file of the user, and for the file of document 610 it lists
+// those that have one, each as a link to its file. run.sh checks that the search reached
+// Paperless with more_like_id=123.
 async function findSimilar(browser, session, size) {
 	const context = await browser.newContext({ storageState: session, locale: 'en-US', ...size.options })
 	context.setDefaultTimeout(TIMEOUT)
+	const expectNoErrors = watchAppScripts(context)
 	const page = await context.newPage()
 	try {
 		await page.goto(filesFolder('/Documents'), { waitUntil: 'domcontentloaded' })
-		const row = page.locator(`[data-cy-files-list-row-name=${JSON.stringify(FILE)}]`)
-		await row.waitFor()
-		const answer = page.waitForResponse((response) => response.url().includes(SIMILAR_SEARCH))
-		await row.locator('[data-cy-files-list-row-actions] button[aria-haspopup="menu"]').click()
-		await page.locator('[data-cy-files-list-row-action="paperless_unified_search-similar"] button').click()
-		const dialog = page.getByRole('dialog', { name: `Documents similar to ${FILE}`, exact: true })
-		await dialog.waitFor()
-		const response = await answer
-		const term = new URL(response.url()).searchParams.get('term')
-		if (response.status() !== 200 || term !== 'like:123') {
-			throw new Error(`The dialog asked the search for ${JSON.stringify(term)} and got HTTP ${response.status()}.`)
+		const empty = await openSimilar(page, FILE, 'like:123')
+		await empty.getByRole('status').filter({ hasText: NO_SIMILAR }).waitFor()
+		await empty.getByRole('button', { name: 'Close', exact: true }).click()
+		await empty.waitFor({ state: 'detached' })
+
+		const dialog = await openSimilar(page, PAGE_FILE, 'like:610')
+		const links = dialog.getByRole('list').getByRole('link')
+		await links.first().waitFor()
+		const found = await links.evaluateAll((elements) => elements.map((link) => ({
+			title: link.querySelector('[class$="__title"]').textContent,
+			address: link.href,
+		})))
+		const files = new Set(found.map(({ address }) => address).filter((address) => /\/f\/\d+$/.test(address)))
+		if (JSON.stringify(found.map(({ title }) => title)) !== JSON.stringify(SIMILAR_PAGES) || files.size !== found.length) {
+			throw new Error(`The dialog should link the files of ${SIMILAR_PAGES.join(', ')}, but holds:\n${JSON.stringify(found, null, 2)}`)
 		}
-		await dialog.getByRole('status').filter({ hasText: NO_SIMILAR }).waitFor()
-		await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+		let failing = 0
+		for (const theme of THEMES) {
+			await page.emulateMedia({ colorScheme: theme })
+			failing += await seriousViolations(page, SIMILAR_DIALOG, theme, `similar documents in Files on a ${size.name}`)
+		}
+		if (failing > 0) {
+			throw new Error(`axe-core found ${failing} serious or critical violation(s) of WCAG 2.1 AA in the dialog.`)
+		}
+		await page.keyboard.press('Escape')
 		await dialog.waitFor({ state: 'detached' })
-		console.log(`Files on a ${size.name}: Find similar documents in Paperless in the menu of ${FILE} shows the answer of like:123 in a dialog.`)
+		expectNoErrors()
+		console.log(`Files on a ${size.name}: Find similar documents in Paperless lists ${found.length} documents similar to ${PAGE_FILE}, and says that none is similar to ${FILE}.`)
 	} catch (error) {
 		throw new Error(`On a ${size.name}, in Files, at ${page.url()}: ${error.message}`, { cause: error })
 	} finally {
@@ -195,6 +244,7 @@ async function findSimilar(browser, session, size) {
 async function saveSearchesInSettings(browser, session, size) {
 	const context = await browser.newContext({ storageState: session, locale: 'en-US', ...size.options })
 	context.setDefaultTimeout(TIMEOUT)
+	const expectNoErrors = watchAppScripts(context)
 	const page = await context.newPage()
 	try {
 		await page.goto(`${BASE_URL}${PERSONAL}`, { waitUntil: 'domcontentloaded' })
@@ -205,9 +255,10 @@ async function saveSearchesInSettings(browser, session, size) {
 			throw new Error(`The personal settings show the searches ${JSON.stringify(saved)}.`)
 		}
 		await saveSearches(page, '')
+		expectNoErrors()
 		console.log(`Personal settings on a ${size.name}: the saved searches of the notifications stay as the server keeps them.`)
 	} catch (error) {
-		throw new Error(`On a ${size.name}, with saved searches, at ${page.url()}: ${error.message}`)
+		throw new Error(`On a ${size.name}, with saved searches, at ${page.url()}: ${error.message}`, { cause: error })
 	} finally {
 		await context.close()
 	}

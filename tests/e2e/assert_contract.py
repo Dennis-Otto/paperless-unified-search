@@ -27,8 +27,9 @@ with the first broken promise or with every difference of the mock.
     ACCEPT='application/json; version=10' OLDEST_ACCEPT='application/json; version=9' FIELDS=id,title,… RECENT_FIELDS=id,title,added,… OWNER_FIELDS=id,owner UNKNOWN_DOCUMENT=… HIDDEN_DOCUMENT=… DISALLOWED_HOST_PAGE=… LINE=3 python assert_contract.py
 
 ACCEPT, the version of the API that the app asks this line of Paperless for once Paperless
-named its version, OLDEST_ACCEPT, the one that it asks for before, FIELDS, RECENT_FIELDS,
-OWNER_FIELDS, UNKNOWN_DOCUMENT, HIDDEN_DOCUMENT and DISALLOWED_HOST_PAGE come from
+named its version, OLDEST_ACCEPT, the one that it asks for before, the fields of the
+documents by the names of parity.FIELDS, UNKNOWN_DOCUMENT, HIDDEN_DOCUMENT and
+DISALLOWED_HOST_PAGE come from
 lib/Model/PaperlessVersion.php, lib/Service/PaperlessApiService.php and
 lib/Exception/PaperlessRequestException.php, so that the contract checks what the app
 sends and reads; LINE is the line of Paperless-ngx, 2 or 3.
@@ -143,6 +144,8 @@ DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 # The fields of a document that the dashboard shows, and the moment that Paperless added
 # it as RecentDocumentsWidget reads it, such as 2026-08-27T14:00:00.123456+02:00.
 RECENT = {"id", "title", "added"}
+# The fields of a document that a notification about new documents shows.
+NEW = {"id", "title"}
 # The fields of a document that occ check reads to look for its file in the folders of the
 # user of its owner (lib/Command/Check.php), and as many documents on a page as it asks for
 # (OWNERS_PAGE_SIZE of lib/Service/PaperlessApiService.php).
@@ -220,11 +223,13 @@ def excerpt(highlights):
 
 
 class Paperless:
-    def __init__(self, accept, fields, recent_fields, owner_fields):
+    def __init__(self, accept, asked):
         self.accept = accept
-        self.fields = fields
-        self.recent_fields = recent_fields
-        self.owner_fields = owner_fields
+        # The fields of the documents as the app asks for them, by the names of parity.FIELDS.
+        self.asked = asked
+        self.fields, self.recent_fields, self.owner_fields, self.new_fields = (
+            asked.get(name, "").split(",") for name in ("SEARCH_FIELDS", "RECENT_FIELDS", "OWNER_FIELDS", "NEW_FIELDS")
+        )
         self.token = ""
 
     def get(self, path, *, accept=None, **query):
@@ -519,13 +524,16 @@ def check_paperless(paperless, line, report):
 
     # What the job of the notifications about new documents asks: the newest documents by
     # their IDs, which a day narrows, and which of them a saved search finds.
-    by_id = paperless.documents("The documents by their IDs", ordering="-id", page=1, page_size=100, fields="id,title").json("The documents by their IDs").get("results")
+    missing = sorted(NEW - set(paperless.new_fields))
+    expect(not missing, f"The app doesn't ask Paperless for the fields {missing}, which a notification shows.")
+    new = {"ordering": "-id", "page": 1, "page_size": 100, "fields": ",".join(paperless.new_fields)}
+    by_id = paperless.documents("The documents by their IDs", **new).json("The documents by their IDs").get("results")
     ids = [result["id"] for result in by_id]
     expect(len(ids) == len(SEED) and ids == sorted(ids, reverse=True), f"ordering=-id doesn't list the highest IDs first: {ids}")
-    expect(all(set(result) == {"id", "title"} for result in by_id), f"Paperless ignored the fields id,title: {by_id}")
-    recent = paperless.documents("The documents of a day and later", ordering="-id", page=1, page_size=100, fields="id,title", added__date__gte="2000-01-01").json("The documents of a day and later").get("results")
+    expect(all(set(result) == set(paperless.new_fields) for result in by_id), f"Paperless ignored the fields {paperless.new_fields}: {by_id}")
+    recent = paperless.documents("The documents of a day and later", **new, added__date__gte="2000-01-01").json("The documents of a day and later").get("results")
     expect([result["id"] for result in recent] == ids, f"added__date__gte in the past leaves {recent} of {ids}.")
-    future = paperless.documents("The documents of a day to come", ordering="-id", page=1, page_size=100, fields="id,title", added__date__gte="2999-01-01").json("The documents of a day to come").get("results")
+    future = paperless.documents("The documents of a day to come", **new, added__date__gte="2999-01-01").json("The documents of a day to come").get("results")
     expect(future == [], f"added__date__gte in the future finds {future}.")
     outside = paperless.documents("A search among no document of the term", query=TERM, id__in="2147483647", page=1, page_size=1, fields="id").json("A search among no document of the term").get("results")
     expect(outside == [], f"The full-text search for {TERM!r} with id__in of another document finds {outside}.")
@@ -1238,8 +1246,9 @@ def check_parity(paperless, ids, line, viewer, stranger, report):
         correspondent=paperless.named("correspondents", CORRESPONDENT),
         document_type=paperless.named("document_types", DOCUMENT_TYPE),
         tag=paperless.named("tags", TAG_NAME),
+        username=PAPERLESS_USER[0],
     )
-    comparison = parity.compare(line, archive, parity.MOCK, paperless.accept, ",".join(paperless.fields), ",".join(paperless.recent_fields), ",".join(paperless.owner_fields))
+    comparison = parity.compare(line, archive, parity.MOCK, paperless.accept, paperless.asked)
     report.details = comparison.table()
     expect(not comparison.differences, f"{len(comparison.points())} point(s) of {comparison.asked} requests of the app differ between this Paperless and the mock, which the required check nextcloud believes. The table below names them.")
     known = "; ".join(comparison.known.values())
@@ -1247,21 +1256,17 @@ def check_parity(paperless, ids, line, viewer, stranger, report):
 
 
 def main():
-    accept = os.environ.get("ACCEPT", "")
-    oldest = os.environ.get("OLDEST_ACCEPT", "")
-    fields = [field for field in os.environ.get("FIELDS", "").split(",") if field]
-    recent_fields = [field for field in os.environ.get("RECENT_FIELDS", "").split(",") if field]
-    owner_fields = [field for field in os.environ.get("OWNER_FIELDS", "").split(",") if field]
-    unknown = os.environ.get("UNKNOWN_DOCUMENT", "")
-    hidden = os.environ.get("HIDDEN_DOCUMENT", "")
-    disallowed_host_page = os.environ.get("DISALLOWED_HOST_PAGE", "")
-    line = os.environ.get("LINE", "")
-    if not accept or not oldest or not fields or not recent_fields or not owner_fields or not unknown or not hidden or not disallowed_host_page or line not in ("2", "3"):
-        print("ACCEPT, OLDEST_ACCEPT, FIELDS, RECENT_FIELDS, OWNER_FIELDS, UNKNOWN_DOCUMENT, HIDDEN_DOCUMENT, DISALLOWED_HOST_PAGE and LINE (2 or 3) are missing; paperless-contract.sh sets them.", file=sys.stderr)
+    needed = ("ACCEPT", "OLDEST_ACCEPT", *parity.FIELDS, "UNKNOWN_DOCUMENT", "HIDDEN_DOCUMENT", "DISALLOWED_HOST_PAGE", "LINE")
+    missing = [name for name in needed if not os.environ.get(name)]
+    if missing or os.environ["LINE"] not in ("2", "3"):
+        print(f"paperless-contract.sh sets {', '.join(missing) or 'LINE to 2 or 3'}.", file=sys.stderr)
         return 2
+    accept, oldest, line = os.environ["ACCEPT"], os.environ["OLDEST_ACCEPT"], os.environ["LINE"]
+    unknown, hidden = os.environ["UNKNOWN_DOCUMENT"], os.environ["HIDDEN_DOCUMENT"]
+    disallowed_host_page = os.environ["DISALLOWED_HOST_PAGE"]
 
     report = Report()
-    paperless = Paperless(accept, fields, recent_fields, owner_fields)
+    paperless = Paperless(accept, {name: os.environ[name] for name in parity.FIELDS})
     status = 0
     heading = f"### The contract with Paperless-ngx {line}"
     try:

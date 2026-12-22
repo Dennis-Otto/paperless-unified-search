@@ -14,6 +14,7 @@ use DOMElement;
 use DOMXPath;
 use OCA\PaperlessUnifiedSearch\Model\PublicConfig;
 use OCA\PaperlessUnifiedSearch\Model\SearchEvent;
+use OCA\PaperlessUnifiedSearch\Model\Verdict;
 use OCP\IL10N;
 use PHPUnit\Framework\TestCase;
 use TemplateAssets;
@@ -301,6 +302,9 @@ final class SettingsTemplateTest extends TestCase {
 			$reasons[] = explode(':', $this->text($reason))[0];
 		}
 		self::assertSame(['Shared with write permission', 'Writable in a trusted folder', 'Not shared', 'Not a file of the archive account', 'Owned in Paperless by another user', 'No file', 'Not among the tags that the user may see'], $reasons);
+		// A new verdict needs its reason here: every one but Shown, and Hidden, which Try a
+		// search always explains further.
+		self::assertCount(count(Verdict::cases()) - 2, $reasons);
 	}
 
 	/**
