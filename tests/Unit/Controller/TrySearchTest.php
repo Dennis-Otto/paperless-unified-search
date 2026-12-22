@@ -15,6 +15,7 @@ use OCA\PaperlessUnifiedSearch\Service\NextcloudFileLocator;
 use OCA\PaperlessUnifiedSearch\Service\PaperlessNames;
 use OCA\PaperlessUnifiedSearch\Service\SearchAccountSetup;
 use OCA\PaperlessUnifiedSearch\Service\SearchExplainer;
+use OCA\PaperlessUnifiedSearch\Service\SearchTrial;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Accounts;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\AppServices;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Files;
@@ -25,6 +26,7 @@ use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\Files\File;
+use OCP\Files\IRootFolder;
 use OCP\Http\Client\IClientService;
 use OCP\Http\Client\IResponse;
 use OCP\ICacheFactory;
@@ -64,6 +66,9 @@ final class TrySearchTest extends TestCase {
 
 	/** The event dispatcher of the controller, a stub unless a test expects an event. */
 	private ?IEventDispatcher $events = null;
+
+	/** The root of the files when they fail to answer. */
+	private ?IRootFolder $brokenRoot = null;
 
 	protected function setUp(): void {
 		$this->connected();
@@ -363,12 +368,70 @@ final class TrySearchTest extends TestCase {
 	}
 
 	/**
+	 * A term such as like:389 answers only a user who may see document 389 (#403): jamie's
+	 * search finds nothing, so the answer lists no document that jamie's search doesn't show,
+	 * and names 389 with the reason why it doesn't show, but neither its file nor its owner.
+	 */
+	public function testSaysWhyDocumentsLikeOneThatTheUserMayNotSeeFindNothing(): void {
+		$response = $this->controller(self::source(389))->trySearch('like:[P389]', 'jamie');
+
+		self::assertSame(Http::STATUS_OK, $response->getStatus());
+		self::assertSame([
+			'user' => 'jamie',
+			'archiveAccount' => 'archive',
+			'count' => 0,
+			'documents' => [],
+			'fileError' => false,
+			'perUserArchives' => false,
+			'hiddenSource' => ['id' => 389, 'verdict' => 'not_shared'],
+		], $this->payload($response));
+		self::assertCount(1, $this->requests);
+	}
+
+	/**
+	 * jamie may see 412, so the answer lists the documents similar to it, as of any search.
+	 */
+	public function testListsTheDocumentsLikeOneThatTheUserMaySee(): void {
+		$payload = $this->payload($this->controller(self::source(412), null, 'alex', $this->documents([self::HITS[1]], 1))->trySearch('like:412', 'jamie'));
+
+		self::assertSame([['id' => 389, 'title' => 'Home insurance', 'tags' => [], 'verdict' => 'not_shared']], $payload['documents']);
+		self::assertArrayNotHasKey('hiddenSource', $payload);
+	}
+
+	public function testNamesADocumentToFindSimilarOnesOfThatPaperlessDoesNotList(): void {
+		$response = $this->controller(self::source())->trySearch('like:[P412]', 'jamie');
+
+		self::assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+		self::assertSame('unknown_document', $this->payload($response)['code']);
+	}
+
+	/**
+	 * A failure of the files of Nextcloud is none of Paperless: it reaches Nextcloud, which
+	 * logs it, instead of a message that blames the connection.
+	 */
+	public function testAFailureOfTheFilesIsNoFailureOfPaperless(): void {
+		$this->brokenRoot = $this->createStub(IRootFolder::class);
+		$this->brokenRoot->method('getUserFolder')->willThrowException(new RuntimeException('Storage unavailable'));
+
+		foreach (['invoice' => $this->documents(self::HITS, 12), 'like:412' => self::source(412)] as $term => $answer) {
+			$message = null;
+			try {
+				$this->controller($answer)->trySearch($term, 'jamie');
+			} catch (RuntimeException $error) {
+				$message = $error->getMessage();
+			}
+
+			self::assertSame('Storage unavailable', $message);
+		}
+	}
+
+	/**
 	 * A marker that is wrong or of a document that the account may not view is no query that
 	 * Paperless can't read.
 	 */
 	#[DataProvider('refusedDocuments')]
 	public function testNamesADocumentThatPaperlessRefusesToFindSimilarOnesOf(string $body): void {
-		$response = $this->controller(self::reply(403, $body))->trySearch('like:[P412]', 'jamie');
+		$response = $this->controller(self::source(412), null, 'alex', self::reply(403, $body))->trySearch('like:[P412]', 'jamie');
 
 		self::assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
 		self::assertSame([
@@ -396,7 +459,7 @@ final class TrySearchTest extends TestCase {
 	private function controller(IResponse|Throwable|null $answer = null, ?LoggerInterface $logger = null, ?string $admin = 'alex', IResponse|Throwable ...$more): SettingsController {
 		$accounts = $this->accounts('archive', 'jamie', 'sam', 'alex');
 		$configService = $this->configService($accounts);
-		$locator = new NextcloudFileLocator($this->rootFolder(), $this->createStub(LoggerInterface::class));
+		$locator = new NextcloudFileLocator($this->brokenRoot ?? $this->rootFolder(), $this->createStub(LoggerInterface::class));
 		$session = $this->createStub(IUserSession::class);
 		$session->method('getUser')->willReturn($admin === null ? null : $accounts->get($admin));
 		$l10n = $this->createStub(IL10N::class);
@@ -416,7 +479,7 @@ final class TrySearchTest extends TestCase {
 			$this->messages(),
 			$l10n,
 			$logger ?? $this->createStub(LoggerInterface::class),
-			new SearchExplainer($locator, $accounts, $owners, $this->userTags($api, $configService, $cacheFactory)),
+			new SearchTrial($api, new SearchExplainer($locator, $accounts, $owners, $this->userTags($api, $configService, $cacheFactory))),
 			$accounts,
 			$session,
 			$this->events ?? $this->createStub(IEventDispatcher::class),
@@ -434,6 +497,14 @@ final class TrySearchTest extends TestCase {
 		self::assertIsArray($payload);
 
 		return $payload;
+	}
+
+	/**
+	 * What Paperless answers to the question for the document of a term such as like:412,
+	 * without an owner and tags, or with no document.
+	 */
+	private static function source(int ...$ids): IResponse {
+		return self::reply(200, (string)json_encode(['count' => count($ids), 'next' => null, 'results' => array_map(static fn (int $id): array => ['id' => $id, 'owner' => null, 'tags' => []], array_values($ids))]));
 	}
 
 	/**

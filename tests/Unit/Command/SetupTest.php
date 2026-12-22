@@ -31,10 +31,10 @@ final class SetupTest extends TestCase {
 	use Accounts;
 	use AppServices;
 	use Owners;
+	use SearchAccountPaperless;
 
 	/** The cache of the users of Paperless, when a test fills it before the set-up. */
 	private ?MemoryCache $cache = null;
-	use SearchAccountPaperless;
 
 	private const ENVIRONMENT_VARIABLE = 'PAPERLESS_UNIFIED_SEARCH_TEST_TOKEN';
 

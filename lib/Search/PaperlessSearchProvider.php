@@ -178,7 +178,7 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 		// isn't even asked.
 		$archiveOwner = $this->configService->getArchiveOwner();
 		if ($term === '' || $archiveOwner === '' || !$this->configService->isConfigured()) {
-			return SearchResult::complete($this->getName(), []);
+			return $this->nothing();
 		}
 
 		// Nor is it for a cursor that the app didn't hand out for this search of this
@@ -187,7 +187,7 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 		$offset = $this->cursors->open($query->getCursor(), $user->getUID(), $term, $dateFilters);
 		$pager = PaperlessPager::at($offset ?? PaperlessPager::MAX_OFFSET, $query->getLimit());
 		if ($pager->isPastTheEnd()) {
-			return SearchResult::complete($this->getName(), []);
+			return $this->nothing();
 		}
 
 		// Nor while the search rests after a request without answer: the failure is in the
@@ -198,14 +198,14 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 				'app' => AppConstants::APP_ID,
 			]);
 
-			return SearchResult::complete($this->getName(), []);
+			return $this->nothing();
 		}
 
 		// A user who may see only the documents with some tags asks Paperless for those
 		// alone, and meets none while Paperless has none of their tags (decision 0015).
 		$tagIds = $this->userTags->tagIdsOf($user->getUID());
 		if ($tagIds === []) {
-			return SearchResult::complete($this->getName(), []);
+			return $this->nothing();
 		}
 
 		$filters = $dateFilters + ($tagIds === null ? [] : [PaperlessApiService::TAGS_ANY => implode(',', $tagIds)]);
@@ -227,17 +227,9 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 			$similarTo = PaperlessApiService::similarTo($term);
 			if ($similarTo !== null) {
 				$source = $this->paperlessApi->findSimilarSource($similarTo);
-				$sources = $source === null ? [] : [$source];
 				$step = SearchEvent::STEP_FILES;
-				[$sourceIds, $sourceUsers] = $this->documentOwners->forUser($user, $this->getDocumentIds($sources), $sources);
-				$sourceFiles = $this->fileLocator->findAllForUser($user, $sourceIds, $archiveOwner, $sourceUsers);
-				if ($sourceFiles->files === []) {
-					// A file that failed to answer fails the search, as one of a hit would.
-					if ($sourceFiles->error !== null) {
-						throw $sourceFiles->error;
-					}
-
-					return SearchResult::complete($this->getName(), []);
+				if ($source === null || !$this->shows($user, $source, $archiveOwner)) {
+					return $this->nothing();
 				}
 			}
 
@@ -294,7 +286,7 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 			if ($entries === []) {
 				$this->recordFailure($step, $exception, $started, $term);
 
-				return SearchResult::complete($this->getName(), []);
+				return $this->nothing();
 			}
 
 			// The results of the pages before stay.
@@ -337,6 +329,32 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 		}
 
 		return SearchResult::complete($this->getName(), $entries);
+	}
+
+	/**
+	 * The answer of a search that finds nothing, whatever the reason: a user can't tell one
+	 * from another.
+	 */
+	private function nothing(): SearchResult {
+		return SearchResult::complete($this->getName(), []);
+	}
+
+	/**
+	 * Whether a document of Paperless shows to the user, by the rule of a hit: with a file
+	 * that stands for it. A file that fails to answer fails the search, as one of a hit does
+	 * when nothing else shows.
+	 *
+	 * @param array<array-key, mixed> $document with its fields id, owner and tags
+	 * @throws Throwable the error of that file
+	 */
+	private function shows(IUser $user, array $document, string $archiveOwner): bool {
+		[$documentIds, $documentUsers] = $this->documentOwners->forUser($user, $this->getDocumentIds([$document]), [$document]);
+		$found = $this->fileLocator->findAllForUser($user, $documentIds, $archiveOwner, $documentUsers);
+		if ($found->files === [] && $found->error !== null) {
+			throw $found->error;
+		}
+
+		return $found->files !== [];
 	}
 
 	/**

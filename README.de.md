@@ -499,6 +499,7 @@ Füge **Neu in Paperless** mit **Anpassen** am Ende des Dashboards zu deinem Das
 - **Wer was sieht.** Dieselbe Regel wie in der Suche: Ein Dokument erscheint für alle, die seine Datei des Archiv-Kontos öffnen können. Das Widget betrachtet die 25 Dokumente, die Paperless zuletzt hinzugefügt hat, und solange weniger davon, als es zeigt, eine Datei haben, die du öffnen kannst, die nächsten 25, bis zu den 100 neuesten. Wo Paperless Sync jedem Eigentümer ein Archiv gibt, betrachtet es dann auch die 25 neuesten Dokumente, die dein eigener Benutzer in Paperless besitzt, damit ein Import vieler Dokumente durch jemand anderen dein Widget nicht leert. Kannst du keines davon öffnen, sagt es das: Dann sind deine neuesten Dokumente älter als die 100 neuesten aller, und die Suche findet sie.
 - **Wie neu.** Die neuesten Dokumente sind für jeden Benutzer dieselben, denn jede Anfrage an Paperless trägt das Token der Einstellungen, also fragt die App Paperless höchstens einmal in der Minute danach, für alle Benutzer gemeinsam, und behält sie solange im verteilten Cache von Nextcloud. Das braucht einen Memory-Cache, wie Nextcloud ihn empfiehlt: Ohne einen fragt jedes Dashboard, das das Widget zeigt, Paperless und wartet während eines Ausfalls darauf. Ein Dokument, das Paperless hinzufügt, erscheint innerhalb einer Minute, eine Datei, die mit dir geteilt wird, sofort.
 - **Wenn Paperless nicht antwortet**, innerhalb von fünf Sekunden, sagt das Widget *Paperless ist gerade nicht erreichbar.*, und die App fragt eine Minute später erneut. Ein solcher Fehler kommt in das Protokoll von Nextcloud, nicht in den Verlauf der Probleme der Suche.
+- **Wenn die Dateien nicht antworten,** etwa auf einem externen Speicher, der weg ist, sagt das Widget *Nextcloud konnte die Dateien der neuesten Paperless-Dokumente nicht lesen.*, und das Protokoll nennt die Art des Fehlers.
 - **Nur wo die Suche funktioniert.** Das Dashboard bietet das Widget an, sobald die Einstellungen ein Paperless und ein Archiv-Konto nennen, das existiert.
 
 <!-- --8<-- [end:dashboard] -->
@@ -695,6 +696,8 @@ Vor diesen vier Fragen stellt die Suche bei einem Benutzer, den Paperless Sync n
 </picture>
 
 Ohne `--explain` entscheidet `search` so wie die Suche selbst, mit einer Suche im Datei-Cache, und nennt jedes Dokument, das nicht angezeigt wird, `hidden`; mit der Option folgt für jede weitere Frage eine Suche im Datei-Cache, für die Dokumente, die noch nicht erklärt sind. `--json` schreibt die Dokumente für Skripte, jedes mit seinen Feldern `id`, `title`, `verdict`, `path` und `owner`. In einem Teamordner oder externen Speicher, dem du vertraust, wie unten, erscheint eine Datei, die der Benutzer schreiben darf, in der Tabelle als `writable mount` und in `--json` als `writable_mount`: Gib dem Benutzer dort auf den Ordner nur Leserechte.
+
+Ein Begriff wie `like:[P412]` findet die Dokumente, die Dokument 412 ähneln, nur für einen Benutzer, dem auch Dokument 412 angezeigt wird, wie in der Suche. Für alle anderen listet `search` kein Dokument auf und sagt stattdessen, ob ihnen Dokument 412 angezeigt wird, mit `--explain` auch, warum nicht, und `--json` nennt es in `hiddenSource`; *Suche ausprobieren* in den Einstellungen macht es genauso.
 
 ### Die ganze Einrichtung prüfen
 

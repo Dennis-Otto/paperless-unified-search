@@ -17,6 +17,7 @@ use OCA\PaperlessUnifiedSearch\Service\ConfigService;
 use OCA\PaperlessUnifiedSearch\Service\NextcloudFileLocator;
 use OCA\PaperlessUnifiedSearch\Service\PaperlessNames;
 use OCA\PaperlessUnifiedSearch\Service\SearchExplainer;
+use OCA\PaperlessUnifiedSearch\Service\SearchTrial;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Accounts;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\AppServices;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Owners;
@@ -335,7 +336,7 @@ final class CreateAccountTest extends TestCase {
 			$this->messages(),
 			$l10n,
 			$logger,
-			new SearchExplainer(new NextcloudFileLocator($this->createStub(IRootFolder::class), $logger), $accounts, $owners, $this->userTags($api, $configService)),
+			new SearchTrial($api, new SearchExplainer(new NextcloudFileLocator($this->createStub(IRootFolder::class), $logger), $accounts, $owners, $this->userTags($api, $configService))),
 			$accounts,
 			$session,
 			$events,

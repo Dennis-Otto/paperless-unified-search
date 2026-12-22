@@ -163,7 +163,7 @@ final class ArchiveSharesTest extends TestCase {
 	 */
 	#[DataProvider('permissions')]
 	public function testAShareAllowsChangesWhenItsRecipientsMayCreateOrChangeFiles(int $permissions, bool $allowsChanges): void {
-		$share = new ArchiveShare(ArchiveShare::KIND_USER, 'jamie', '/Paperless', $permissions);
+		$share = new ArchiveShare(ArchiveShare::KIND_USER, 'jamie', '/Paperless', $permissions, 'jamie');
 
 		self::assertSame($allowsChanges, $share->allowsChanges());
 	}
@@ -203,6 +203,30 @@ final class ArchiveSharesTest extends TestCase {
 	}
 
 	/**
+	 * Nextcloud names a recipient by its display name, which two users, or a conversation
+	 * and a board, may have in common: each of them counts.
+	 */
+	public function testCountsTwoRecipientsOfOneNameEach(): void {
+		$this->share(IShare::TYPE_USER, 'alex', '/Paperless', displayName: 'Alex Smith');
+		$this->share(IShare::TYPE_USER, 'alex2', '/Paperless', displayName: 'Alex Smith');
+		$this->share(IShare::TYPE_USER, 'alex2', '/Inbox', displayName: 'Alex Smith');
+		$this->share(IShare::TYPE_ROOM, '7', '/Paperless', displayName: 'Office');
+		$this->share(IShare::TYPE_DECK, '7', '/Paperless', displayName: 'Office');
+		$archiveShares = $this->archiveShares();
+
+		self::assertSame('Shared read-only: 2 users, 2 other shares.', $archiveShares->summarize($archiveShares->of('archive')));
+	}
+
+	/**
+	 * Teams names a personal team of someone else with a blank: the warning names its ID.
+	 */
+	public function testARecipientOfABlankNameGoesByItsId(): void {
+		$this->share(IShare::TYPE_CIRCLE, 'c1rcl3', '/Paperless', self::ALL, displayName: ' ');
+
+		self::assertSame([['team', 'c1rcl3', '/Paperless', self::ALL]], self::listed($this->archiveShares()->of('archive')));
+	}
+
+	/**
 	 * @param list<array{int, int}> $shares the type and the permissions of each share
 	 */
 	#[DataProvider('summaries')]
@@ -216,7 +240,7 @@ final class ArchiveSharesTest extends TestCase {
 	}
 
 	public function testTheSummarySaysWhenTheListMayLackShares(): void {
-		$overview = new ShareOverview([new ArchiveShare(ArchiveShare::KIND_USER, 'jamie', '/Paperless', Constants::PERMISSION_READ)], new RuntimeException('Teams failed'));
+		$overview = new ShareOverview([new ArchiveShare(ArchiveShare::KIND_USER, 'jamie', '/Paperless', Constants::PERMISSION_READ, 'jamie')], new RuntimeException('Teams failed'));
 
 		self::assertSame('Shared read-only: 1 user. Not every share could be read, so the list may lack some.', $this->archiveShares()->summarize($overview));
 	}
