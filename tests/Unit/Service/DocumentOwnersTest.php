@@ -394,6 +394,50 @@ final class DocumentOwnersTest extends TestCase {
 	}
 
 	/**
+	 * Without a memory cache, as in cron where the web has APCu alone, the users and the tags
+	 * of Paperless come once for the whole process: a run of the notifications asked for both
+	 * again for each user, and a search for each of its pages.
+	 */
+	public function testWithoutAMemoryCacheTheUsersAndTheTagsComeOncePerProcess(): void {
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Katja';
+		$owners = $this->ownersWith([$this->users(self::USERS), $this->tags([['id' => 8, 'name' => 'Katja']])], cacheFactory: $this->noMemoryCache());
+		$documents = [['id' => 1, 'owner' => 5, 'tags' => [8]], ['id' => 2, 'owner' => 6, 'tags' => []]];
+
+		foreach (['sam', 'jamie', 'alex', 'sam'] as $user) {
+			$expected = $user === 'jamie' ? [[1], [1 => 'jamie']] : [[1, 2], [1 => 'jamie', 2 => 'sam']];
+			self::assertSame($expected, $owners->forUser($this->account($user), [1, 2], $documents), $user);
+		}
+
+		self::assertSame(['https://paperless.example.com/api/users/', 'https://paperless.example.com/api/tags/'], array_column($this->requests, 0));
+	}
+
+	/**
+	 * A list that Paperless refused rests without a memory cache as well, and forget() ends
+	 * the rest.
+	 */
+	public function testWithoutAMemoryCacheARefusedListRestsForTheProcess(): void {
+		$owners = $this->ownersWith([$this->answer(403, '{"detail":"You do not have permission to perform this action."}'), $this->users(self::USERS)], cacheFactory: $this->noMemoryCache());
+
+		self::assertSame([], $owners->of([['id' => 1, 'owner' => 5]]));
+		self::assertSame([], $owners->of([['id' => 1, 'owner' => 5]]));
+		self::assertCount(1, $this->requests);
+		self::assertCount(1, $this->logged);
+
+		$owners->forget();
+		self::assertSame([1 => 'jamie'], $owners->of([['id' => 1, 'owner' => 5]]));
+	}
+
+	/**
+	 * What Nextcloud hands out without a memory cache: a cache that keeps nothing.
+	 */
+	private function noMemoryCache(): ICacheFactory {
+		$cacheFactory = $this->createStub(ICacheFactory::class);
+		$cacheFactory->method('createDistributed')->willReturn($this->createStub(ICache::class));
+
+		return $cacheFactory;
+	}
+
+	/**
 	 * What the cache holds other than the users, such as after an update of the app,
 	 * counts for nothing: Paperless is asked again.
 	 *

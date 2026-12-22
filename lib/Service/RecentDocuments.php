@@ -63,7 +63,7 @@ final class RecentDocuments {
 	 */
 	public function find(?array $tagIds = null, int $page = 1): ?array {
 		return $this->page(
-			($tagIds === null ? '' : '-tags-' . implode('-', $tagIds)) . ($page === 1 ? '' : '-page-' . $page),
+			($tagIds === null ? 'all' : 'tags ' . implode(',', $tagIds)) . ' page ' . $page,
 			$tagIds === null ? [] : [PaperlessApiService::TAGS_ANY => implode(',', $tagIds)],
 			$page,
 		);
@@ -78,23 +78,23 @@ final class RecentDocuments {
 	 * @return ?array{documents: list<array<array-key, mixed>>, more: bool}
 	 */
 	public function findOwnedBy(array $ownerIds): ?array {
-		return $this->page('-owners-' . implode('-', $ownerIds), [PaperlessApiService::OWNERS_ANY => implode(',', $ownerIds)], 1);
+		return $this->page('owners ' . implode(',', $ownerIds), [PaperlessApiService::OWNERS_ANY => implode(',', $ownerIds)], 1);
 	}
 
 	/**
 	 * A page of the newest documents with these filters, from the cache or from Paperless,
-	 * under the key of the server and $variant.
+	 * under the key of the server, the token and $variant.
 	 *
 	 * @param array<string, string> $filters
 	 * @return ?array{documents: list<array<array-key, mixed>>, more: bool}
 	 */
 	private function page(string $variant, array $filters, int $page): ?array {
-		$server = hash('sha256', $this->configService->getUrl()) . $variant;
-		$cached = self::pageOf($this->getCache()->get(self::documentsKey($server)));
+		$list = $this->listOf($variant);
+		$cached = self::pageOf($this->getCache()->get(self::documentsKey($list)));
 		if ($cached !== null) {
 			return $cached;
 		}
-		if ($this->getCache()->get(self::restingKey($server)) === true) {
+		if ($this->getCache()->get(self::restingKey($list)) === true) {
 			return null;
 		}
 
@@ -106,11 +106,11 @@ final class RecentDocuments {
 			// that is the end of the list, not a Paperless that can't be reached.
 			if ($page > 1 && $error instanceof PaperlessRequestException && $error->status === 404) {
 				$documents = ['documents' => [], 'more' => false];
-				$this->getCache()->set(self::documentsKey($server), $documents, self::TTL);
+				$this->getCache()->set(self::documentsKey($list), $documents, self::TTL);
 
 				return $documents;
 			}
-			$this->getCache()->set(self::restingKey($server), true, self::TTL);
+			$this->getCache()->set(self::restingKey($list), true, self::TTL);
 			$this->logger->warning('Paperless sent the dashboard no newest documents ({error})', [
 				'app' => AppConstants::APP_ID,
 				'error' => $error instanceof PaperlessRequestException ? $error->getMessage() : $error::class,
@@ -120,7 +120,7 @@ final class RecentDocuments {
 		}
 
 		$documents = ['documents' => $found['results'], 'more' => $found['next'] !== null];
-		$this->getCache()->set(self::documentsKey($server), $documents, self::TTL);
+		$this->getCache()->set(self::documentsKey($list), $documents, self::TTL);
 
 		return $documents;
 	}
@@ -148,15 +148,26 @@ final class RecentDocuments {
 		return ['documents' => $documents, 'more' => $cached['more']];
 	}
 
+	/**
+	 * The key of a list of the server and the token of the settings in the cache. The token is
+	 * part of it, as for the names (PaperlessNames): once the administrator saves one that
+	 * works, no dashboard waits for the rest of the one before. The hash gives every list a key
+	 * of one length, however many tags or owners it names: Memcached keeps nothing under a
+	 * key of more than 250 characters.
+	 */
+	private function listOf(string $variant): string {
+		return hash('sha256', $this->configService->getUrl() . ' ' . $this->configService->getToken() . ' ' . $variant);
+	}
+
 	private function getCache(): ICache {
 		return $this->cache ??= $this->cacheFactory->createDistributed(AppConstants::APP_ID);
 	}
 
-	private static function documentsKey(string $server): string {
-		return 'recent-documents-' . $server;
+	private static function documentsKey(string $list): string {
+		return 'recent-documents-' . $list;
 	}
 
-	private static function restingKey(string $server): string {
-		return 'recent-documents-resting-' . $server;
+	private static function restingKey(string $list): string {
+		return 'recent-documents-resting-' . $list;
 	}
 }

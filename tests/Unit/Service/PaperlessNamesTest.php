@@ -207,6 +207,25 @@ final class PaperlessNamesTest extends TestCase {
 	}
 
 	/**
+	 * Without a memory cache, a search that goes through several pages of Paperless asks for
+	 * each name once, and not again for a list that Paperless refused.
+	 */
+	public function testWithoutAMemoryCacheTheNamesOfASearchComeOnce(): void {
+		$names = $this->names($this->paperless(['correspondents' => [3 => 'ACME Energy', 5 => 'Harbor Mutual'], 'tags' => 403]), cache: $this->createStub(ICache::class));
+
+		$first = $names->of([['id' => 7, 'correspondent' => 3, 'tags' => [4]]]);
+		$second = $names->of([['id' => 8, 'correspondent' => 3, 'tags' => [4]], ['id' => 9, 'correspondent' => 5]]);
+
+		self::assertSame(['correspondent' => [3 => 'ACME Energy'], 'document_type' => [], 'tags' => []], $first);
+		self::assertSame(['correspondent' => [3 => 'ACME Energy', 5 => 'Harbor Mutual'], 'document_type' => [], 'tags' => []], $second);
+		self::assertSame([
+			'https://paperless.example.com/api/correspondents/?id__in=3&page_size=1',
+			'https://paperless.example.com/api/tags/?id__in=4&page_size=1',
+			'https://paperless.example.com/api/correspondents/?id__in=5&page_size=1',
+		], $this->requests);
+	}
+
+	/**
 	 * Two Paperless servers, one after the other in the settings, have names of their own.
 	 */
 	public function testTheCacheKeepsTheNamesOfEachServerApart(): void {

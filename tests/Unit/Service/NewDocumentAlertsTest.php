@@ -346,6 +346,180 @@ final class NewDocumentAlertsTest extends TestCase {
 	}
 
 	/**
+	 * Paperless Sync writes the files of all documents of a run into the archive account
+	 * first, and the copies for the users with tags after them. A run of the job in between
+	 * waits for the copy, with everyone who asked for the document, and without a search:
+	 * before, jamie never heard about it.
+	 */
+	public function testADocumentWaitsForTheCopyOfAUserWithTags(): void {
+		$this->tagsOfJamie();
+		$this->wants('jamie', false, 'tax');
+		$this->wants('sam', true);
+		$this->seen(100);
+		$this->file('/archive/files/Payslip [P101].pdf');
+		$this->file('/sam/files/Archive/Payslip [P101].pdf');
+
+		$this->runJob($this->paperless($this->documents([['id' => 101, 'title' => 'Payslip']]), ...$this->tagged()));
+
+		self::assertSame([], $this->sent);
+		self::assertCount(3, $this->requests, 'No search goes out while the copy is on its way.');
+		self::assertSame([['id' => 101, 'title' => 'Payslip', 'since' => self::NOW, 'arrived' => self::NOW]], $this->stored()['waiting']);
+
+		$this->now += 300;
+		$this->file('/jamie/files/Paperless/Payslip [P101].pdf', 'jamie');
+		$this->runJob($this->paperless($this->documents([]), ...$this->tagged(), ...[$this->documents([['id' => 101]])]));
+
+		self::assertSame(['jamie', 'sam'], array_column($this->sent, 'user'));
+		self::assertSame('/Paperless/Payslip [P101].pdf', $this->sent[0]['subject']['documents'][0]['path']);
+		self::assertSame([], $this->stored()['waiting']);
+	}
+
+	/**
+	 * A copy that doesn't come, as when the storage of its user is full, holds nobody else up
+	 * for longer than an hour from the moment that the file arrived, also when the document
+	 * waited for its file for almost two days.
+	 *
+	 * @return array<string, array{int, bool}>
+	 */
+	public static function waitsForACopy(): array {
+		return [
+			'a second before the hour is over' => [3599, false],
+			'an hour' => [3600, true],
+		];
+	}
+
+	#[DataProvider('waitsForACopy')]
+	public function testNobodyWaitsLongerThanAnHourForTheCopyOfAnother(int $seconds, bool $sent): void {
+		$this->tagsOfJamie();
+		$this->wants('jamie', true);
+		$this->wants('sam', true);
+		$waiting = ['id' => 101, 'title' => 'Payslip', 'since' => self::NOW - 2 * 86400, 'arrived' => self::NOW - $seconds];
+		$this->seen(101, [$waiting]);
+		$this->file('/archive/files/Payslip [P101].pdf');
+		$this->file('/sam/files/Archive/Payslip [P101].pdf');
+
+		$this->runJob($this->paperless($this->documents([]), ...$this->tagged()));
+
+		self::assertSame($sent ? ['sam'] : [], array_column($this->sent, 'user'));
+		self::assertSame($sent ? [] : [$waiting], $this->stored()['waiting']);
+	}
+
+	/**
+	 * Only a copy that will come is worth waiting for: that of a user with tags who may see
+	 * the document, whose account is enabled and whose files answer, while Paperless Sync
+	 * writes the archive.
+	 *
+	 * @return array<string, array{list<int>, array<string, mixed>, list<string>, list<string>}>
+	 */
+	public static function copiesThatDoNotCome(): array {
+		return [
+			'a document without a tag of the user' => [[1], [], [], []],
+			'another archive account than the target user' => [[8], ['paperless_unified_search.archive_owner' => 'dennis'], [], []],
+			'a disabled account' => [[8], [], ['jamie'], []],
+			'files that fail to answer' => [[8], [], [], ['jamie']],
+		];
+	}
+
+	/**
+	 * @param list<int> $tags the tags of the document
+	 * @param array<string, mixed> $settings
+	 * @param list<string> $disabled
+	 * @param list<string> $broken
+	 */
+	#[DataProvider('copiesThatDoNotCome')]
+	public function testNobodyWaitsForACopyThatWillNotCome(array $tags, array $settings, array $disabled, array $broken): void {
+		$this->tagsOfJamie();
+		$this->settings = $settings + $this->settings;
+		$this->disabled = $disabled;
+		$this->brokenFiles = $broken;
+		$this->wants('jamie', true);
+		$this->wants('sam', true);
+		$this->seen(100);
+		$archive = $settings === [] ? 'archive' : 'dennis';
+		$this->file('/' . $archive . '/files/Payslip [P101].pdf', $archive);
+		$this->file('/sam/files/Archive/Payslip [P101].pdf', $archive);
+
+		$this->runJob($this->paperless($this->documents([['id' => 101, 'title' => 'Payslip']]), ...$this->tagged($tags)));
+
+		self::assertSame(['sam'], array_column($this->sent, 'user'));
+		self::assertSame([], $this->stored()['waiting']);
+	}
+
+	/**
+	 * A file that is gone again before its copy came is no file: the document waits for one as
+	 * before, for two days from the moment that the job first saw it.
+	 */
+	public function testAFileThatIsGoneAgainIsNoneThatArrived(): void {
+		$this->tagsOfJamie();
+		$this->wants('jamie', true);
+		$this->seen(101, [['id' => 101, 'title' => 'Payslip', 'since' => self::NOW - 900, 'arrived' => self::NOW - 300]]);
+
+		$this->runJob($this->paperless($this->documents([]), $this->documents([['id' => 101, 'owner' => null, 'tags' => [8]]])));
+
+		self::assertSame([['id' => 101, 'title' => 'Payslip', 'since' => self::NOW - 900]], $this->stored()['waiting']);
+	}
+
+	/**
+	 * With several workers, Paperless lists the document 414 while it still adds 413, whose ID
+	 * it took first: 413 is news when it comes, although the job has seen a higher ID.
+	 */
+	public function testADocumentThatPaperlessListsAfterALaterOneIsNews(): void {
+		$this->wants('jamie', true);
+		$this->seen(412);
+		$this->file('/archive/files/Late [P413].pdf');
+		$this->file('/jamie/files/Late [P413].pdf');
+
+		$this->runJob($this->paperless($this->documents([['id' => 414, 'title' => 'First'], ['id' => 412, 'title' => 'Seen']])));
+
+		self::assertSame([], $this->sent);
+		self::assertSame(414, $this->stored()['lastSeen']);
+		self::assertSame([['id' => 413, 'since' => self::NOW]], $this->stored()['missing']);
+
+		$this->now += 300;
+		$this->runJob($this->paperless($this->documents([['id' => 414, 'title' => 'First'], ['id' => 413, 'title' => 'Late'], ['id' => 412, 'title' => 'Seen']])));
+
+		self::assertSame(['Late'], array_column($this->sent[0]['subject']['documents'], 'title'));
+		self::assertSame([414], array_column($this->stored()['waiting'], 'id'));
+		self::assertSame(414, $this->stored()['lastSeen']);
+		self::assertArrayNotHasKey('missing', $this->stored());
+	}
+
+	/**
+	 * Most IDs that Paperless skipped belong to no document, as that of a file that it failed
+	 * to add, so the job looks for each only for an hour, also across a run that fails.
+	 */
+	public function testASkippedIdIsGivenUpAfterAnHour(): void {
+		$this->wants('jamie', true);
+		$this->seen(414);
+		$this->settings[self::PROGRESS]['missing'] = [['id' => 413, 'since' => self::NOW - 3599], ['id' => 411, 'since' => self::NOW - 3600]];
+
+		$this->runJob($this->paperless(new RuntimeException('Timeout')));
+		self::assertSame([413, 411], array_column($this->stored()['missing'], 'id'));
+
+		$this->settings[self::PROGRESS]['restingUntil'] = 0;
+		$this->runJob($this->paperless($this->documents([])));
+		self::assertSame([['id' => 413, 'since' => self::NOW - 3599]], $this->stored()['missing']);
+	}
+
+	/**
+	 * Of a large import, only the newest documents count, so an ID below the oldest of a full
+	 * answer is no skipped one; and of a Paperless whose IDs jump, as after a restore, the
+	 * job looks for no more IDs than a run takes documents.
+	 */
+	public function testTheSkippedIdsStayFew(): void {
+		$this->wants('jamie', true);
+		$this->seen(100);
+		$document = static fn (int $id): array => ['id' => $id, 'title' => 'New'];
+
+		// 100 documents from 1101 down to 1001, without 1050.
+		$this->runJob($this->paperless($this->documents(array_map($document, array_values(array_diff(range(1101, 1001), [1050]))))));
+		self::assertSame([1050], array_column($this->stored()['missing'], 'id'));
+
+		$this->runJob($this->paperless($this->documents([$document(50000)])));
+		self::assertSame(range(49999, 49900), array_column($this->stored()['missing'], 'id'));
+	}
+
+	/**
 	 * When Paperless Sync gives each owner an archive and an owner may see only the
 	 * documents with some tags (decisions 0013 and 0015), it writes a document of theirs
 	 * with one of their tags into their own folders only: the job reads the tags of the
@@ -1273,6 +1447,30 @@ final class NewDocumentAlertsTest extends TestCase {
 	}
 
 	/**
+	 * Paperless Sync writes the archive, and lets jamie see only the documents with the tag
+	 * Katja.
+	 */
+	private function tagsOfJamie(): void {
+		$this->connected('');
+		$this->settings['paperless_sync.target_user'] = 'archive';
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Katja';
+	}
+
+	/**
+	 * What Paperless answers about the document 101 with these tags, and about its tags, of
+	 * which 8 is Katja.
+	 *
+	 * @param list<int> $tags
+	 * @return list<IResponse>
+	 */
+	private function tagged(array $tags = [8]): array {
+		return [
+			$this->documents([['id' => 101, 'owner' => null, 'tags' => $tags]]),
+			$this->answer(200, (string)json_encode(['count' => 1, 'next' => null, 'results' => [['id' => 8, 'name' => 'Katja']]])),
+		];
+	}
+
+	/**
 	 * The saved searches of a user who wants them.
 	 */
 	private function wants(string $userId, bool $everyDocument, string ...$terms): void {
@@ -1282,7 +1480,7 @@ final class NewDocumentAlertsTest extends TestCase {
 	/**
 	 * The progress of an earlier run of this server.
 	 *
-	 * @param list<array{id: int, title: string, since: int}> $waiting
+	 * @param list<array{id: int, title: string, since: int, owner?: int, arrived?: int}> $waiting
 	 */
 	private function seen(int $lastSeen, array $waiting = [], int $failures = 0, int $restingUntil = 0, int $checkedAt = self::NOW - 300): void {
 		$this->settings[self::PROGRESS] = [

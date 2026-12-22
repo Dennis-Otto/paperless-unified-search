@@ -68,7 +68,7 @@ final class RecentDocumentsTest extends TestCase {
 		], $options['query']);
 		self::assertSame(25, RecentDocuments::COUNT);
 		// The documents of each Paperless under a key of its own.
-		self::assertSame(['recent-documents-' . hash('sha256', 'https://paperless.example.com')], array_keys($this->cache->values()));
+		self::assertSame(['recent-documents-' . self::list('all page 1')], array_keys($this->cache->values()));
 	}
 
 	/**
@@ -86,8 +86,8 @@ final class RecentDocumentsTest extends TestCase {
 		self::assertSame('8,9', $this->requests[0][1]['query']['tags__id__in']);
 		self::assertArrayNotHasKey('tags__id__in', $this->requests[1][1]['query']);
 		self::assertSame([
-			'recent-documents-' . hash('sha256', 'https://paperless.example.com') . '-tags-8-9',
-			'recent-documents-' . hash('sha256', 'https://paperless.example.com'),
+			'recent-documents-' . self::list('tags 8,9 page 1'),
+			'recent-documents-' . self::list('all page 1'),
 		], array_keys($this->cache->values()));
 	}
 
@@ -107,8 +107,8 @@ final class RecentDocumentsTest extends TestCase {
 		self::assertSame(1, $this->requests[0][1]['query']['page']);
 		self::assertSame(2, $this->requests[1][1]['query']['page']);
 		self::assertSame([
-			'recent-documents-' . hash('sha256', 'https://paperless.example.com'),
-			'recent-documents-' . hash('sha256', 'https://paperless.example.com') . '-page-2',
+			'recent-documents-' . self::list('all page 1'),
+			'recent-documents-' . self::list('all page 2'),
 		], array_keys($this->cache->values()));
 	}
 
@@ -125,7 +125,7 @@ final class RecentDocumentsTest extends TestCase {
 		self::assertCount(1, $this->requests);
 		self::assertSame('5,7', $this->requests[0][1]['query']['owner__id__in']);
 		self::assertArrayNotHasKey('tags__id__in', $this->requests[0][1]['query']);
-		self::assertSame(['recent-documents-' . hash('sha256', 'https://paperless.example.com') . '-owners-5-7'], array_keys($this->cache->values()));
+		self::assertSame(['recent-documents-' . self::list('owners 5,7')], array_keys($this->cache->values()));
 	}
 
 	/**
@@ -141,8 +141,8 @@ final class RecentDocumentsTest extends TestCase {
 		self::assertSame(self::PAGE, $this->recent($client)->find());
 		self::assertCount(2, $this->requests);
 		self::assertSame([
-			'recent-documents-' . hash('sha256', 'https://paperless.example.com'),
-			'recent-documents-resting-' . hash('sha256', 'https://paperless.example.com') . '-page-2',
+			'recent-documents-' . self::list('all page 1'),
+			'recent-documents-resting-' . self::list('all page 2'),
 		], array_keys($this->cache->values()));
 	}
 
@@ -158,7 +158,7 @@ final class RecentDocumentsTest extends TestCase {
 		self::assertSame(['documents' => [], 'more' => false], $this->recent($client, $logger)->find(page: 2));
 		self::assertSame(['documents' => [], 'more' => false], $this->recent($client, $logger)->find(page: 2));
 		self::assertCount(1, $this->requests);
-		self::assertSame(['recent-documents-' . hash('sha256', 'https://paperless.example.com') . '-page-2'], array_keys($this->cache->values()));
+		self::assertSame(['recent-documents-' . self::list('all page 2')], array_keys($this->cache->values()));
 	}
 
 	/**
@@ -169,7 +169,7 @@ final class RecentDocumentsTest extends TestCase {
 		$client = $this->paperless($this->answer(404, '<h1>Not Found</h1>'));
 
 		self::assertNull($this->recent($client)->find());
-		self::assertSame(['recent-documents-resting-' . hash('sha256', 'https://paperless.example.com')], array_keys($this->cache->values()));
+		self::assertSame(['recent-documents-resting-' . self::list('all page 1')], array_keys($this->cache->values()));
 	}
 
 	/**
@@ -240,7 +240,7 @@ final class RecentDocumentsTest extends TestCase {
 		$client = $this->paperless($failure($this), $this->documents(self::DOCUMENTS));
 
 		self::assertNull($this->recent($client, $logger)->find());
-		self::assertSame(['recent-documents-resting-' . hash('sha256', 'https://paperless.example.com')], array_keys($this->cache->values()));
+		self::assertSame(['recent-documents-resting-' . self::list('all page 1')], array_keys($this->cache->values()));
 		$this->time += 59;
 		self::assertNull($this->recent($client, $logger)->find());
 		self::assertCount(1, $this->requests);
@@ -284,10 +284,39 @@ final class RecentDocumentsTest extends TestCase {
 	 */
 	#[DataProvider('strangeCacheValues')]
 	public function testAnythingElseInTheCacheAsksPaperlessAgain(mixed $value): void {
-		$this->cache->set('recent-documents-' . hash('sha256', 'https://paperless.example.com'), $value, 60);
+		$this->cache->set('recent-documents-' . self::list('all page 1'), $value, 60);
 
 		self::assertSame(self::PAGE, $this->recent($this->paperless($this->documents(self::DOCUMENTS)))->find());
 		self::assertCount(1, $this->requests);
+	}
+
+	/**
+	 * Once the administrator saves a token that works, the dashboard asks Paperless at once:
+	 * the rest after the refusal of the one before is not its own.
+	 */
+	public function testAnotherTokenAsksAtOnce(): void {
+		$client = $this->paperless($this->answer(401, '{"detail":"Invalid token."}'), $this->documents(self::DOCUMENTS));
+
+		self::assertNull($this->recent($client)->find());
+		$this->storedToken = 'OTHER_TEST_VALUE';
+		self::assertSame(self::PAGE, $this->recent($client)->find());
+	}
+
+	/**
+	 * Memcached keeps nothing under a key of more than 250 characters, so a user with many
+	 * tags has a key as short as anyone's.
+	 */
+	public function testManyTagsMakeNoLongKey(): void {
+		$this->recent($this->paperless($this->documents(self::DOCUMENTS)))->find(range(1000, 1100));
+
+		self::assertSame([strlen('recent-documents-') + 64], array_map('strlen', array_keys($this->cache->values())));
+	}
+
+	/**
+	 * The key of a list in the cache, of the server and the token of the settings.
+	 */
+	private static function list(string $variant): string {
+		return hash('sha256', 'https://paperless.example.com TEST_VALUE ' . $variant);
 	}
 
 	private function recent(IClient $client, ?LoggerInterface $logger = null): RecentDocuments {
