@@ -103,6 +103,26 @@ class PaperlessRequestException extends RuntimeException {
 	}
 
 	/**
+	 * The failure of a request to Paperless that an error is, or holds as its cause: one of
+	 * the app, or for an error of the HTTP client, which names a code of cURL or is
+	 * Nextcloud's refusal of the address, the one of a request without answer. Null for any
+	 * other error, such as one of the app after Paperless answered.
+	 */
+	public static function within(Throwable $error): ?self {
+		for ($cause = $error; $cause !== null; $cause = $cause->getPrevious()) {
+			if ($cause instanceof self) {
+				return $cause;
+			}
+
+			if ($cause instanceof LocalServerException || preg_match('/\bcURL error \d+\b/', $cause->getMessage()) === 1) {
+				return self::unanswered($error);
+			}
+		}
+
+		return null;
+	}
+
+	/**
 	 * Whether Nextcloud refused the address of a request as one of the local network, maybe
 	 * inside another error, which it would refuse again; not for a name that doesn't
 	 * resolve, which Nextcloud reports with the same exception.

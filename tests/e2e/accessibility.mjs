@@ -130,7 +130,8 @@ async function expectCheckboxes(page, scope, size) {
 }
 
 // On a phone, each problem of the history is a card, each cell holds its text without
-// running into the next one, and the settings fit the width of the screen.
+// running into the next one and beside the name of its column, the error below what to do
+// about it as well, and the settings fit the width of the screen.
 async function expectHistoryCards(page) {
 	const history = await page.locator(SETTINGS_SCOPE).evaluate((root) => ({
 		overflow: root.scrollWidth - root.clientWidth,
@@ -138,10 +139,14 @@ async function expectHistoryCards(page) {
 		crowded: [...root.querySelectorAll('.paperless-unified-search-events td, .paperless-unified-search-summary td')]
 			.filter((cell) => cell.scrollWidth > cell.clientWidth)
 			.map((cell) => cell.textContent.trim()),
+		// How far each error starts from the left of its cell, whose first 5.5em name the column.
+		details: [...root.querySelectorAll('.paperless-unified-search-event-detail')]
+			.map((detail) => detail.getBoundingClientRect().left - detail.closest('td').getBoundingClientRect().left),
 	}))
 	expectEqual(history.overflow <= 0, true, `Settings within the width of a phone, ${history.overflow} pixels wider than it`)
 	expectEqual(history.rows.join(', '), 'block, block', 'Problems of the history as cards on a phone')
 	expectEqual(history.crowded.join(', '), '', 'Cells of the history whose text runs out of them on a phone')
+	expectEqual(history.details.length > 0 && history.details.every((left) => left > 60), true, `Errors beside the name of their column on a phone, at ${history.details.join(', ')} pixels`)
 }
 
 // The history of the problems that run.sh recorded, newest first, and the warning about

@@ -38,6 +38,8 @@
       "ignoreSourceCodeByRegex": [
         // The digits of a marker are the same key of an array as their number.
         "\\$documentId = \\(int\\)\\$digits;",
+        // A version of the API, digits alone, compares with a number as the number it spells.
+        "return \\$known !== null && \\(int\\)\\$known->apiVersion >= self::NEWEST_API \\? self::NEWEST_API : self::OLDEST_API;",
         // A count from the cache is numeric there, and compares with 0 as a number either way.
         "if \\(\\$cache === null \\|\\| !is_numeric\\(\\$count\\) \\|\\| \\(int\\)\\$count <= 0\\) \\{",
         // A limit of digits alone compares with a number as the number that it spells.
@@ -49,20 +51,14 @@
         // A file of no account matches no owner of the set, by null as by '', before anything
         // else reads its owner.
         "\\$owner = \\$archiveOwner !== null \\? \\(string\\)\\$node->getOwner\\(\\)\\?->getUID\\(\\) : '';",
-        // The status goes into the translated text as %s, which writes a number the same way.
-        "\\$status = \\(string\\)\\$exception->status;",
+        // The status goes into the translated text as %s, which writes a number the same way,
+        // and none as nothing.
+        "\\$code = \\(string\\)\\$status;",
         // array_map() calls escape() in the loose mode of PHP's own functions, which turns
         // the number into the same text.
         "\\(string\\)\\$explanation->documentId,",
         // The users go into the log through implode(), which writes a number as the same text.
         "\\$users\\[\\] = \\(string\\)\\$userId;"
-      ]
-    },
-    "Coalesce": {
-      "ignoreSourceCodeByRegex": [
-        // A search that found the start of a next page stops there, before a later page can
-        // fail: at most one of the two gives an offset, whichever comes first.
-        "\\$nextOffset = \\$nextPage\\?->offset \\?\\? \\(\\$failedLater \\? \\$pager->offset : null\\);"
       ]
     },
     "DecrementInteger": {
@@ -143,17 +139,11 @@
         "return \\$file->getOwner\\(\\)\\?->getUID\\(\\) \\?\\? '';"
       ]
     },
-    "NullSafePropertyCall": {
-      "ignoreSourceCodeByRegex": [
-        // ?? reads a property of null as null, without a warning.
-        "'paperless(Api)?Version' => \\$this->paperlessVersion\\?->(version|apiVersion) \\?\\? '',",
-        "\\$nextOffset = \\$nextPage\\?->offset \\?\\? \\(\\$failedLater \\? \\$pager->offset : null\\);"
-      ]
-    },
     "TrueValue": {
       "ignoreSourceCodeByRegex": [
         // The keys of a set are its members, whatever their value: array_keys(), count(),
-        // array_intersect_key() and isset() don't read it.
+        // array_intersect_key(), array_diff_key() and isset() don't read it.
+        "return array_diff_key\\(\\$this->toStored\\(\\), \\['checkedAt' => true\\]\\) !== array_diff_key\\(\\$stored->toStored\\(\\), \\['checkedAt' => true\\]\\);",
         "\\$documentIds\\[\\$documentId\\] = true;",
         "\\$terms\\[\\$line\\] = true;",
         "\\$granted\\[\\$permission\\] = true;",
@@ -167,8 +157,6 @@
       "ignoreSourceCodeByRegex": [
         // The search for each marker goes through them in a loop, whatever their keys.
         ": \\$this->searchEach\\(\\$userFolder, array_values\\(\\$markers\\)\\);",
-        // The search for the files of a user goes through them in a loop, whatever their keys.
-        "return array_values\\(array_intersect\\(\\$documentIds, \\$wanted\\)\\);",
         // Spreading an array with keys of numbers numbers them anew.
         "\\$nodes = \\[\\.\\.\\.\\$nodes, \\.\\.\\.array_values\\(\\$userFolder->search\\(\\$marker\\)\\)\\];",
         // The search for the files of a user goes through the documents in a loop, whatever

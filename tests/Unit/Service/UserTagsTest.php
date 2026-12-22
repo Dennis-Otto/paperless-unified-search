@@ -72,6 +72,14 @@ final class UserTagsTest extends TestCase {
 	}
 
 	/**
+	 * Bytes that aren't UTF-8 spoil only the name that holds them. They failed the pattern of
+	 * the line breaks before, which left no line at all, and so every user met every document.
+	 */
+	public function testBytesThatAreNotUtf8KeepTheLines(): void {
+		self::assertSame(['katja' => ['Katja', 'B?ro'], 'sam' => ['Taxes']], UserTags::parse("katja = Katja, B\xFCro\nsam = Taxes"));
+	}
+
+	/**
 	 * Without a line, as without Paperless Sync, every user meets every document, and
 	 * Paperless is never asked for its tags.
 	 */

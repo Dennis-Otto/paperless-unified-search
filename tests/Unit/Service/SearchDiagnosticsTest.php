@@ -146,6 +146,11 @@ final class SearchDiagnosticsTest extends TestCase {
 			'term error after the words of cURL' => [new RuntimeException('cURL error 56: Recv failure: error, errors'), ['TEST_VALUE'], ['error'], 'RuntimeException', 'cURL error 56: Recv failure: …, errors', 'unreachable'],
 			// A term whose ends are no letters goes wherever it stands, as the token does.
 			'term with ends that are no letters' => [new RuntimeException('Refund (TAX) and x(tax)y'), [], ['(tax)'], 'RuntimeException', 'Refund … and x…y'],
+			// Only a term that begins a word of its own goes: the end of another one stays.
+			'term at the end of a longer word' => [new RuntimeException('Sometimes a downtime, at a time'), ['TEST_VALUE'], ['time'], 'RuntimeException', 'Sometimes a downtime, at a …'],
+			// A token is text, whatever its signs mean in a pattern: a slash would end the
+			// pattern, and a parenthesis or a plus would match something else than itself.
+			'token with the signs of a pattern' => [new RuntimeException('Token a/b+c(d refused, not abbc(d'), ['a/b+c(d'], [], 'RuntimeException', 'Token … refused, not abbc(d'],
 			'no message' => [new RuntimeException(''), ['TEST_VALUE'], [], 'RuntimeException', ''],
 			'long message' => [new RuntimeException(str_repeat('a', 400)), [], [], 'RuntimeException', str_repeat('a', 299) . '…'],
 		];
@@ -186,7 +191,8 @@ final class SearchDiagnosticsTest extends TestCase {
 	/**
 	 * A search whose request to Paperless got no answer, as in an outage, keeps the cause
 	 * that the error of the HTTP client names, also inside another error; an error of the
-	 * files with such a message, or one without a code of cURL, has none (#402).
+	 * files with such a message, or one without a code of cURL, has none (#402). An answer of
+	 * Paperless inside another error keeps its cause and its status.
 	 */
 	public function testAFailedRequestWithoutAnswerKeepsTheCauseOfTheHttpClient(): void {
 		$diagnostics = $this->diagnostics();
@@ -196,14 +202,17 @@ final class SearchDiagnosticsTest extends TestCase {
 		$diagnostics->recordFailure(SearchEvent::STEP_FILES, new RuntimeException('cURL error 28: Operation timed out'), 12, []);
 		$this->now += 60;
 		$diagnostics->recordFailure(SearchEvent::STEP_PAPERLESS, new RuntimeException('Paperless is not configured.'), 1, []);
+		$this->now += 60;
+		$diagnostics->recordFailure(SearchEvent::STEP_PAPERLESS, new RuntimeException('Search failed', 0, PaperlessRequestException::forStatus(502)), 40, []);
 
 		$history = $diagnostics->getHistory();
 		self::assertNotNull($history);
-		self::assertCount(3, $history->events);
-		self::assertSame(RequestFailure::Unreachable, $history->events[2]->reason);
-		self::assertNull($history->events[2]->status);
+		self::assertCount(4, $history->events);
+		self::assertSame(RequestFailure::Unreachable, $history->events[3]->reason);
+		self::assertNull($history->events[3]->status);
+		self::assertNull($history->events[2]->reason);
 		self::assertNull($history->events[1]->reason);
-		self::assertNull($history->events[0]->reason);
+		self::assertSame([RequestFailure::Http, 502], [$history->events[0]->reason, $history->events[0]->status]);
 	}
 
 	public function testARetryIsRecordedAsAProblemOfTheRequestToPaperless(): void {

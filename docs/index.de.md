@@ -132,8 +132,8 @@ Jedes Bild folgt dem hellen oder dunklen Design dieser Website. Wähle eines, um
 </figure>
 
 <figure markdown="span">
-  ![Die Verwaltungseinstellungen von Paperless Unified Search in Nextcloud](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/03-admin-settings.png#only-light){ width="1600" height="1000" }
-  ![Die Verwaltungseinstellungen von Paperless Unified Search in Nextcloud](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/03-admin-settings-dark.png#only-dark){ width="1600" height="1000" }
+  ![Die Verwaltungseinstellungen von Paperless Unified Search in Nextcloud](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/03-admin-settings.png#only-light){ width="1280" height="1515" }
+  ![Die Verwaltungseinstellungen von Paperless Unified Search in Nextcloud](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/03-admin-settings-dark.png#only-dark){ width="1280" height="1515" }
   <figcaption>Die Einstellungen, nur für Administratoren</figcaption>
 </figure>
 

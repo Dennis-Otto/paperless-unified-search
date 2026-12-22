@@ -248,17 +248,25 @@ final class ConfigService {
 	/**
 	 * The warnings about the account of the API token that matter here: without the archives
 	 * of each owner, the search reads no users of Paperless, so that the account may not
-	 * view them says nothing.
+	 * view them says nothing; and an account that may not view tags costs the users whom
+	 * Paperless Sync lets see only the documents with some tags every document, not just
+	 * the results their tags, so the warning says that.
 	 *
 	 * @param list<TokenWarning> $warnings
 	 * @return list<TokenWarning>
 	 */
 	public function shownTokenWarnings(array $warnings): array {
-		if ($this->hasArchivesOfEachOwner()) {
-			return $warnings;
+		$eachOwner = $this->hasArchivesOfEachOwner();
+		$shown = [];
+		foreach ($warnings as $warning) {
+			if ($warning === TokenWarning::HidesTags && UserTags::parse($this->getSyncUserTags()) !== []) {
+				$shown[] = TokenWarning::HidesTagsOfUsers;
+			} elseif ($warning !== TokenWarning::HidesUsers || $eachOwner) {
+				$shown[] = $warning;
+			}
 		}
 
-		return array_values(array_filter($warnings, static fn (TokenWarning $warning): bool => $warning !== TokenWarning::HidesUsers));
+		return $shown;
 	}
 
 	/**
