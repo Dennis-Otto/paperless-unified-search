@@ -120,9 +120,13 @@ if mode == "setupcheck":
     check = checks.get(SETUP_CHECK)
     if check is None:
         fail(f"occ setupchecks has no check of the app: {sorted(checks)!r}")
-    if check.get("severity") != severity or needle not in (check.get("description") or ""):
-        fail(f"Expected a check with the severity {severity} that names {needle!r}, got {check!r}")
+    # The description as Nextcloud shows it, with the name of each of its parameters.
     parameters = check.get("descriptionParameters") or {}
+    description = check.get("description") or ""
+    for placeholder, parameter in parameters.items():
+        description = description.replace(f"{{{placeholder}}}", parameter["name"])
+    if check.get("severity") != severity or needle not in description:
+        fail(f"Expected a check with the severity {severity} that names {needle!r}, got {check!r}")
     link = parameters.get("section", {}).get("link", "")
     if severity != "success" and not link.endswith("/settings/admin/paperless_unified_search"):
         fail(f"The warning doesn't link to the settings of the app: {check!r}")
