@@ -100,8 +100,8 @@ final class CheckTest extends TestCase {
 			"✓ Paperless 3.3.0 (API 10) answers at https://paperless.example.com.\n"
 			. "✓ The account of the API token may change no document, and may view correspondents, document types, tags and notes.\n"
 			. "✓ The archive account is archive.\n"
-			. "! Coverage: 3 of 1,234 Paperless document(s) have a file of the archive account. Without one, among others: 4, 5, 6, 7, 8, 9, 10, 11, 12, 13.\n"
-			. "! 1 document(s) have a file of the archive account, but the account of the API token doesn't see them in Paperless, maybe because they were deleted there.\n"
+			. "! Coverage: 3 of 1,234 Paperless document(s) have a file of the archive account. Without one, among others: 4, 5, 6, 7, 8, 9, 10, 11, 12, 13; --all names each.\n"
+			. "! 1 document(s) have a file of the archive account, but the account of the API token doesn't see them in Paperless, maybe because they were deleted there: 9999.\n"
 			. self::NO_SHARES,
 			$tester->getDisplay(),
 		);
@@ -130,6 +130,29 @@ final class CheckTest extends TestCase {
 		self::assertSame(Command::SUCCESS, $tester->execute([]));
 
 		self::assertStringContainsString("! Coverage: 1 of 11 Paperless document(s) have a file of the archive account. Without one: 2, 3, 4, 5, 6, 7, 8, 9, 10, 11.\n", $tester->getDisplay());
+	}
+
+	/**
+	 * With --all, the check names each document without a file and each file whose document
+	 * Paperless no longer shows, in order, for whoever has to find them.
+	 */
+	public function testNamesEachDocumentWithAll(): void {
+		$this->connected();
+		$this->file('/archive/files/Paperless/Document [P3].pdf');
+		foreach (range(120, 100) as $deleted) {
+			$this->file('/archive/files/Paperless/Deleted [P' . $deleted . '].pdf');
+		}
+		$documents = fn (): IResponse => $this->documents([['id' => 14]], 14, range(14, 1));
+
+		$tester = $this->tester($documents());
+		self::assertSame(Command::SUCCESS, $tester->execute([]));
+		self::assertStringContainsString("Without one, among others: 1, 2, 4, 5, 6, 7, 8, 9, 10, 11; --all names each.\n", $tester->getDisplay());
+		self::assertStringContainsString("! 21 document(s) have a file of the archive account, but the account of the API token doesn't see them in Paperless, maybe because they were deleted there, among others: 100, 101, 102, 103, 104, 105, 106, 107, 108, 109; --all names each.\n", $tester->getDisplay());
+
+		$tester = $this->tester($documents());
+		self::assertSame(Command::SUCCESS, $tester->execute(['--all' => true]));
+		self::assertStringContainsString("Without one: 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14.\n", $tester->getDisplay());
+		self::assertStringContainsString('maybe because they were deleted there: ' . implode(', ', range(100, 120)) . ".\n", $tester->getDisplay());
 	}
 
 	/**
@@ -373,8 +396,9 @@ final class CheckTest extends TestCase {
 	}
 
 	/**
-	 * Without the archives of each owner, the check doesn't name users that the account of
-	 * the token can't view: the search reads none. Only Paperless names them.
+	 * A Paperless that doesn't list the IDs of its documents leaves nothing to compare the
+	 * files of the owners with: the check asks for no owners, names both numbers and says
+	 * that its count leaves out the files of the users, which keeps it from failing.
 	 */
 	public function testCountsDocumentsWithoutNamingThemAlsoForTheArchivesOfEachOwner(): void {
 		$this->connected('');
@@ -408,7 +432,7 @@ final class CheckTest extends TestCase {
 			. "✓ The account of the API token may change no document, and may view correspondents, document types, tags and notes.\n"
 			. "✓ The archive account is archive.\n"
 			. "! Coverage: 0 of 2 Paperless document(s) have a file of the archive account. Without one: 1, 2.\n"
-			. "! 1 document(s) have a file of the archive account, but the account of the API token doesn't see them in Paperless, maybe because they were deleted there.\n"
+			. "! 1 document(s) have a file of the archive account, but the account of the API token doesn't see them in Paperless, maybe because they were deleted there: 9999.\n"
 			. self::NO_SHARES,
 			$tester->getDisplay(),
 		);
