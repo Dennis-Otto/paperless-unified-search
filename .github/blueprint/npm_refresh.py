@@ -30,8 +30,10 @@ main that it needs; and each version that the refresh left as main has it. npm t
 resolves every other package anew, with --before= the cutoff: it keeps what the lock
 file holds without asking the registry, also a version younger than that, and takes for
 each other package the newest version of its range that is a week old, which is no older
-than that of main, a week old as well. npm writes only the lock file and runs no script
-of a package (decision 1399)."""
+than that of main, a week old as well. A package below another one stays only where that
+one stays, and npm runs again on what it wrote until it writes the same, so that every
+package finds what it needs. npm writes only the lock file and runs no script of a
+package (decision 1399)."""
 
 from __future__ import annotations
 
@@ -67,6 +69,9 @@ OWN_UPDATES = ("dependencies", "devDependencies", "optionalDependencies")
 # The space after an operator of a range, such as in ">= 1.2.0", which ends no part.
 OPERATOR = re.compile(r"([<>]=?|=|~|\^)\s+")
 NO_LOCK = "no lock file of npm 7 or newer, with its packages"
+# How often npm writes the lock file at most: once from what the refresh keeps of main,
+# once more for what the first run left out, and once to find it the same (settled()).
+RUNS = 3
 
 
 @dataclass(frozen=True)
@@ -137,7 +142,7 @@ def resolved(packages: Packages, folder: str, name: str) -> str | None:
             return here
         if not folder:
             return None
-        folder = folder.rpartition("/node_modules/")[0]
+        folder = holder(folder)
 
 
 def simple(value: object) -> bool:
@@ -160,6 +165,20 @@ def named(packages: Packages) -> set[str]:
                 there = resolved(packages, folder, name)
                 if there and simple(value):
                     found.add(there)
+    return found
+
+
+def holder(folder: str) -> str:
+    """The folder whose node_modules/ holds a folder of the lock file: a package for one
+    below another package, the root or a workspace for one at their top."""
+    return folder.rpartition("/node_modules/")[0]
+
+
+def held(folder: str) -> set[str]:
+    """A folder and each package that holds it, in turn: where it stays, they stay."""
+    found = {folder}
+    while is_package(folder := holder(folder)):
+        found.add(folder)
     return found
 
 
@@ -225,14 +244,20 @@ def keep(
     )
     folders = {folder for folder in old if folder not in gone} | named(old)
     for folder in young:
-        folders |= needed(old, folder)
-    # A package that another one bundles comes in the tarball of that one, so it stays
-    # where the one that bundles it stays, and nowhere else.
+        for there in needed(old, folder):
+            folders |= held(there)
+    # A package in the node_modules/ of another one is there for that one, so it stays
+    # only where that one stays; npm places anew what a package that it resolves anew
+    # needs. Left behind without it, as the refresh left rolldown 1.4.0 with its bindings
+    # below vite 8.4.2, npm kept some of them and dropped the others, and wrote a lock
+    # file that the CI's npm ci --ignore-scripts refuses (repo-blueprint#1418). A
+    # package that another one bundles comes in the tarball of that one, so it stays
+    # where that one stays, and nowhere else.
     for folder in sorted(old, key=len):
-        if old[folder].get("inBundle"):
+        if is_package(holder(folder)) and holder(folder) not in folders:
             folders.discard(folder)
-            if folder.rpartition("/node_modules/")[0] in folders:
-                folders.add(folder)
+        elif old[folder].get("inBundle"):
+            folders.add(folder)
     return folders, young, unanswered
 
 
@@ -260,12 +285,11 @@ def rebuild(
     }
     path.write_text(json.dumps(start, indent=2) + "\n", encoding="utf-8", newline="\n")
     try:
-        answer = npm(path.parent, week)
-        content = path.read_bytes()
+        content, failure = settled(path, npm, week)
     finally:
         path.write_bytes(written)
-    if answer.returncode:
-        return Rebuilt(name, failure=(answer.stderr or answer.stdout).rstrip())
+    if failure:
+        return Rebuilt(name, failure=failure)
     return Rebuilt(
         name,
         content,
@@ -273,6 +297,29 @@ def rebuild(
         young=tuple(sorted({"@".join(identity(f, old[f])) for f in young})),
         unanswered=unanswered,
     )
+
+
+def settled(path: Path, npm: Npm, week: datetime) -> tuple[bytes, str]:
+    """The lock file that npm writes at path, from versions released before week, run
+    again on what it wrote until it writes the same; or why it wrote none.
+
+    npm checks what a package of the lock file needs only for those that it reaches from
+    the root and those that it places itself; one that it takes from the lock file for a
+    package that it places anew, it takes as it is. When the refresh moved
+    @vitest/mocker and @types/estree, npm placed @vitest/mocker anew, took the
+    estree-walker that it needs as main had it, and left out the @types/estree that
+    estree-walker needs, as the worker of the blueprint of 30 November 2026 showed. In
+    what npm wrote, it reaches every package, so its next run places each one that is
+    missing."""
+    content = b""
+    for _ in range(RUNS):
+        answer = npm(path.parent, week)
+        if answer.returncode:
+            return b"", (answer.stderr or answer.stdout).rstrip()
+        content, last = path.read_bytes(), content
+        if content == last:
+            return content, ""
+    return b"", f"npm wrote another lock file on each of its {RUNS} runs."
 
 
 def write(root: Path, rebuilt: Rebuilt) -> None:

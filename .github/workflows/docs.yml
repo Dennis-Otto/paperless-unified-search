@@ -49,6 +49,9 @@ concurrency:
 env:
   # The GitHub CLI of the jobs sends no telemetry to GitHub.
   GH_TELEMETRY: "false"
+  # A download of npm that stalls ends after 30 seconds, not after the five minutes
+  # of npm's own limit, and starts again (decision 1440).
+  NPM_CONFIG_FETCH_TIMEOUT: "30000"
   # Each call of its API asks for the version of the REST API that the steps are
   # written for (decision 0125).
   API_VERSION_HEADER: "X-GitHub-Api-Version: 2022-11-28"
@@ -262,10 +265,13 @@ jobs:
         timeout-minutes: 5
         with:
           node-version: 24
+      # A second try after one that failed or hung for 90 seconds (decision 1440).
       - name: Set up the accessibility check
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 5
-        run: npm ci --prefix .github/a11y --ignore-scripts --no-audit --no-fund
+        run: |
+          timeout --kill-after=10 90 npm ci --prefix .github/a11y --ignore-scripts --no-audit --no-fund ||
+            npm ci --prefix .github/a11y --ignore-scripts --no-audit --no-fund
       # A pull request opens only the pages that differ from main, which takes a few
       # seconds instead of minutes: it compares with the digest of the commit that it
       # merges into, or else with the newest one, where what main changed since then

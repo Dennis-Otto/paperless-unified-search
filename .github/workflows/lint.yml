@@ -28,6 +28,9 @@ concurrency:
 # The GitHub CLI of the jobs sends no telemetry to GitHub.
 env:
   GH_TELEMETRY: "false"
+  # A download of npm that stalls ends after 30 seconds, not after the five minutes
+  # of npm's own limit, and starts again (decision 1440).
+  NPM_CONFIG_FETCH_TIMEOUT: "30000"
 
 jobs:
   # Every linter in one job, which takes one runner instead of one each: the workflows,
@@ -180,11 +183,13 @@ jobs:
           fi
           if [[ -f .github/biome-package-lock.json ]]; then
             # Outside the checkout, from the lock: each package by its hash, and without
-            # the scripts of any of them.
+            # the scripts of any of them, with a second try after one that failed or
+            # that hung for 90 seconds (decision 1440).
             mkdir "$RUNNER_TEMP/biome"
             cp .github/biome-package.json "$RUNNER_TEMP/biome/package.json"
             cp .github/biome-package-lock.json "$RUNNER_TEMP/biome/package-lock.json"
-            npm ci --prefix "$RUNNER_TEMP/biome" --ignore-scripts --no-audit --no-fund
+            timeout --kill-after=10 90 npm ci --prefix "$RUNNER_TEMP/biome" --ignore-scripts --no-audit --no-fund ||
+              npm ci --prefix "$RUNNER_TEMP/biome" --ignore-scripts --no-audit --no-fund
             biome="$RUNNER_TEMP/biome/node_modules/.bin/biome"
             # The files of the blueprint outside .github/ that this kind of project has:
             # Biome leaves out those of a language that it doesn't check, and Markdown
@@ -206,7 +211,7 @@ jobs:
       - name: Check the issue assistant's set-up
         id: issue-assistant
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
-        uses: Dennis-Otto/issue-assistant@a11722d58851de177412598cc95b0fd4e3d1de73 # v1.19.6
+        uses: Dennis-Otto/issue-assistant@ab44f9824d59181ca91eb3e80d360c6ca18ab9b4 # v1.19.8
         with:
           command: check
       - name: Check the sign-off of every commit
@@ -315,7 +320,9 @@ jobs:
           VALE: jdkato/vale:v3.31.0@sha256:cfeb2c2df4fab5253273d4e12c6528454d15964f9a5bb1e88be586c212316cc5
         run: |
           mapfile -d '' -t files < "$RUNNER_TEMP/documents"
-          npm ci --prefix .github/prose --ignore-scripts --no-audit --no-fund
+          # A second try after one that failed or that hung (decision 1440).
+          timeout --kill-after=10 90 npm ci --prefix .github/prose --ignore-scripts --no-audit --no-fund ||
+            npm ci --prefix .github/prose --ignore-scripts --no-audit --no-fund
           .github/prose/node_modules/.bin/cspell lint --config .github/prose/cspell.json --no-progress \
             --no-summary --no-color --no-must-find-files "${files[@]}" > "$RUNNER_TEMP/spelling.txt" || true
           docker run --rm --volume "$PWD:/docs" --workdir /docs --entrypoint sh "$VALE" \

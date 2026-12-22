@@ -6,8 +6,10 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 composer install
-# The frontend, if the project has one.
+# The frontend, if the project has one. A download that stalls ends after 30 seconds,
+# not after the five minutes of npm's own limit.
 if [[ -f package.json ]]; then
+  export NPM_CONFIG_FETCH_TIMEOUT=30000
   npm ci --ignore-scripts
 fi
 git config core.hooksPath .githooks

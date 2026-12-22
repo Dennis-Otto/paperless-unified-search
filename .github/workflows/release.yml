@@ -1089,6 +1089,10 @@ jobs:
     if: vars.PUBLISH_TO == 'github-action' && !contains(needs.release-please.outputs.tag, '-')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    # The environment holds the private key of the release app; only main may use it.
+    environment:
+      name: release
+      deployment: false
     permissions:
       contents: write
     steps:
@@ -1198,16 +1202,75 @@ jobs:
         with:
           ref: ${{ needs.release-please.outputs.tag }}
           persist-credentials: false
+      # GitHub lets the token of a job move a tag only to a commit whose workflows are
+      # those of the tag before or those of main. A release waits for its build, often
+      # half an hour, and a merge in the meantime that changes a workflow that the
+      # release changed too would leave the major tag behind for good: the token of
+      # the release app, with the permission Workflows, moves it all the same. Without
+      # the release app, the run names what is missing rather than fail at the token;
+      # every workflow has this step, the same but for its variables.
+      - name: Check that the release app is set up
+        id: release-app
+        env:
+          CLIENT_ID: ${{ vars.RELEASE_AUTOMATION_CLIENT_ID }}
+          KEY_SET: ${{ secrets.RELEASE_AUTOMATION_PRIVATE_KEY != '' }}
+          # Who needs the app and for what, what happens without it, and whether the
+          # run fails then.
+          BOT: the release bot
+          TASK: move the major tag with the permission Workflows
+          WITHOUT: the token of the job moves it without, which GitHub refuses once main has changed a workflow that the release changed as well
+          REQUIRED: "false"
+        run: |
+          if [[ -z "$CLIENT_ID" ]]; then
+            missing="names no release app in the variable RELEASE_AUTOMATION_CLIENT_ID"
+          elif [[ "$KEY_SET" != true ]]; then
+            missing="has no private key of its release app in the secret RELEASE_AUTOMATION_PRIVATE_KEY of the environment release"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          level=warning
+          if [[ "$REQUIRED" == true ]]; then
+            level=error
+          fi
+          echo "::$level::This repository $missing, which $BOT needs to $TASK; $WITHOUT."
+          {
+            echo "### ${BOT^} needs the release app of the owner"
+            echo
+            echo "This repository $missing, which $BOT needs to $TASK; $WITHOUT. The release app is a GitHub App of the owner, whose token may do what the token of a job can't: start the checks of a pull request, change a workflow and apply the settings."
+            echo
+            echo "\`python3 .github/blueprint.py app register\` registers the app, sets its private key and opens the pull request that names it in \`.github/repository.toml\`; \`python3 .github/blueprint.py checklist\` shows what is left, such as its installation and the settings. Once they are done, $BOT can $TASK in its next run."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$REQUIRED" == true ]]; then
+            exit 1
+          fi
+      - name: Create a token of the release app
+        id: app
+        if: steps.release-app.outputs.ready == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_AUTOMATION_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_AUTOMATION_PRIVATE_KEY }}
+          # Only the major tag, at a commit that may change a workflow.
+          permission-contents: write
+          permission-workflows: write
       - name: Point the major tag at the release, as users of v1 and the like expect
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.release-please.outputs.tag }}
           MAJOR: v${{ needs.release-please.outputs.major }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -fa "$MAJOR" -m "$TAG" "$TAG^{commit}"
-          git push --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "refs/tags/$MAJOR"
+          status=0
+          git push --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "refs/tags/$MAJOR" 2> "$RUNNER_TEMP/push.txt" || status=$?
+          cat "$RUNNER_TEMP/push.txt" >&2
+          # Only the token of the job lacks the permission Workflows.
+          if ((status != 0)) && grep -qF 'refusing to allow a GitHub App to create or update workflow' "$RUNNER_TEMP/push.txt"; then
+            echo "::error::GitHub refused the token of the job to move $MAJOR to $TAG: main has changed a workflow since the release, which changed it as well, and only a token with the permission Workflows may move the tag then. The next release moves $MAJOR, as does this job, run again once the release app is set up."
+          fi
+          exit "$status"
       - name: Wait until Harden-Runner has removed Docker
         # Harden-Runner removes Docker with apt-get in the background; a job that ends
         # before it finishes hangs in "Cleaning up orphan processes" until its timeout.
