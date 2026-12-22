@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.10.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.9.0...v1.10.0) (2026-12-22)
+
+
+### Features
+
+* **dashboard:** keep New in Paperless current while the dashboard is open ([#613](https://github.com/Dennis-Otto/paperless-unified-search/issues/613)) ([97aeb7d](https://github.com/Dennis-Otto/paperless-unified-search/commit/97aeb7db54809b706b304b2e10c84f3af75250a3))
+
+
+### Bug fixes
+
+* say when users with tags find nothing, and show search problems whole on a phone ([#616](https://github.com/Dennis-Otto/paperless-unified-search/issues/616)) ([ad6bcb1](https://github.com/Dennis-Otto/paperless-unified-search/commit/ad6bcb1efa05014bd6a4819cc5f9e4bcdb7004f1))
+* **search:** Try a search, occ and saved searches follow the rule for similar documents ([#614](https://github.com/Dennis-Otto/paperless-unified-search/issues/614)) ([bf4fe71](https://github.com/Dennis-Otto/paperless-unified-search/commit/bf4fe71c90e1490ee0445314752c210bf88dee10))
+
 ## [1.9.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.8.3...v1.9.0) (2026-12-22)
 
 ### Features
