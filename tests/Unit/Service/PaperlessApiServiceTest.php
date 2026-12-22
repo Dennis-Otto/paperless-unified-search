@@ -36,7 +36,9 @@ use OCP\Security\ICredentialsManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use ReflectionClass;
 use RuntimeException;
+use SensitiveParameter;
 use Throwable;
 use UnexpectedValueException;
 
@@ -2612,9 +2614,6 @@ final class PaperlessApiServiceTest extends TestCase {
 	}
 
 	/**
-	 * The exception of a test of the connection that failed.
-	 */
-	/**
 	 * @return array<string, array{?array{string, string}, string}>
 	 */
 	public static function storedVersions(): array {
@@ -2892,6 +2891,26 @@ final class PaperlessApiServiceTest extends TestCase {
 		self::assertSame($requests, $asked);
 	}
 
+	/**
+	 * Nextcloud logs an exception with the arguments of its trace, where PHP keeps them: the
+	 * token is in none of those of the client, whatever fails.
+	 */
+	public function testNoTraceHoldsTheToken(): void {
+		$sensitive = 0;
+		foreach ((new ReflectionClass(PaperlessApiService::class))->getMethods() as $method) {
+			foreach ($method->getParameters() as $parameter) {
+				if (in_array($parameter->getName(), ['token', 'secrets', 'options'], true)) {
+					self::assertCount(1, $parameter->getAttributes(SensitiveParameter::class), $method->getName() . '() takes $' . $parameter->getName());
+					$sensitive++;
+				}
+			}
+		}
+		self::assertGreaterThan(5, $sensitive);
+	}
+
+	/**
+	 * The exception of a test of the connection that failed.
+	 */
 	private function failedConnectionTest(IClient $client): PaperlessRequestException {
 		try {
 			$this->service($client)->probe('https://paperless.example.com', 'TEST_VALUE', false);

@@ -32,7 +32,8 @@ use Throwable;
  *
  * 1. asks Paperless once which documents are new, by their IDs, and keeps them waiting;
  * 2. looks for the files of the waiting documents in the archive account, which costs
- *    Paperless nothing, and goes no further while none has a file;
+ *    Paperless nothing, and goes no further while none has a file, or while the copy of one
+ *    for a user with tags is still on its way;
  * 3. asks Paperless once per distinct saved search which of those documents it finds,
  *    within a budget of time, and rests when Paperless stops answering;
  * 4. sends each user one notification about those that they asked for and can open, each
@@ -63,6 +64,22 @@ final class NewDocumentAlerts {
 	 * never gets a file, such as one that the rules of Paperless Sync leave out.
 	 */
 	public const LONGEST_WAIT = 2 * 86400;
+
+	/**
+	 * The seconds that a document with a file waits for the copies of it that users with tags
+	 * get (decision 0015): Paperless Sync writes the files of all documents of a run into the
+	 * archive account first, and the copies after them.
+	 */
+	public const LONGEST_COPY_WAIT = 3600;
+
+	/**
+	 * The seconds that the job looks for the document of an ID that Paperless skipped. With
+	 * several workers, Paperless adds documents side by side, each under the ID that it took
+	 * as it began, and lists one only once it is done with it: so the document 413 may appear
+	 * after the job has seen 414. Most skipped IDs belong to no document, as that of a file
+	 * that Paperless failed to add.
+	 */
+	public const LONGEST_MISSING = 3600;
 
 	/**
 	 * How far before the last answer of Paperless the next request looks, in seconds. The
@@ -148,6 +165,9 @@ final class NewDocumentAlerts {
 			$waiting = $this->documentsOf($progress);
 			$documentUsers = $this->documentOwners->of($waiting);
 			$files = $this->filesOfTheArchive($progress, $archiveOwner, $documentUsers);
+			$progress = self::waitingForCopies($progress, $this->withoutTheirCopy($choices, array_keys($files), $waiting, $archiveOwner), $now);
+			// A document whose copies are on their way waits for them, with everyone who asked for it.
+			$files = array_filter($files, static fn (int $id): bool => $now - ($progress->waiting[$id]['arrived'] ?? 0) >= self::LONGEST_COPY_WAIT, ARRAY_FILTER_USE_KEY);
 			$found = $files === [] ? [] : $this->findTerms($choices, array_keys($files));
 			$documents = self::arrived($waiting, $files);
 		} catch (Throwable $error) {
@@ -164,6 +184,7 @@ final class NewDocumentAlerts {
 			$progress->lastSeen,
 			$progress->checkedAt,
 			array_diff_key($progress->waiting, $files),
+			missing: $progress->missing,
 		);
 		if ($next->differsFrom($stored, self::CHECKED_AT_STEP)) {
 			$this->store($next);
@@ -191,17 +212,23 @@ final class NewDocumentAlerts {
 
 	/**
 	 * The progress with the documents that Paperless added since the last run in waiting,
-	 * and without those that waited too long.
+	 * those with an ID above the highest one so far and those of the IDs that it skipped, and
+	 * without those that waited too long.
 	 */
 	private function withNewDocuments(AlertProgress $progress, int $lastSeen, int $now): AlertProgress {
 		$documents = $this->paperlessApi->findNewestDocuments(self::BATCH, gmdate('Y-m-d', $progress->checkedAt - self::MARGIN));
 
 		$highest = $lastSeen;
 		$new = [];
+		$listed = [];
 		foreach ($documents as $document) {
 			/** @psalm-suppress MixedAssignment The ID is checked before use. */
 			$id = $document['id'] ?? null;
-			if (is_int($id) && $id > $lastSeen) {
+			if (!is_int($id)) {
+				continue;
+			}
+			$listed[] = $id;
+			if ($id > $lastSeen || isset($progress->missing[$id])) {
 				/** @psalm-suppress MixedAssignment The title is checked before use. */
 				$title = $document['title'] ?? null;
 				/** @psalm-suppress MixedAssignment The owner is checked before use. */
@@ -219,7 +246,7 @@ final class NewDocumentAlerts {
 
 		$waiting = array_filter(
 			$new + $progress->waiting,
-			static fn (array $document): bool => $now - $document['since'] < self::LONGEST_WAIT,
+			static fn (array $document): bool => $now - ($document['arrived'] ?? $document['since']) < self::LONGEST_WAIT,
 		);
 		krsort($waiting);
 
@@ -229,7 +256,34 @@ final class NewDocumentAlerts {
 			$now,
 			array_slice($waiting, 0, self::MOST_WAITING, true),
 			$progress->failures,
+			missing: self::missingOf($progress, $lastSeen, $highest, $listed, $now),
 		);
+	}
+
+	/**
+	 * The IDs that Paperless skipped and may still list a document of: those between the
+	 * highest one so far and the highest one now without a document in its answer, and those
+	 * of the runs before, each for LONGEST_MISSING. Of an answer as long as one can be, only
+	 * the IDs within it count, since the documents before it get no notification (BATCH).
+	 *
+	 * @param list<int> $listed the IDs of the documents in the answer
+	 * @return array<int, int> the moment that the job first missed each, highest ID first
+	 */
+	private static function missingOf(AlertProgress $progress, int $lastSeen, int $highest, array $listed, int $now): array {
+		$lowest = count($listed) >= self::BATCH ? max($lastSeen, min($listed)) : $lastSeen;
+		$missing = [];
+		for ($id = $highest - 1; $id > $lowest && count($missing) < self::BATCH; $id--) {
+			if (!in_array($id, $listed, true)) {
+				$missing[$id] = $now;
+			}
+		}
+		foreach ($progress->missing as $id => $since) {
+			if (!in_array($id, $listed, true) && $now - $since < self::LONGEST_MISSING) {
+				$missing[$id] = $since;
+			}
+		}
+
+		return array_slice($missing, 0, self::BATCH, true);
 	}
 
 	/**
@@ -313,6 +367,65 @@ final class NewDocumentAlerts {
 		krsort($files);
 
 		return $files;
+	}
+
+	/**
+	 * Those of the documents with a file whose copy a user with tags still lacks: someone who
+	 * asked for notifications, may see the document by its tags and finds no file of it yet.
+	 * Only while the archive account is the target user of Paperless Sync, which then writes
+	 * these copies. A user whose files fail to answer lacks none: that costs only their own
+	 * notification, as notifyUser() has it.
+	 *
+	 * @param array<array-key, AlertChoice> $choices
+	 * @param list<int> $documentIds the documents with a file
+	 * @param list<array<array-key, mixed>> $documents the waiting documents, with their owners
+	 *                                                 and tags
+	 * @return list<int>
+	 */
+	private function withoutTheirCopy(array $choices, array $documentIds, array $documents, string $archiveOwner): array {
+		if ($documentIds === [] || !$this->configService->isSyncArchive()) {
+			return [];
+		}
+
+		$lacking = [];
+		foreach (array_map('strval', array_keys($choices)) as $userId) {
+			if (!$this->userTags->restricts($userId)) {
+				continue;
+			}
+			try {
+				$user = $this->userManager->get($userId);
+				if ($user === null || !$user->isEnabled()) {
+					continue;
+				}
+				[$visibleIds, $documentUsers] = $this->documentOwners->forUser($user, $documentIds, $documents);
+				$files = $this->fileLocator->findAllForUser($user, $visibleIds, $archiveOwner, $documentUsers)->files;
+			} catch (Throwable) {
+				continue;
+			}
+			array_push($lacking, ...array_diff($visibleIds, array_keys($files)));
+		}
+
+		return $lacking;
+	}
+
+	/**
+	 * The progress with the moment that the file of each of these documents arrived, from
+	 * which they wait for the copy of a user, and without that of a document whose copies
+	 * have all come.
+	 *
+	 * @param list<int> $documentIds
+	 */
+	private static function waitingForCopies(AlertProgress $progress, array $documentIds, int $now): AlertProgress {
+		$waiting = $progress->waiting;
+		foreach ($waiting as $id => $document) {
+			if (in_array($id, $documentIds, true)) {
+				$waiting[$id]['arrived'] = $document['arrived'] ?? $now;
+			} else {
+				unset($waiting[$id]['arrived']);
+			}
+		}
+
+		return new AlertProgress($progress->server, $progress->lastSeen, $progress->checkedAt, $waiting, $progress->failures, missing: $progress->missing);
 	}
 
 	/**
@@ -517,7 +630,7 @@ final class NewDocumentAlerts {
 			3 => 2400,
 			default => 3600,
 		};
-		$this->store(new AlertProgress($progress->server, $progress->lastSeen, $progress->checkedAt, $progress->waiting, $failures, $now + $seconds));
+		$this->store(new AlertProgress($progress->server, $progress->lastSeen, $progress->checkedAt, $progress->waiting, $failures, $now + $seconds, $progress->missing));
 		$this->logger->warning('The notifications about new Paperless documents try again in {seconds} seconds ({error})', [
 			'app' => AppConstants::APP_ID,
 			'seconds' => $seconds,

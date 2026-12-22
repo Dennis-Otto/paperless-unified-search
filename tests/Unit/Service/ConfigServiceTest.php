@@ -398,6 +398,51 @@ final class ConfigServiceTest extends TestCase {
 	}
 
 	/**
+	 * A stored token goes only to the server that it was saved for (decision 0003), also when
+	 * the save of another one fails halfway, as when the database goes away before it takes
+	 * the new token: the new server then gets no token, never the one of the server before.
+	 */
+	public function testASaveThatFailsHalfwayNeverLeavesTheTokenOfTheServerBefore(): void {
+		$config = $this->settings([AppConstants::APP_ID . '.paperless_url' => self::STORED_URL]);
+		$token = 'OLD_TEST_VALUE';
+		$credentials = $this->createStub(ICredentialsManager::class);
+		$credentials->method('retrieve')->willReturnCallback(static function () use (&$token): ?string {
+			return $token;
+		});
+		$credentials->method('delete')->willReturnCallback(static function () use (&$token): int {
+			$token = null;
+
+			return 1;
+		});
+		$credentials->method('store')->willThrowException(new RuntimeException('The database is gone.'));
+		$service = $this->service($config, $credentials);
+		self::assertSame('OLD_TEST_VALUE', $service->getToken());
+
+		try {
+			$service->save('https://other.example', 'NEW_TEST_VALUE');
+			self::fail('The save did not fail.');
+		} catch (RuntimeException $error) {
+			self::assertSame('The database is gone.', $error->getMessage());
+		}
+
+		self::assertSame('https://other.example', $config->stored(AppConstants::APP_ID, 'paperless_url'));
+		self::assertSame('', $service->getToken());
+		self::assertSame('', $this->service($config, $credentials)->getToken());
+	}
+
+	/**
+	 * Another address of the same server keeps the token until the new one replaces it.
+	 */
+	public function testASaveForTheSameServerDeletesNoToken(): void {
+		$credentials = $this->createMock(ICredentialsManager::class);
+		$credentials->expects(self::never())->method('delete');
+		$credentials->expects(self::once())->method('store');
+
+		$this->service($this->settings([AppConstants::APP_ID . '.paperless_url' => self::STORED_URL]), $credentials)
+			->save(self::STORED_URL . ':443/paperless', 'NEW_TEST_VALUE');
+	}
+
+	/**
 	 * A save that names no switch sets each to its default: no search of every user
 	 * without the switch of Nextcloud for connected services, and no address of the local
 	 * network, but users may choose to include Paperless in every search of their own.
@@ -1026,12 +1071,6 @@ final class ConfigServiceTest extends TestCase {
 	}
 
 	/**
-	 * The refusal of a setting by $refuse.
-	 *
-	 * @param callable(): mixed $refuse
-	 */
-
-	/**
 	 * @return array<string, array{?bool, array<string, string>, bool}>
 	 */
 	public static function newDocumentAlerts(): array {
@@ -1091,6 +1130,11 @@ final class ConfigServiceTest extends TestCase {
 		return $config;
 	}
 
+	/**
+	 * The refusal of a setting by $refuse.
+	 *
+	 * @param callable(): mixed $refuse
+	 */
 	private function refusal(callable $refuse): InvalidSettingException {
 		try {
 			$refuse();
