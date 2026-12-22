@@ -76,6 +76,9 @@ if mode == "listed":
     # Nextcloud draws the widget from its items, without a script of the app.
     if 2 not in widget.get("item_api_versions", []):
         fail(f"The widget has no items of version 2 of the API: {widget!r}")
+    # Nextcloud asks for them again while the dashboard stays open.
+    if widget.get("reload_interval") != 300:
+        fail(f"Nextcloud doesn't reload the widget every five minutes: {widget!r}")
     buttons = widget.get("buttons")
     if sys.argv[2] == "owner":
         if buttons != []:

@@ -48,7 +48,7 @@ final class ShareOverview {
 		$recipients = [];
 		foreach ($this->shares as $index => $share) {
 			// A public link has no recipient: each link counts on its own.
-			$recipients[$share->kind][$share->kind === ArchiveShare::KIND_LINK ? $index : $share->recipient] = true;
+			$recipients[$share->kind][$share->kind === ArchiveShare::KIND_LINK ? $index : $share->recipientId] = true;
 		}
 
 		$counts = [];

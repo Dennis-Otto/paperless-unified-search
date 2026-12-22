@@ -25,6 +25,7 @@ use OCA\PaperlessUnifiedSearch\Tests\Unit\Files;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\MemoryCache;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Owners;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\Dashboard\IReloadableWidget;
 use OCP\Dashboard\Model\WidgetButton;
 use OCP\Files\File;
 use OCP\Files\Folder;
@@ -49,6 +50,9 @@ final class RecentDocumentsWidgetTest extends TestCase {
 	use Files;
 
 	private const NOW = 1791500000;
+
+	/** What an empty widget says when the files of Nextcloud failed, and Paperless answered. */
+	private const FILES_FAILED = 'Nextcloud could not read the files of the newest Paperless documents.';
 
 	/**
 	 * The newest documents of Paperless, newest first, as it sends them with the fields of
@@ -115,6 +119,17 @@ final class RecentDocumentsWidgetTest extends TestCase {
 		// Nextcloud draws the widget from its items: it loads no script.
 		$widget->load();
 		self::assertSame([], $this->requests);
+	}
+
+	/**
+	 * Nextcloud asks a widget for its items again only when it says after how many seconds: a
+	 * dashboard that stays open shows the documents that Paperless added meanwhile.
+	 */
+	public function testAnOpenDashboardAsksAgainEveryFiveMinutes(): void {
+		$widget = $this->widget($this->paperless());
+
+		self::assertInstanceOf(IReloadableWidget::class, $widget);
+		self::assertSame(300, $widget->getReloadInterval());
 	}
 
 	/**
@@ -572,6 +587,10 @@ final class RecentDocumentsWidgetTest extends TestCase {
 		self::assertCount(1, $this->requests);
 	}
 
+	/**
+	 * Paperless answered, and the files of Nextcloud failed: the widget names them, not
+	 * Paperless, whose administrator would look for a problem that it doesn't have.
+	 */
 	public function testFilesThatFailShowAnEmptyWidgetThatSaysSo(): void {
 		$root = $this->createStub(IRootFolder::class);
 		$root->method('getUserFolder')->willThrowException(new RuntimeException('The storage is not available.'));
@@ -586,7 +605,24 @@ final class RecentDocumentsWidgetTest extends TestCase {
 		$items = $this->widget($this->paperless($this->documents(self::DOCUMENTS)), $logger, $root)->getItemsV2('jamie')->jsonSerialize();
 
 		self::assertSame([], $items['items']);
-		self::assertSame('Paperless can\'t be reached right now.', $items['emptyContentMessage']);
+		self::assertSame(self::FILES_FAILED, $items['emptyContentMessage']);
+	}
+
+	/**
+	 * A file that fails to say whose it is may be one that the user can open: a widget
+	 * without any other document doesn't say that there is none.
+	 */
+	public function testAFileThatFailsToNameItsOwnerLeavesAWidgetThatSaysSo(): void {
+		$broken = $this->createStub(File::class);
+		$broken->method('getName')->willReturn('Electricity invoice [P412].pdf');
+		$broken->method('getPath')->willReturn('/dennis/files/Electricity invoice [P412].pdf');
+		$broken->method('getOwner')->willThrowException(new RuntimeException('The storage is not available.'));
+		$this->visible['dennis'][] = $broken;
+
+		$items = $this->widget($this->paperless($this->documents(self::DOCUMENTS)))->getItemsV2('dennis')->jsonSerialize();
+
+		self::assertSame([], $items['items']);
+		self::assertSame(self::FILES_FAILED, $items['emptyContentMessage']);
 	}
 
 	/**
@@ -639,6 +675,7 @@ final class RecentDocumentsWidgetTest extends TestCase {
 		$items = $this->widget($this->paperless(...$this->answers(self::DOCUMENTS)), $logger)->getItemsV2('jamie')->jsonSerialize();
 
 		self::assertSame([], $items['items']);
+		self::assertSame(self::FILES_FAILED, $items['emptyContentMessage']);
 	}
 
 	/**

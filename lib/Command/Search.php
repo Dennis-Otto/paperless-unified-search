@@ -12,10 +12,10 @@ namespace OCA\PaperlessUnifiedSearch\Command;
 use OCA\PaperlessUnifiedSearch\Exception\PaperlessQueryRejected;
 use OCA\PaperlessUnifiedSearch\Exception\PaperlessRequestException;
 use OCA\PaperlessUnifiedSearch\Model\Explanation;
+use OCA\PaperlessUnifiedSearch\Model\TriedSearch;
 use OCA\PaperlessUnifiedSearch\Model\Verdict;
 use OCA\PaperlessUnifiedSearch\Service\ConfigService;
-use OCA\PaperlessUnifiedSearch\Service\PaperlessApiService;
-use OCA\PaperlessUnifiedSearch\Service\SearchExplainer;
+use OCA\PaperlessUnifiedSearch\Service\SearchTrial;
 use OCA\PaperlessUnifiedSearch\Service\SettingsMessages;
 use OCA\PaperlessUnifiedSearch\Service\UserTags;
 use OCP\IUser;
@@ -27,7 +27,6 @@ use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
-use Throwable;
 
 /**
  * occ paperless_unified_search:search: the search of a user, with the documents that
@@ -60,8 +59,7 @@ final class Search extends Command {
 	/** @psalm-suppress PossiblyUnusedMethod */
 	public function __construct(
 		private ConfigService $configService,
-		private PaperlessApiService $paperlessApi,
-		private SearchExplainer $explainer,
+		private SearchTrial $trial,
 		private IUserManager $userManager,
 		private SettingsMessages $messages,
 		private UserTags $userTags,
@@ -85,6 +83,10 @@ final class Search extends Command {
 				  no file      no file of the archive account carries its marker, such as [P412]
 				  not tagged   Paperless Sync lets the user see only the documents with some tags,
 				               and the document has none of them in Paperless
+
+				A term such as like:[P412] finds the documents similar to document 412 only for a
+				user whom document 412 shows to, as in the search. For anyone else, the command
+				says whether document 412 shows, and with --explain why not.
 				HELP)
 			->addArgument('user', InputArgument::REQUIRED, 'The ID of the Nextcloud account that searches')
 			->addArgument('term', InputArgument::REQUIRED, 'What to search for, as in the search of Nextcloud')
@@ -126,57 +128,41 @@ final class Search extends Command {
 			return self::FAILURE;
 		}
 
+		$explain = $input->getOption('explain') === true;
 		try {
-			$response = $this->paperlessApi->searchDocuments($term, 1, (int)$limit);
+			$tried = $this->trial->run($user, $term, (int)$limit, $archiveOwner, $explain);
 		} catch (PaperlessQueryRejected $rejection) {
 			self::error($output, $rejection->refusesTheDocument()
 				? 'Paperless has no document with this ID that its account may view, so it can\'t find similar ones.'
 				: sprintf('Paperless refused the query (HTTP %d): it can\'t read it in its advanced syntax, as a range of dates that isn\'t complete, such as created:[2026 to.', (int)$rejection->status));
 
 			return self::FAILURE;
-		} catch (Throwable $error) {
+		} catch (PaperlessRequestException $exception) {
 			// An answer of Paperless that isn't the documents, or a request without answer.
-			$exception = $error instanceof PaperlessRequestException ? $error : PaperlessRequestException::unanswered($error);
 			self::requestFailed($output, $this->messages, $exception, [$this->configService->getToken()], [$term]);
 
 			return self::FAILURE;
 		}
 
-		// The explainer leaves out an ID that stands for no document, such as 0, as the
-		// search does.
-		/** @var array<int, string> $titles by document ID, in the order of Paperless */
-		$titles = [];
-		$hits = array_slice($response['results'], 0, (int)$limit);
-		foreach ($hits as $hit) {
-			if (isset($hit['id']) && is_numeric($hit['id'])) {
-				$titles[(int)$hit['id']] = isset($hit['title']) && is_string($hit['title']) ? trim($hit['title']) : '';
-			}
-		}
-
-		$explain = $input->getOption('explain') === true;
-		[$explanations, $fileError] = $explain
-			? $this->explainer->explain($user, array_keys($titles), $archiveOwner, $hits)
-			: $this->explainer->verdicts($user, array_keys($titles), $archiveOwner, $hits);
-
 		if ($input->getOption('json') === true) {
 			$output->writeln((string)json_encode([
 				'user' => $user->getUID(),
 				'term' => $term,
-				'count' => $response['count'],
+				'count' => $tried->count,
 				'documents' => array_map(
-					static fn (Explanation $explanation): array => ['title' => $titles[$explanation->documentId] ?? ''] + $explanation->jsonSerialize(),
-					$explanations,
+					static fn (Explanation $explanation): array => ['title' => $tried->titleOf($explanation->documentId)] + $explanation->jsonSerialize(),
+					$tried->explanations,
 				),
-			], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), OutputInterface::OUTPUT_RAW);
+			] + ($tried->hiddenSource === null ? [] : ['hiddenSource' => $tried->hiddenSource]), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), OutputInterface::OUTPUT_RAW);
 		} else {
-			$this->table($output, $explanations, $titles, $user);
-			$this->summarize($output, $explanations, $response['count'], $term, $user, $archiveOwner, $explain);
+			$this->table($output, $tried, $user);
+			$this->summarize($output, $tried, $term, $user, $archiveOwner, $explain);
 		}
 
-		if ($fileError !== null) {
+		if ($tried->fileError !== null) {
 			self::errors($output)->writeln(OutputFormatter::escape(sprintf(
 				'Nextcloud failed to read a file (%s), so a document without a file above may have one.',
-				$fileError::class,
+				$tried->fileError::class,
 			)));
 		}
 
@@ -184,10 +170,11 @@ final class Search extends Command {
 	}
 
 	/**
-	 * @param list<Explanation> $explanations
-	 * @param array<int, string> $titles
+	 * The documents of the search, or the one that a term such as like:412 names when it
+	 * doesn't show to the user, who then finds none.
 	 */
-	private function table(OutputInterface $output, array $explanations, array $titles, IUser $user): void {
+	private function table(OutputInterface $output, TriedSearch $tried, IUser $user): void {
+		$explanations = self::explanationsOf($tried);
 		if ($explanations === []) {
 			return;
 		}
@@ -197,7 +184,7 @@ final class Search extends Command {
 		foreach ($explanations as $explanation) {
 			$table->addRow(array_map([OutputFormatter::class, 'escape'], [
 				(string)$explanation->documentId,
-				$titles[$explanation->documentId] ?? '',
+				$tried->titleOf($explanation->documentId),
 				self::LABELS[$explanation->verdict->value],
 				$this->fileOf($explanation, $user),
 			]));
@@ -219,18 +206,32 @@ final class Search extends Command {
 	}
 
 	/**
-	 * @param list<Explanation> $explanations
+	 * @return list<Explanation>
 	 */
-	private function summarize(OutputInterface $output, array $explanations, int $count, string $term, IUser $user, string $archiveOwner, bool $explained): void {
+	private static function explanationsOf(TriedSearch $tried): array {
+		return $tried->hiddenSource === null ? $tried->explanations : [$tried->hiddenSource];
+	}
+
+	private function summarize(OutputInterface $output, TriedSearch $tried, string $term, IUser $user, string $archiveOwner, bool $explained): void {
+		$explanations = self::explanationsOf($tried);
 		$shown = count(array_filter($explanations, static fn (Explanation $explanation): bool => $explanation->verdict === Verdict::Shown));
-		$output->writeln(OutputFormatter::escape(sprintf(
-			'Paperless found %d document(s) for "%s"; %d of the %d above show to %s.',
-			$count,
-			$term,
-			$shown,
-			count($explanations),
-			$user->getUID(),
-		)));
+		$output->writeln(OutputFormatter::escape(match (true) {
+			$tried->hiddenSource !== null => sprintf(
+				'"%1$s" finds nothing for %2$s: the documents similar to one tell something about it, so they show only to a user whom that document shows to as well, and document %3$d doesn\'t show to %2$s.',
+				$term,
+				$user->getUID(),
+				$tried->hiddenSource->documentId,
+			),
+			$tried->count === 0 && $explanations === [] => sprintf('Paperless found no document for "%s".', $term),
+			default => sprintf(
+				'Paperless found %d document(s) for "%s"; %d of the %d above show to %s.',
+				$tried->count,
+				$term,
+				$shown,
+				count($explanations),
+				$user->getUID(),
+			),
+		}));
 		if ($shown === count($explanations)) {
 			return;
 		}
@@ -238,7 +239,7 @@ final class Search extends Command {
 		if ($explained) {
 			$this->explainTheOthers($output, $explanations, $user, $archiveOwner);
 		} else {
-			$output->writeln('Add --explain to see why the others don\'t.');
+			$output->writeln($tried->hiddenSource === null ? 'Add --explain to see why the others don\'t.' : 'Add --explain to see why it doesn\'t.');
 		}
 	}
 

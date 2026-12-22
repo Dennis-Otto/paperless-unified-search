@@ -12,6 +12,10 @@ argument:
   try USER ID=VERDICT ...         the answer of Try a search of the settings page: the
                                   documents of USER with these verdicts, in this order,
                                   each with its ID, title and verdict and nothing more
+  hidden-source ID=VERDICT        the JSON of the same command, or the answer of Try a
+                                  search, for a term such as like:610 whose document 610
+                                  doesn't show to the user: no document, and this one with
+                                  its verdict
   setupcheck SEVERITY TEXT [DOC]  the JSON of occ setupchecks: the check of the app has
                                   this severity, its description holds the text, and it
                                   links this page of the documentation, or none
@@ -114,15 +118,26 @@ if mode == "try":
             fail(f"Try a search tells more of a document than its ID, title, tags and verdict: {item!r}")
     sys.exit(0)
 
+if mode == "hidden-source":
+    document, verdict = sys.argv[2].split("=", 1)
+    source = payload.get("hiddenSource") or {}
+    if payload.get("documents") != [] or payload.get("count") != 0 or (str(source.get("id")), source.get("verdict")) != (document, verdict):
+        fail(f"Expected no document but the hidden one {document} with the verdict {verdict}, got {payload!r}")
+    sys.exit(0)
+
 if mode == "setupcheck":
     severity, needle, doc = sys.argv[2], sys.argv[3], (sys.argv[4:] or [None])[0]
     checks = {name: check for category in payload.values() for name, check in category.items()}
     check = checks.get(SETUP_CHECK)
     if check is None:
         fail(f"occ setupchecks has no check of the app: {sorted(checks)!r}")
-    if check.get("severity") != severity or needle not in (check.get("description") or ""):
-        fail(f"Expected a check with the severity {severity} that names {needle!r}, got {check!r}")
+    # The description as Nextcloud shows it, with the name of each of its parameters.
     parameters = check.get("descriptionParameters") or {}
+    description = check.get("description") or ""
+    for placeholder, parameter in parameters.items():
+        description = description.replace(f"{{{placeholder}}}", parameter["name"])
+    if check.get("severity") != severity or needle not in description:
+        fail(f"Expected a check with the severity {severity} that names {needle!r}, got {check!r}")
     link = parameters.get("section", {}).get("link", "")
     if severity != "success" and not link.endswith("/settings/admin/paperless_unified_search"):
         fail(f"The warning doesn't link to the settings of the app: {check!r}")

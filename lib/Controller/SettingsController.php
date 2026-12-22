@@ -22,7 +22,7 @@ use OCA\PaperlessUnifiedSearch\Service\PaperlessApiService;
 use OCA\PaperlessUnifiedSearch\Service\PaperlessNames;
 use OCA\PaperlessUnifiedSearch\Service\SearchAccountSetup;
 use OCA\PaperlessUnifiedSearch\Service\SearchDiagnostics;
-use OCA\PaperlessUnifiedSearch\Service\SearchExplainer;
+use OCA\PaperlessUnifiedSearch\Service\SearchTrial;
 use OCA\PaperlessUnifiedSearch\Service\SettingsMessages;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -72,7 +72,7 @@ final class SettingsController extends Controller {
 		private SettingsMessages $messages,
 		private IL10N $l10n,
 		private LoggerInterface $logger,
-		private SearchExplainer $explainer,
+		private SearchTrial $trial,
 		private IUserManager $userManager,
 		private IUserSession $userSession,
 		private IEventDispatcher $events,
@@ -253,7 +253,9 @@ final class SettingsController extends Controller {
 	 * whom, without the term. The names of the tags only add to the answer, as they do to a
 	 * result: without them, the answer holds no tags. It also says whether Paperless Sync
 	 * gives each user an archive of their own, whose documents show as files of no archive
-	 * account, so that the page can say why.
+	 * account, so that the page can say why. For a term such as like:412 whose document 412
+	 * doesn't show to the user, who then finds nothing, the answer has no documents and
+	 * names that one with its verdict in hiddenSource.
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings/try')]
 	public function trySearch(string $term = '', string $user = ''): JSONResponse {
@@ -289,67 +291,36 @@ final class SettingsController extends Controller {
 			['admin' => $admin, 'user' => $account->getUID()],
 		));
 		try {
-			$response = $this->paperlessApi->searchDocuments($term, 1, self::TRY_LIMIT);
+			$tried = $this->trial->run($account, $term, self::TRY_LIMIT, $archiveOwner);
 		} catch (PaperlessQueryRejected $rejection) {
 			return $rejection->refusesTheDocument()
 				? $this->refusal($this->l10n->t('Paperless has no document with this ID that its account may view, so it can\'t find similar ones. Correct the term and try again.'), 'unknown_document')
 				: $this->refusal($this->l10n->t('Paperless can\'t read this term in its advanced syntax, such as a range of dates that isn\'t complete like created:[2026 to. Correct the term and try again.'), 'query_rejected');
 		} catch (PaperlessRequestException $exception) {
 			return $this->refusal($this->messages->forFailure($exception), $exception->reason->value);
-		} catch (Throwable $error) {
-			$exception = PaperlessRequestException::unanswered($error);
-
-			return $this->refusal($this->messages->forFailure($exception), $exception->reason->value);
 		}
 
-		$hits = self::hitsOf($response['results']);
-		[$explanations, $fileError] = $this->explainer->explain($account, array_keys($hits), $archiveOwner, $hits);
-		$names = $this->names->of($hits, PaperlessNames::TAGS);
+		$names = $this->names->of($tried->hits, PaperlessNames::TAGS);
 
 		return new JSONResponse([
 			'user' => $account->getUID(),
 			'archiveAccount' => $archiveOwner,
-			'count' => $response['count'],
+			'count' => $tried->count,
 			'documents' => array_map(
 				static fn (Explanation $explanation): array => [
 					'id' => $explanation->documentId,
-					'title' => self::titleOf($hits[$explanation->documentId] ?? []),
-					'tags' => PaperlessNames::namesOf($hits[$explanation->documentId] ?? [], 'tags', $names),
+					'title' => $tried->titleOf($explanation->documentId),
+					'tags' => PaperlessNames::namesOf($tried->hits[$explanation->documentId] ?? [], 'tags', $names),
 					'verdict' => $explanation->verdict->value,
 				],
-				$explanations,
+				$tried->explanations,
 			),
-			'fileError' => $fileError !== null,
+			'fileError' => $tried->fileError !== null,
 			// A document of a user's own archive of Paperless Sync is no file of the archive account.
 			'perUserArchives' => $this->configService->hasPerUserArchives(),
-		]);
-	}
-
-	/**
-	 * The documents that Paperless found, by their IDs, in its order: the first ones of its
-	 * ranking, each as it first sent it. The explainer leaves out an ID below 1, which no
-	 * document has.
-	 *
-	 * @param list<array<array-key, mixed>> $results
-	 * @return array<int, array<array-key, mixed>>
-	 */
-	private static function hitsOf(array $results): array {
-		$hits = [];
-		foreach (array_slice($results, 0, self::TRY_LIMIT) as $hit) {
-			$id = filter_var($hit['id'] ?? null, FILTER_VALIDATE_INT);
-			if ($id !== false) {
-				$hits[$id] ??= $hit;
-			}
-		}
-
-		return $hits;
-	}
-
-	/**
-	 * @param array<array-key, mixed> $hit
-	 */
-	private static function titleOf(array $hit): string {
-		return isset($hit['title']) && is_string($hit['title']) ? trim($hit['title']) : '';
+		] + ($tried->hiddenSource === null ? [] : [
+			'hiddenSource' => ['id' => $tried->hiddenSource->documentId, 'verdict' => $tried->hiddenSource->verdict->value],
+		]));
 	}
 
 	/**
