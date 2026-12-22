@@ -92,7 +92,7 @@ final class PaperlessSetupCheck implements ISetupCheck {
 		$shares = $this->archiveShares->of($archiveOwner);
 		$writable = array_unique(array_map(static fn (ArchiveShare $share): string => $share->path, $shares->writable()));
 		if ($writable !== []) {
-			return $this->warning($this->l10n->t('The archive account %1$s shares %2$s with write permission, so whoever may write there can give a file the marker of any document. Share the archive read-only: {section} lists each share.', [$archiveOwner, implode(', ', $writable)]));
+			return $this->warning($this->l10n->t('The archive account %1$s shares %2$s with write permission, so whoever may write there can give a file the marker of any document. Share the archive read-only: {section} list each share.', [$archiveOwner, implode(', ', $writable)]));
 		}
 
 		// The search shows the documents of the archive account, so these come after every

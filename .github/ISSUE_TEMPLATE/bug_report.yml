@@ -37,9 +37,12 @@ body:
       label: Area
       options:
         - Administration settings or connection test
+        - Personal settings or notifications
         - Search results
+        - Smart picker, dashboard or similar documents in Files
         - Matching synchronized files
         - Opening a result in the browser or the mobile apps
+        - occ commands
         - Documentation
         - Other
     validations:
@@ -48,7 +51,8 @@ body:
     id: app_version
     attributes:
       label: App version
-      placeholder: "0.1.10"
+      description: Apps → Active apps → Paperless Unified Search.
+      placeholder: "1.8.3"
     validations:
       required: true
   - type: input
@@ -56,32 +60,40 @@ body:
     attributes:
       label: Nextcloud version
       description: Administration settings → Overview.
-      placeholder: "34.0.4"
+      placeholder: "35.0.4"
     validations:
       required: true
   - type: input
     id: php_version
     attributes:
       label: PHP version
-      placeholder: "8.3"
+      placeholder: "8.4"
   - type: input
     id: paperless_version
     attributes:
       label: Paperless-ngx version
-      placeholder: "2.18.0"
+      placeholder: "3.6.3"
   - type: dropdown
     id: search_mode
     attributes:
       label: How does the search reach Paperless?
       options:
         - Search connected services (switch in the search)
-        - Trusted-service option (always included)
+        - Always search my Paperless documents (personal settings)
+        - Always include Paperless in global search (administration settings)
+        - Another way, such as the smart picker, the dashboard, a notification or the menu of a file
         - I don't know
+  - type: textarea
+    id: check
+    attributes:
+      label: Check of the setup
+      description: What `occ paperless_unified_search:check` prints, if you can run occ on the server. It tests the connection, the API token, the archive account and its shares, and names the cause of most problems. Replace the URL and the names of accounts.
+      render: text
   - type: textarea
     id: logs
     attributes:
       label: Log lines
-      description: Relevant lines of the Nextcloud log (Administration settings → Logging), without tokens and private URLs.
+      description: Relevant lines of the Nextcloud log (Administration settings → Logging) and of *Search problems* in the settings of the app, without tokens and private URLs.
       render: text
   - type: checkboxes
     id: checks

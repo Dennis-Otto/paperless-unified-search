@@ -176,7 +176,7 @@ final class PaperlessSetupCheckTest extends TestCase {
 					$test->share(IShare::TYPE_GROUP, 'staff', '/Paperless', Constants::PERMISSION_READ | Constants::PERMISSION_UPDATE);
 					$test->share(IShare::TYPE_LINK, 'token', '/Inbox', Constants::PERMISSION_CREATE);
 				},
-				'T:The archive account archive shares /Inbox, /Paperless with write permission, so whoever may write there can give a file the marker of any document. Share the archive read-only: {section} lists each share.',
+				'T:The archive account archive shares /Inbox, /Paperless with write permission, so whoever may write there can give a file the marker of any document. Share the archive read-only: {section} list each share.',
 			],
 			// The search works with such a token, so this warning comes after the others.
 			'a token that may change documents and may not view correspondents' => [

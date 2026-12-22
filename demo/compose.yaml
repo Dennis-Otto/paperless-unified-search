@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # The demo of Paperless Unified Search: a real Paperless-ngx with Redis, and a real
-# Nextcloud on PostgreSQL with its background jobs, this app from the checkout and
-# Paperless Sync from the App Store. seed.sh starts it and fills it; README.md says what to try. Both web
-# interfaces listen on 127.0.0.1 alone, so nobody else on the network reaches them.
+# Nextcloud on PostgreSQL with its background jobs, and this app from the checkout.
+# seed.sh starts it, installs a pinned release of Paperless Sync and fills it; README.md
+# says what to try. Both web interfaces listen on 127.0.0.1 alone, so nobody else on the
+# network reaches them.
 #
 #   bash demo/seed.sh                                     # start it, and fill it once
 #   docker compose -f demo/compose.yaml down --volumes    # remove it with all its data
@@ -34,11 +35,12 @@ services:
       POSTGRES_DB: nextcloud
       POSTGRES_USER: nextcloud
       POSTGRES_PASSWORD: ${NEXTCLOUD_DATABASE_PASSWORD:?run bash demo/seed.sh, which generates demo/.env}
-    # PostgreSQL 18 keeps its data in a folder of its major version below
-    # /var/lib/postgresql, such as 18/docker, and refuses to start with a volume at
-    # /var/lib/postgresql/data, where the images before 18 kept it. The data of an
-    # earlier major version can't be read by the next: remove a demo of PostgreSQL 17
-    # with its data first (docker compose -f demo/compose.yaml down --volumes).
+    # Since version 18, the image keeps its data in a folder of its major version below
+    # /var/lib/postgresql, such as 19/docker, and refuses to start with a volume at
+    # /var/lib/postgresql/data, where the images before 18 kept it. A major version
+    # can't read the data of an earlier one, and starts with an empty database instead:
+    # remove a demo of an earlier major version with its data first
+    # (docker compose -f demo/compose.yaml down --volumes).
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
