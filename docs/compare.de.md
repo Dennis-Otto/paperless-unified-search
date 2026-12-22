@@ -4,9 +4,9 @@ description: "Wie sich Paperless Unified Search mit Full text search und Elastic
 
 # Vergleich
 
-[← README](https://github.com/Dennis-Otto/paperless-unified-search) · [Einrichten](configure.de.md) · [Architecture](architecture.md) · [Roadmap](roadmap.de.md)
+[← README](https://github.com/Dennis-Otto/paperless-unified-search) · [Einrichten](configure.de.md) · [Architektur](architecture.md) · [Roadmap](roadmap.de.md)
 
-Paperless-ngx erkennt den Text jedes Dokuments und führt einen Index seiner Wörter. Zwei Wege bringen das in die Suche von Nextcloud: den Index von Paperless fragen, wie es Paperless Unified Search tut, oder Nextcloud einen zweiten Index der synchronisierten Dateien aufbauen lassen. Diese Seite vergleicht die beiden und jede App, die einen davon geht, Stand Oktober 2026, nach den Beschreibungen der Apps im Nextcloud App Store und ihrer Dokumentation. Eine Korrektur ist als [Issue](https://github.com/Dennis-Otto/paperless-unified-search/issues) willkommen.
+Paperless-ngx erkennt den Text jedes Dokuments und führt einen Index seiner Wörter. Zwei Wege bringen das in die Suche von Nextcloud: den Index von Paperless fragen, wie es Paperless Unified Search tut, oder Nextcloud einen zweiten Index der synchronisierten Dateien aufbauen lassen. Diese Seite vergleicht die beiden und jede App, die einen davon geht, Stand Dezember 2026, nach den Beschreibungen der Apps im Nextcloud App Store und ihrer Dokumentation. Eine Korrektur ist als [Issue](https://github.com/Dennis-Otto/paperless-unified-search/issues) willkommen.
 
 ## Ein Index oder zwei
 
@@ -35,7 +35,7 @@ Sie brauchen einen Elasticsearch-Server, mit eigenem Arbeitsspeicher, eigenen Up
 
 ### Die Paperless integration
 
-Die App [Paperless](https://apps.nextcloud.com/apps/integration_paperless) von Nextcloud fügt Dateien eine Aktion hinzu, die eine Datei zu Paperless hochlädt. Sie hat keine Suche: [Ihr Issue #10](https://github.com/nextcloud/integration_paperless/issues/10) wünscht sich genau das, was Paperless Unified Search tut. Ihr neuestes Release unterstützt Nextcloud 28 bis 32. [Paperless Sync](https://github.com/Dennis-Otto/paperless-sync) lädt Dateien ebenfalls zu Paperless hoch, aus einem Eingangsordner in Nextcloud.
+Die App [Paperless](https://apps.nextcloud.com/apps/integration_paperless) von Nextcloud fügt Dateien eine Aktion hinzu, die eine Datei zu Paperless hochlädt. Sie hat keine Suche: [Ihr Issue #10](https://github.com/nextcloud/integration_paperless/issues/10) wünscht sich genau das, was Paperless Unified Search tut. [Paperless Sync](https://github.com/Dennis-Otto/paperless-sync) lädt Dateien ebenfalls zu Paperless hoch, aus einem Eingangsordner in Nextcloud.
 
 ### Context Chat
 

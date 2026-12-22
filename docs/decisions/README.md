@@ -6,7 +6,7 @@ description: "The decisions that shape Paperless Unified Search, each with its r
 
 The decisions that shape this project, each with its reasons, so that a later change can see why things are as they are. A decision that changes an earlier one gets a new record, and the earlier one says which record replaces it.
 
-Copy [the template](0000-template.md) to the next free number, replace the description at its top with the decision and its reason in one sentence, which search engines and shared links show, and describe the decision in the pull request that makes it.
+Copy [the template](0000-template.md) to a file named after the number of your pull request, or of the issue that it fixes, such as `0312-the-oldest-supported-release.md`, as [CONTRIBUTING.md](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/CONTRIBUTING.md#records-of-decisions) describes. Replace the description at its top with the decision and its reason in one sentence, which search engines and shared links show. The release adds the row to this table.
 
 | Record | Decision | Status |
 | --- | --- | --- |

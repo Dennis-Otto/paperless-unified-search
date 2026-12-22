@@ -33,7 +33,7 @@ A Nextcloud app that brings the OCR and full-text search of Paperless-ngx into N
 
 --8<-- "README.md:two-apps"
 
-Paperless Sync is the companion, not a must: [any synchronization](configure.md#works-with-any-synchronization) that writes the files with their marker into the archive account works as well, Paperless-ngx's own file names included.
+Paperless Sync is the companion, not a must: [any synchronization](configure.md#works-with-any-synchronization) that writes the files with their marker into the archive account works as well, Paperless-ngx's own file names included. [What it needs](install.md#what-it-needs) names the versions of Nextcloud and Paperless-ngx.
 
 ## What it does
 
@@ -63,17 +63,17 @@ Paperless Sync is the companion, not a must: [any synchronization](configure.md#
 
     A result appears only if the searching user can open the matching file of the archive account: the archive account itself, or a user it shared the file with.
 
-- :material-link-variant:{ .lg .middle } **Stable document markers**
+- :material-bell-outline:{ .lg .middle } **New documents come to you**
 
     ---
 
-    Documents are matched to files by the marker `[P<ID>]` in the file name, such as `[P123]`, which [Paperless Sync](https://github.com/Dennis-Otto/paperless-sync) writes. Documents without such a file stay out of the search.
+    The dashboard lists the documents that Paperless added last and that you can open, and a notification tells you about those that your saved searches find. [How](usage.md#on-the-dashboard)
 
 - :material-toggle-switch-outline:{ .lg .middle } **Search terms under control**
 
     ---
 
-    By default, search terms reach Paperless only when the user switches on **Search connected services**, picks **Paperless documents** in the smart picker or asks the search API for Paperless documents. Administrators can trust their Paperless server to include it in every search.
+    By default, search terms reach Paperless only when the user switches on **Search connected services**, picks **Paperless documents** in the smart picker or asks the search API for Paperless documents. A user can include Paperless in all their own searches, and administrators can trust their Paperless server to include it in every search.
 
 - :material-console:{ .lg .middle } **Set up and explained by occ**
 

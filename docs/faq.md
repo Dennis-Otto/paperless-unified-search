@@ -36,7 +36,7 @@ No, only those whose files they can open, as any user. Being an administrator op
 
 ## Do the search terms go to Paperless?
 
-Only when the user asks for it: with **Search connected services** switched on, after choosing **Paperless documents** in the smart picker, or when a script asks for this search through the API. An administrator can also trust Paperless with **Always include Paperless in global search**; then every term of every search goes to Paperless. The terms travel from the Nextcloud server to Paperless, never from the browser, and the app logs none of them.
+Only when someone chose it. A user switches on **Search connected services**, picks **Paperless documents** in the smart picker, selects **Always search my Paperless documents** in the personal settings, or saves searches for notifications there. A script asks for this search through the API. Or an administrator trusts Paperless with **Always include Paperless in global search**, and then every term of every search goes there. The terms travel from the Nextcloud server to Paperless, never from the browser, and the app logs none of them.
 
 ## Can I use the API token of my own Paperless account?
 
@@ -64,15 +64,23 @@ A notification goes out only once the file of the document has reached the archi
 
 ## Can I find the documents similar to one?
 
-Yes, with the marker of its file, as Paperless does with **More like this**: search for `like:[P412]` in the global search, in the smart picker or through the API, and you see the documents most similar to that one whose files you can open, such as the other letters of a case. It needs a file of that document too, which you can open: for a document that you may not see, it finds nothing. [Search like in Paperless](usage.md#search-like-in-paperless) has the details, and the fields of Paperless's search that users ask for most.
+Yes. In Files, open the menu of a document's file and select **Find similar documents in Paperless**. Or search for `like:[P412]`, with the marker of its file, in the global search, in the smart picker or through the API, as **More like this** does in Paperless. You see the documents most similar to that one whose files you can open, such as the other letters of a case. It needs a file of that document too, which you can open: for a document that you may not see, it finds nothing. [Find similar documents](usage.md#find-similar-documents) has the details.
 
 ## Why does a common word find none of my documents, when a precise one does?
 
-Paperless ranks every document that matches a term, also those of others whose files you can't open, and the app goes through that ranking until it has a page of results: through up to 20 pages of 25 documents, 500, while it has found none of yours yet, and through up to 4 once it has, within 3 seconds. When more documents of others rank in front of yours, as for a word such as *invoice* in a large archive of which you see a small part, such as your own documents or a shared folder, the search ends before it reaches yours and shows no Paperless results, although you have such documents. A more precise term, such as one with the name of the correspondent, or the date filter brings your documents into reach. The search tells you nothing about the documents that you can't open, so it doesn't say that it stopped early either ([decision 0017](decisions/0017-search-further-while-a-page-has-no-result.md)).
+Paperless ranks every document that matches a term, also those of others whose files you can't open, and the app goes through that ranking until it has a page of results: through up to 500 documents while it has found none of yours yet, and through up to 100 once it has, within 3 seconds. When more documents of others rank in front of yours, as for a word such as *invoice* in a large archive of which you see a small part, the search ends before it reaches yours and shows no Paperless results.
+
+A more precise term, such as one with the name of the correspondent, or the date filter brings your documents into reach. The search tells you nothing about the documents that you can't open, so it doesn't say that it stopped early either ([decision 0017](decisions/0017-search-further-while-a-page-has-no-result.md)).
 
 ## How much load does it put on Paperless?
 
-The dashboard widget asks Paperless for its 25 newest documents at most once a minute, for all users together, given a memory cache, as Nextcloud recommends; for a user who can open too few of them, for the next 25, up to the 100 newest, and for the 25 newest of the user's own user of Paperless, each once a minute as well and within 5 seconds. A dashboard that stays open asks for them again every five minutes. Beyond that, Paperless gets requests only from the searches that ask it: with **Search connected services** switched on, from the smart picker or the API, from every search of a user who chose **Always search my Paperless documents**, and from every search when **Always include Paperless in global search** is on. Nextcloud's search waits until the typing pauses before it asks. For each page of results, the app asks Paperless for 25 documents, and only for the fields that a result shows, not the OCR text of each document; to fill a page whose first documents the user can't open, it asks for up to 3 more pages, or up to 19 more while it has found no result yet, within 3 seconds. Paperless 3 gets a query in its syntax that it can't parse yet, as one still being typed, once more in its simple mode. A request that couldn't connect gets a second try; one that waited in vain for a Paperless that hangs isn't sent again. While someone asks for notifications about new documents, a background job asks once every five minutes which documents are new, in a short request, and only for a document whose file has arrived once per distinct saved search, and no further after three saved searches in a row without an answer, or a minute after the first without one.
+Little:
+
+- **A search** asks for 25 documents at a time, and only for the fields that a result shows, not the text of each document. To fill a page whose first documents the user can't open, it asks for up to 3 more pages, or up to 19 more while it has found no result yet, within 3 seconds. Nextcloud searches only when the typing pauses, and only the searches that [include Paperless](#do-the-search-terms-go-to-paperless) ask it.
+- **A second try** goes only to a request that couldn't connect, never to one that waited in vain for a Paperless that hangs. Paperless 3 gets a query that it can't parse yet, as one still being typed, once more in its simple mode.
+- **The dashboard** asks for the 25 newest documents at most once a minute, for all users together, given a memory cache, as Nextcloud recommends. For a user who can open too few of them, it asks for the next 25, up to the 100 newest, and for the 25 newest of the user's own user of Paperless, each once a minute as well. A dashboard that stays open asks for them again every five minutes.
+- **The notifications,** while someone asks for them, take one short request every five minutes for the new documents, and once per distinct saved search only for a document whose file has arrived.
+- **A Paperless that is down** gets a request of the search at most every 30 seconds, not one for every keystroke ([decision 0018](decisions/0018-rest-the-search-after-a-request-without-answer.md)).
 
 ## Does it search the documents in the inbox of Paperless?
 
@@ -84,7 +92,7 @@ No. The settings hold one Paperless, for all users of the Nextcloud. Its account
 
 ## Which languages does it speak?
 
-English, German, French, Spanish, Dutch, Simplified Chinese and Traditional Chinese as written in Taiwan, as the language of the account says: German with *du* or with *Sie*, French with *vous*, Spanish with *tú*, Dutch with *je* and Chinese with *您*, and English in every other language. The search finds documents in every language that Paperless recognizes, since Paperless searches their text. [Languages](configure.md#languages) has the details, and [Translate](translate.md) shows how to correct a translation or add a language.
+English, German, French, Spanish, Dutch, Simplified Chinese and Traditional Chinese as written in Taiwan, as the language of the account says: German with *du* or with *Sie*, French with *vous*, Spanish with *tú*, Dutch with *je* and Chinese with *您*, and English in every other language. The search finds documents in every language that Paperless recognizes, since Paperless searches their text. [Languages](configure.md#languages) has the details, and [Translate](translate.md) shows how to correct a translation or add a language. This website is in English and, except for the pages of the project, in German.
 
 ## Which versions of Nextcloud and Paperless does it support?
 

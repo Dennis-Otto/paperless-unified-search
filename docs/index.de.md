@@ -33,7 +33,7 @@ Eine Nextcloud-App, die die OCR- und Volltextsuche von Paperless-ngx in die glob
 
 --8<-- "README.de.md:two-apps"
 
-Paperless Sync ist der Begleiter, keine Pflicht: [Jede Synchronisierung](configure.de.md#funktioniert-mit-jeder-synchronisierung), die die Dateien mit ihrer Kennung in das Archiv-Konto schreibt, funktioniert ebenso, auch die eigenen Dateinamen von Paperless-ngx.
+Paperless Sync ist der Begleiter, keine Pflicht: [Jede Synchronisierung](configure.de.md#funktioniert-mit-jeder-synchronisierung), die die Dateien mit ihrer Kennung in das Archiv-Konto schreibt, funktioniert ebenso, auch die eigenen Dateinamen von Paperless-ngx. [Was sie braucht](install.de.md#was-sie-braucht) nennt die Versionen von Nextcloud und Paperless-ngx.
 
 ## Was sie kann
 
@@ -63,23 +63,23 @@ Paperless Sync ist der Begleiter, keine Pflicht: [Jede Synchronisierung](configu
 
     Ein Treffer erscheint nur, wenn der suchende Benutzer die passende Datei des Archiv-Kontos öffnen kann: das Archiv-Konto selbst oder ein Benutzer, mit dem es die Datei geteilt hat.
 
-- :material-link-variant:{ .lg .middle } **Stabile Kennungen der Dokumente**
+- :material-bell-outline:{ .lg .middle } **Neue Dokumente kommen zu dir**
 
     ---
 
-    Dokumente werden den Dateien über die Kennung `[P<ID>]` im Dateinamen zugeordnet, etwa `[P123]`, die [Paperless Sync](https://github.com/Dennis-Otto/paperless-sync) schreibt. Dokumente ohne eine solche Datei bleiben aus der Suche heraus.
+    Das Dashboard listet die Dokumente, die Paperless zuletzt hinzugefügt hat und die du öffnen kannst, und eine Benachrichtigung sagt dir, welche davon deine gespeicherten Suchen finden. [Wie](usage.de.md#auf-dem-dashboard)
 
 - :material-toggle-switch-outline:{ .lg .middle } **Suchbegriffe unter Kontrolle**
 
     ---
 
-    Standardmäßig erreichen Suchbegriffe Paperless nur, wenn der Benutzer **Verbundene Dienste durchsuchen** einschaltet, im Smart Picker **Paperless-Dokumente** wählt oder die Such-API nach Paperless-Dokumenten fragt. Administratoren können ihrem Paperless-Server vertrauen, um ihn in jede Suche einzubeziehen.
+    Standardmäßig erreichen Suchbegriffe Paperless nur, wenn der Benutzer **Verbundene Dienste durchsuchen** einschaltet, im Smart Picker **Paperless-Dokumente** wählt oder die Such-API nach Paperless-Dokumenten fragt. Ein Benutzer kann Paperless in alle seine eigenen Suchen einbeziehen, und Administratoren können ihrem Paperless-Server vertrauen, um ihn in jede Suche einzubeziehen.
 
 - :material-console:{ .lg .middle } **Mit occ eingerichtet und erklärt**
 
     ---
 
-    `occ` richtet die App für Ansible und Docker ein, testet sie für die Überwachung und sagt, warum ein Benutzer ein Dokument nicht sieht; die Übersicht der Verwaltungseinstellungen warnt, wenn die Suche keines zeigen kann. [Wie](reference.de.md#mit-occ-einrichten-und-prüfen)
+    `occ` richtet die App für Ansible und Docker ein, testet sie für die Überwachung und sagt, warum ein Benutzer ein Dokument nicht sieht; die Übersicht der Administrationseinstellungen warnt, wenn die Suche keines zeigen kann. [Wie](reference.de.md#mit-occ-einrichten-und-prüfen)
 
 - :material-key-chain-variant:{ .lg .middle } **Das Token bleibt auf dem Server**
 
@@ -132,8 +132,8 @@ Jedes Bild folgt dem hellen oder dunklen Design dieser Website. Wähle eines, um
 </figure>
 
 <figure markdown="span">
-  ![Die Verwaltungseinstellungen von Paperless Unified Search in Nextcloud](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/03-admin-settings.png#only-light){ width="1280" height="1515" }
-  ![Die Verwaltungseinstellungen von Paperless Unified Search in Nextcloud](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/03-admin-settings-dark.png#only-dark){ width="1280" height="1515" }
+  ![Die Administrationseinstellungen von Paperless Unified Search in Nextcloud](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/03-admin-settings.png#only-light){ width="1280" height="1515" }
+  ![Die Administrationseinstellungen von Paperless Unified Search in Nextcloud](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/03-admin-settings-dark.png#only-dark){ width="1280" height="1515" }
   <figcaption>Die Einstellungen, nur für Administratoren</figcaption>
 </figure>
 

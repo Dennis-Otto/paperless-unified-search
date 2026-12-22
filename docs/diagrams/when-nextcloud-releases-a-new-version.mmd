@@ -5,7 +5,7 @@ config:
 ---
 flowchart TB
     accTitle: When Nextcloud releases a new version
-    accDescr: Every Wednesday the upstream bot compares max-version of appinfo/info.xml with the newest release of Nextcloud. For a new major version it opens a pull request that raises max-version and adds a fragment of the changelog. Its step Checks of this project fails, because the READMEs, the pages of the website and the descriptions of the App Store still name the old versions. The fix bot runs bash scripts/versions.sh --write, which writes the new version into each place and adds a column to each table of compatibility, and commits that onto the branch of the pull request. The checks run again, the end-to-end tests also against the new version, and once they pass the pull request merges itself.
+    accDescr: Every week the upstream bot compares max-version of appinfo/info.xml with the newest release of Nextcloud. For a new major version it opens a pull request that raises max-version and adds a fragment of the changelog. Its step Checks of this project fails, because the READMEs, the pages of the website and the descriptions of the App Store still name the old versions. The fix bot runs bash scripts/versions.sh --write, which writes the new version into each place and adds a column to each table of compatibility, and commits that onto the branch of the pull request. The checks run again, the end-to-end tests also against the new version, and once they pass the pull request merges itself.
 
     release["Nextcloud releases<br>a new major version"]
     upstream["The upstream bot opens a pull request<br>that raises max-version<br>in appinfo/info.xml"]

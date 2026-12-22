@@ -18,3 +18,9 @@ This file belongs to the project: the blueprint wrote it once, and its updates l
 - The pages of the website include the sections of the READMEs by name, such as `--8<-- "README.de.md:usage"` in `docs/usage.de.md`, so `README.de.md` marks the same sections as `README.md`; `scripts/check-project.sh` checks it, the pictures and the linked pages of both READMEs, that each German page shows the pictures of its English twin, that the website shows each screenshot of `README.md` once main has it, and the versions in both languages.
 - A German page links the German pages, such as `configure.de.md#konfiguration`, with their German anchors. An English page without a German twin shows in English on the German website, and its links lead to the German pages there: a link with an anchor, such as `compare.md#when-to-choose-which`, fails the strict build of the website, since the German page has German anchors. Link that page without the anchor, or translate the linking page too.
 - A diagram of a German page is `docs/diagrams/<name>.de.mmd`, the twin of `<name>.mmd`.
+- German pages take the words that Nextcloud and Paperless-ngx show in German, such as **Administrationseinstellungen**, from `apps/settings/l10n/de.json` of Nextcloud and `src-ui/src/locale/messages.de_DE.xlf` of Paperless-ngx, and those of the app from `l10n/de.json`.
+
+## The READMEs and the website
+
+- A README says of each part what it is in a sentence or two and folds the rest into `<details>`. The website shows it unfolded: the markers of a section, such as `start:configuration`, stand inside the `<details>`, and where the heading stands outside, the page that includes the section writes it, as `docs/configure.md` does.
+- A list inside a list takes four spaces of indent: with two, it shows nested on GitHub and flat on the website.

@@ -10,14 +10,21 @@ What Paperless Unified Search intends to do in the next twelve months, until Oct
 
 ## The next twelve months
 
-The app does what it was built for: the full-text search of Paperless-ngx in the search of Nextcloud, narrowed by its date filter, with results that show the preview, the date, the correspondent, the type and the tags of each document and open the synchronized files, in the smart picker of Talk, Text, Deck and Mail, which inserts the link to such a file, and on the dashboard, which lists the newest documents that a user can open, and for administrators **Try a search** in the settings, which shows why a document is hidden from a user. A demo in one command, with real Paperless-ngx and Nextcloud and sample documents, lets anyone try it before installing it, and the README and the website explain it all in English and German, while the app itself also speaks French, Spanish, Dutch, Simplified Chinese and Traditional Chinese. The year builds on that and, as every year, keeps it working and safe:
+The app does what it was built for:
+
+- **The full-text search of Paperless-ngx in the search of Nextcloud,** narrowed by its date filter, with results that show the preview, the date, the correspondent, the type and the tags of each document and open its synchronized file.
+- **The same documents where people work:** in the smart picker of Talk, Text, Deck and Mail, from a file in Files to the similar ones, on the dashboard, and in notifications about new documents.
+- **Help for administrators:** the set-up with one click or with occ, a test of the connection that names what to correct, and **Try a search**, which shows why a document is hidden from a user.
+- **A demo in one command,** documentation in English and German, and an app that speaks seven languages.
+
+The year builds on that and, as every year, keeps it working and safe:
 
 - **Every new major version of Nextcloud.** The upstream bot raises `max-version` in `appinfo/info.xml` once the end-to-end tests pass against the new version, and the app follows the changes of Nextcloud's search, of its smart picker and of its mobile apps.
-- **Changes of the Paperless-ngx API.** Contract tests against real Paperless-ngx 2.20 and 3.x run every week, with every new release of Paperless-ngx and in every pull request that changes the app, which they must pass, and catch a change that breaks the search, which is fixed first, with a test that keeps it fixed. The app asks Paperless for version 9 of its API, so that a new default version of Paperless can't change what the app reads; a newer version is a deliberate step, with these tests.
+- **Changes of the Paperless-ngx API.** Contract tests against real Paperless-ngx 2.20 and 3.x run every week, with every new release of Paperless-ngx and in every pull request that changes the app, which they must pass. They catch a change that breaks the search, which is fixed first, with a test that keeps it fixed. The app asks for version 10 of the API where Paperless speaks it, and for version 9 otherwise, so that a new default version of Paperless can't change what the app reads; a newer version is a deliberate step, with these tests.
 - **Fixes and security.** Reported bugs and vulnerabilities come before anything new; [SECURITY.md](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/SECURITY.md) has the times.
 - **Current dependencies and tooling,** through the update bots and the [repository blueprint](https://github.com/Dennis-Otto/repo-blueprint).
 
-Feature requests with the most reactions are considered next, in that order: anything that breaks for users first, then what makes the search safer, then the rest.
+Reported bugs come first, then what makes the search safer, then the feature requests with the most reactions.
 
 ## Not planned
 
