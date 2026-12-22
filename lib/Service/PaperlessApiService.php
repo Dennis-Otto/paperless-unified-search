@@ -44,9 +44,13 @@ final class PaperlessApiService {
 	 */
 	private const RECENT_FIELDS = 'id,title,added,correspondent,document_type,tags,owner';
 
+	/** The field in which Paperless sends the excerpt of a document that a search found. */
+	private const EXCERPT_FIELD = '__search_hit__';
+
 	/**
 	 * The fields of a document that the dashboard shows of a user's own search: those of a
-	 * result without the excerpt, for which a list has no room.
+	 * result without the excerpt, for which a list has no room. Paperless sends the excerpt of
+	 * a search all the same, which findListedDocuments() leaves out.
 	 */
 	private const LISTED_FIELDS = 'id,title,created,correspondent,document_type,tags,owner';
 
@@ -525,7 +529,8 @@ final class PaperlessApiService {
 	 * dashboard waits for the answer, so the request gets one try and a short time, and no
 	 * place in the history of the problems of the search, as findRecentDocuments(). The
 	 * personal settings refuse a term that Paperless can't read, so it gets none in the
-	 * simple mode either.
+	 * simple mode either. The cache of Nextcloud keeps the answer for a minute, so the
+	 * excerpts, which are text of the documents that nobody reads here, don't get that far.
 	 *
 	 * @param array<string, string> $filters filters of Paperless on the documents, such as
 	 *                                       TAGS_ANY => '4,9'
@@ -542,6 +547,10 @@ final class PaperlessApiService {
 			'fields' => self::LISTED_FIELDS,
 		] + (self::similarTo($term) === null ? ['ordering' => '-created'] : []) + $filters, false, false, self::RECENT_TIMEOUT);
 		$this->configService->rememberPaperlessVersion($version);
+		$documents['results'] = array_map(
+			static fn (array $document): array => array_diff_key($document, [self::EXCERPT_FIELD => true]),
+			$documents['results'],
+		);
 
 		return $documents;
 	}

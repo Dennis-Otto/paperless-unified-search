@@ -2583,8 +2583,9 @@ final class PaperlessApiServiceTest extends TestCase {
 				self::callback(static fn (array $options): bool => $options['query'] === ['query' => 'tag:unpaid', 'page' => 2, 'page_size' => 25, 'fields' => 'id,title,created,correspondent,document_type,tags,owner', 'ordering' => '-created', 'tags__id__in' => '8']
 					&& $options['timeout'] === 5),
 			)
-			->willReturn($this->response(200, '{"count": 26, "next": null, "results": [{"id": 412}]}', self::PAPERLESS_3));
+			->willReturn($this->response(200, '{"count": 26, "next": null, "results": [{"id": 412, "__search_hit__": {"highlights": "Total due <b>84.30</b>"}}]}', self::PAPERLESS_3));
 
+		// Without the excerpt, which Paperless sends unasked: the cache would keep it.
 		self::assertSame(['count' => 26, 'next' => null, 'results' => [['id' => 412]]], $this->service($client)->findListedDocuments('tag:unpaid', 25, ['tags__id__in' => '8'], 2));
 		self::assertSame('3.3.0', $this->config->stored(AppConstants::APP_ID, 'paperless_version'));
 	}

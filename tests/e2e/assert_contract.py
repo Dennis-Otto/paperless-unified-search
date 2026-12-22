@@ -530,7 +530,8 @@ def check_paperless(paperless, line, report):
         found = paperless.documents("The documents of a search by their date", ordering=ordering, **listed).json("The documents of a search by their date").get("results")
         dates = [result.get("created") for result in found or []]
         expect(len(dates) == 2 and dates == sorted(dates, reverse=latest), f"A search for {TERM!r} with ordering={ordering} lists the documents of {dates}.")
-        expect(all(set(result) == set(paperless.asked["LISTED_FIELDS"].split(",")) for result in found), f"Paperless ignored the fields {paperless.asked['LISTED_FIELDS']}: {found}")
+        # Paperless sends the excerpt of a search named or not, which the app leaves out.
+        expect(all(set(result) - {"__search_hit__"} == set(paperless.asked["LISTED_FIELDS"].split(",")) for result in found), f"Paperless ignored the fields {paperless.asked['LISTED_FIELDS']}: {found}")
     report.passed("The documents of a search by their date, for the dashboard", f"{code('query=')} with {code('ordering=-created')} lists {code(' / '.join(reversed(dates)))}")
     one = paperless.search("The document of a marker", id__in=str(newest[0]["id"])).json("The document of a marker")
     expect((one.get("count"), one.get("next"), [result.get("title") for result in one.get("results", [])]) == (1, None, [newest[0]["title"]]), f"id__in of one document finds {one!r}, not {newest[0]['title']!r}.")
