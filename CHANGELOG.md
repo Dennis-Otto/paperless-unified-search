@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.9.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.8.3...v1.9.0) (2026-12-22)
+
+
+### Features
+
+* **occ:** the check names each document without a file with --all ([#611](https://github.com/Dennis-Otto/paperless-unified-search/issues/611)) ([4b10fe5](https://github.com/Dennis-Otto/paperless-unified-search/commit/4b10fe5035c5d04e701bf2110fa0f8d7c72d2ab4))
+
+
+### Bug fixes
+
+* keep what users type while their searches save, and show file names as they are ([#610](https://github.com/Dennis-Otto/paperless-unified-search/issues/610)) ([d9e3904](https://github.com/Dennis-Otto/paperless-unified-search/commit/d9e3904218cfa9509b9431175653b678c75d1908))
+* **notifications:** miss no new document, and ask Paperless less without a memory cache ([#612](https://github.com/Dennis-Otto/paperless-unified-search/issues/612)) ([5efb7dc](https://github.com/Dennis-Otto/paperless-unified-search/commit/5efb7dc5f991b7e9473f4834269ff9871047d224))
+* **setup:** the overview shows the name of a shared folder as it is written ([#619](https://github.com/Dennis-Otto/paperless-unified-search/issues/619)) ([99aa171](https://github.com/Dennis-Otto/paperless-unified-search/commit/99aa171e7c0c7a1531c34acec04ac67662429a7b))
+
 ## [1.8.3](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.8.2...v1.8.3) (2026-12-21)
 
 ### Bug fixes
