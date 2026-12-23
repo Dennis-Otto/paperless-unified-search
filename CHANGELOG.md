@@ -6,11 +6,21 @@ All notable changes to this project are documented in this file.
 
 ## [1.12.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.11.0...v1.12.0) (2026-12-23)
 
-
 ### Features
 
-* **search:** find words inside longer ones, and say first why a document is a result ([#631](https://github.com/Dennis-Otto/paperless-unified-search/issues/631)) ([18a3b4a](https://github.com/Dennis-Otto/paperless-unified-search/commit/18a3b4a7833943e6cdc52bba6d6fb6fb87fe78ed))
-* **settings:** show at a glance how the search stands, and lead to what to correct ([#632](https://github.com/Dennis-Otto/paperless-unified-search/issues/632)) ([7f5cf94](https://github.com/Dennis-Otto/paperless-unified-search/commit/7f5cf9484e8a0201a984c1aee4c066d9fcfb5142))
+- **The settings say at a glance how the search stands:** whether Paperless answers right now, which version it is and how many documents its account may view, with whom the archive is shared, and whether searches work. Below, the page is in parts for the connection, the archive and what users can do, **Try a search** comes right after them, and longer explanations fold up.
+- **A failed test leads to the field to correct,** with the message right below it. For an address of your local network, one click on **Allow it and test again** does what the message asks for.
+- **Accounts by their names:** **Archive account** and **Try a search** suggest the accounts of Nextcloud as you type, so you no longer need to know their IDs.
+- **From an empty search to your documents in two clicks:** in Nextcloud 35, the gear beside **More from connected services** in the search led to an empty page. Now you find **Always search my Paperless documents** there. The settings also name that button as your Nextcloud does, instead of a switch that Nextcloud 35 no longer has.
+- **My Paperless search on the dashboard** says after a save what it finds, so you see at once whether you wrote the search right. The fields for searches have examples in your language and a link to what you can search for.
+- **The search finds words inside longer ones:** `Rechnung Zahnarzt` also finds the *Zahnarztrechnung*, and `zahnar` finds something while you are still typing, as in the search field of Paperless. These documents come behind those that contain your words as they are. It needs Paperless-ngx 3; searches with a field, a quote or a wildcard stay as exact as before.
+- **A result says why it is one:** when its title doesn't contain what you searched for, as for *Scan_20250314*, the line below it shows the words that Paperless found right after the date and the correspondent, and begins just before them. Before, they came last, where neither a phone nor a computer had room for them.
+
+### Bug fixes
+
+- A mistyped name of a Docker service is named as such when the network takes long to look it up, instead of *Paperless did not answer in time*.
+- After a save with another archive account, the settings show how that account shares its files; before, they showed the shares of the one before until you reloaded the page.
+- **Try a search** no longer shows a green tick when the user finds none of the documents, and below the result it explains only the reasons that occur in it.
 
 ## [1.11.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.10.0...v1.11.0) (2026-12-23)
 
