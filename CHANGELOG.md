@@ -6,16 +6,17 @@ All notable changes to this project are documented in this file.
 
 ## [1.15.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.14.0...v1.15.0) (2026-12-23)
 
-
 ### Features
 
-* the documents of a saved view show in the search of their user ([e481036](https://github.com/Dennis-Otto/paperless-unified-search/commit/e481036750f6d28877f47ed6d91e361d7ee661b5))
+- **The documents of a saved view show in the search, too:** Paperless Sync can give a user the documents of a saved view of Paperless, such as an accountant those of the tax return. That user now finds exactly these documents: in the search, on the dashboard, in the notifications, in the tab **Paperless** in Files and behind links into Paperless. Before, they found nothing that only the view gave them. A document shows once Paperless Sync has put its copy into the user's files, and what an excluded tag keeps back stays hidden. **Try a search** says why a document doesn't show to such a user. The Paperless account of the search needs no new permission.
 
+### Changes
+
+- **The button that saves the settings is always in view,** with the result of the last action beside it. A new installation needs only the first two parts of the page, and since the page got more of them, the button was three screens further down. **Disconnect** now stands with the connection.
 
 ### Bug fixes
 
-* **search:** show the documents of a renamed tag at once ([e481036](https://github.com/Dennis-Otto/paperless-unified-search/commit/e481036750f6d28877f47ed6d91e361d7ee661b5))
-* **settings:** keep the button that saves in view ([e481036](https://github.com/Dennis-Otto/paperless-unified-search/commit/e481036750f6d28877f47ed6d91e361d7ee661b5))
+- **A tag with a new name shows its documents at once:** when someone renames a tag in Paperless that a user may see, the next run of Paperless Sync writes the new name into its setting. For up to ten minutes after that run, this user found no document at all.
 
 ## [1.14.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.13.0...v1.14.0) (2026-12-23)
 
