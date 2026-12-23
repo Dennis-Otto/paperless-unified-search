@@ -18,7 +18,29 @@ Drei Dinge lassen Paperless-Dokumente in der Suche von Nextcloud erscheinen: ein
 
 <p class="pus-animation__caption">Die Einstellungen der App, vom leeren Formular bis zur ersten Suche. Die Abschnitte unten erklären jeden Schritt.</p>
 
---8<-- "README.de.md:how-it-works"
+## So funktioniert es
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/how-a-search-finds-its-documents.de.dark.svg">
+  <img src="images/diagrams/how-a-search-finds-its-documents.de.svg" alt="Wie eine Suche ihre Dokumente findet: Die Suche von Nextcloud schickt den Begriff, etwa Rechnung, an Paperless Unified Search, das den OCR-Text in Paperless-ngx durchsucht. Paperless antwortet mit den passenden Dokumenten, etwa Dokument 412. Die App sucht unter den Dateien, die der suchende Benutzer öffnen kann, eine Datei des Archiv-Kontos mit der Kennung [P412] im Namen. Mit einer solchen Datei ist Dokument 412 ein Treffer, der die Datei in Nextcloud öffnet; ohne sie bleibt es weg.">
+</picture>
+
+1. Die Suche von Nextcloud gibt den Begriff an die App, die Paperless-ngx nach den passenden Dokumenten fragt.
+2. Paperless antwortet aus seinem eigenen OCR- und Volltextindex, nur mit dem, was ein Treffer zeigt: nicht dem ganzen Text eines Dokuments, nur dem Ausschnitt um den Begriff.
+3. Zu jedem Dokument sucht die App eine Datei des Archiv-Kontos, deren Name seine Kennung `[P<ID>]` enthält, etwa `[P123]`. Das Archiv-Konto ist das, dem die synchronisierten Dateien gehören: das Konto von Paperless Sync oder das der Einstellungen.
+4. Ein Dokument erscheint nur, wenn der Benutzer diese Datei öffnen kann und nur lesen darf: als das Archiv-Konto selbst oder über eine Freigabe nur zum Lesen. Eine Datei eines anderen Kontos mit der Kennung im Namen steht für kein Dokument. Ebenso wenig steht eine dafür, die der Benutzer ändern darf, oder eine in einem Ordner, in den er Dateien legen darf: Er könnte ihr die Kennung gegeben haben.
+5. Stehen Dokumente vorn, die der Benutzer nicht öffnen kann, fragt die App Paperless nach weiteren Seiten mit 25 Dokumenten, bis zu vier je Suche, oder bis zu zwanzig, solange sie noch keinen Treffer gefunden hat. **Weitere Ergebnisse laden** folgt nur, wenn ein weiterer Treffer wartet, den der Benutzer öffnen darf, also verraten die Treffer nichts über die Dokumente anderer.
+6. Jeder Treffer zeigt die Vorschau seiner Datei oder das Symbol ihres Typs und unter seinem Titel das Datum des Dokuments in der Sprache des Benutzers, seinen Korrespondenten, seinen Typ, bis zu zwei seiner Tags und die Wörter um den Begriff, wie [Was ein Treffer zeigt](usage.de.md#was-ein-treffer-zeigt) beschreibt.
+7. Ein Klick auf einen Treffer öffnet die Datei in Nextcloud, nicht in Paperless: im Viewer des Browsers oder in den Viewern der offiziellen Apps für iOS und Android.
+
+Wer Dokument 412 sieht, wenn `paperless` das Archiv-Konto ist und sein Archiv nur lesend mit `jamie` und mit Schreibrecht mit `alex` geteilt hat:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/who-sees-document-412.de.dark.svg">
+  <img src="images/diagrams/who-sees-document-412.de.svg" alt="Wer Dokument 412 sieht: Dem Archiv-Konto paperless gehört die Datei Rechnung [P412].pdf, und es sieht Dokument 412. Es teilt die Datei nur lesend mit jamie, und jamie sieht Dokument 412 ebenfalls. Es teilt die Datei mit alex mit Schreibrecht, also könnte alex sie so benannt haben und sieht kein Dokument. sam hat eine eigene Datei namens Kopie [P412].pdf; sie ist keine Datei des Archiv-Kontos, also sieht sam kein Dokument.">
+</picture>
+
+Diese App synchronisiert selbst keine Dokumente. Das macht die Begleit-App [Paperless Sync](https://github.com/Dennis-Otto/paperless-sync), und [jede andere Synchronisierung](#funktioniert-mit-jeder-synchronisierung), die die Kennung in die Dateinamen schreibt, funktioniert ebenso.
 
 ## Ein Paperless-Konto für die Suche
 
@@ -110,17 +132,73 @@ Um zu sehen, was die Suche höchstens finden kann, melde dich als das Konto bei 
 
 ## Konfiguration
 
---8<-- "README.de.md:configuration"
+Die Einstellungen können das Paperless-Konto der Schritte 1 und 2 selbst anlegen: Öffne unter dem Token **Noch kein Token? Lege das Suchkonto in Paperless an**, gib das API-Token eines Superusers von Paperless ein, das nur dazu dient und nie gespeichert wird, und wähle **Suchkonto anlegen und speichern** statt Schritt 10. [Mit einem Klick](configure.de.md#mit-einem-klick) sagt, was es in Paperless ändert.
+
+1. Lege ein eigenes Paperless-Konto an, weder **Superuser** noch **Admin**, das nur ansehen darf: Gib ihm **Anzeigen** (*View*) für **Dokument** (*Document*), **Korrespondent** (*Correspondent*), **Dokumenttyp** (*DocumentType*), **Tag** (*Tag*), **Notiz** (*Note*) und **UI-Einstellungen** (*UISettings*), und auch für **Benutzer** (*User*), wenn Paperless Sync jedem Benutzer die Dokumente gibt, die ihm gehören. [Was jede Berechtigung der Suche gibt](configure.de.md#was-jede-berechtigung-der-suche-gibt) erklärt jede. Lass es auch die Dokumente, Korrespondenten, Typen und Tags ansehen, die einem anderen Benutzer gehören, etwa einem Administrator, der sie anlegt; [Ein Paperless-Konto für die Suche](configure.de.md#ein-paperless-konto-für-die-suche) zeigt jeden Schritt in Paperless, mit einem Workflow, der es für jedes neue Dokument erledigt.
+
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/14-paperless-account-dark.png">
+      <img alt="Der Dialog Edit user account von Paperless-ngx für den Benutzer nextcloud: aktiv, weder Admin noch Superuser, in keiner Gruppe, und in der Tabelle der Berechtigungen nur View für Document, Correspondent, DocumentType, Tag, Note und UISettings" src="https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/14-paperless-account.png" width="360">
+    </picture>
+
+2. Lege ein API-Token für dieses Konto an, in **Mein Profil** (*My Profile*) von Paperless, angemeldet als das Konto.
+3. Öffne in Nextcloud **Administrationseinstellungen → Paperless Unified Search**.
+4. Gib die Basis-URL von Paperless und das API-Token ein.
+5. Erreicht Nextcloud Paperless unter einer Adresse deines lokalen Netzwerks oder über den Namen seines Docker-Dienstes, etwa `http://192.168.1.20:8000` oder `http://paperless:8000`, wähle **Paperless läuft in meinem lokalen Netzwerk** ([unten](#paperless-in-deinem-lokalen-netzwerk)).
+6. Gib unter **Archiv-Konto** das Nextcloud-Konto ein, dem die synchronisierten Dateien gehören, oder lass das Feld leer, um das Konto zu verwenden, mit dem Paperless Sync das Archiv schreibt. Die Einstellungen speichern die ID so, wie Nextcloud sie schreibt, gleich in welcher Groß- und Kleinschreibung, und warnen, wenn das Konto nicht existiert und wenn Paperless Sync jedem Benutzer auch Kopien der Dokumente gibt, die er ansehen darf, die die Suche nicht zeigt.
+7. Schalte optional **Paperless immer in die globale Suche einbeziehen** ein, um den eingerichteten Paperless-Server als vertrauenswürdig zu behandeln.
+8. Lass **Benutzern erlauben, Paperless in alle ihre Suchen einzubeziehen** an, damit jeder Benutzer in seinen persönlichen Einstellungen Paperless in jede seiner Suchen einbeziehen und die Dokumente einer Suche auf seinem Dashboard auflisten kann, oder schalte es aus.
+9. Wähle mit **Benutzern Benachrichtigungen über neue Dokumente erlauben**, ob jeder Benutzer in seinen persönlichen Einstellungen Suchen für Benachrichtigungen über neue Dokumente speichern kann. Bis du dich entscheidest, ist das nur an, wenn Nextcloud einen Memory-Cache hat.
+10. Wähle **Verbindung testen und speichern**. Nextcloud fragt nach deinem Passwort, wenn du es in den letzten 30 Minuten nicht bestätigt hast, wie bei seinen eigenen Einstellungen dieser Art; ebenso **Verbindung trennen**.
+
+**Das gespeicherte Token.** Lass das Token leer, um das gespeicherte zu behalten. Es geht nur an den Paperless-Server, für den es gespeichert wurde: Nennt die URL ein anderes Schema, einen anderen Host oder Port, fragen die Einstellungen erneut nach dem Token; ein anderer Pfad auf demselben Server behält es. Kann Nextcloud das gespeicherte Token nicht mehr entschlüsseln, wie nach einem Umzug oder einer Wiederherstellung mit einem anderen `secret` in der `config.php`, fragen die Einstellungen ebenfalls erneut danach, und bis dahin zeigt die Suche keine Paperless-Dokumente.
+
+**Was sein Konto darf.** Der Test der Verbindung fragt Paperless auch, was das Konto des Tokens darf. Eine Warnung hält das Speichern nie auf; die Einstellungen, `occ paperless_unified_search:check` und die Übersicht der Administrationseinstellungen zeigen sie bis zum nächsten Test:
+
+- wenn das Konto ein Superuser oder ein Admin von Paperless ist oder Dokumente hinzufügen, ändern oder löschen darf, denn wer ein solches Token in die Hände bekommt, darf das auch;
+- wenn es keine Korrespondenten, Dokumenttypen, Tags oder Notizen ansehen darf oder nicht die der neuesten Dokumente, die einem anderen Benutzer gehören; sie fehlen den Treffern dann.
+
+Paperless sagt das nur einem Konto, das seine UI-Einstellungen ansehen darf; bei jedem anderen warnen die Einstellungen vor nichts. Die [Fehlerbehebung](troubleshooting.de.md#warnungen-zum-api-token) sagt, was bei jeder Warnung zu tun ist.
+
+**Wer was findet.** Die Einstellungen gelten für jeden Benutzer, und die Freigaben des Archiv-Kontos entscheiden, wer welches Dokument findet: Teile das Archiv nur lesend mit den Benutzern, die seine Dokumente sehen dürfen. Unter dem Archiv-Konto zeigen die Einstellungen, mit wem es seine Dateien teilt, etwa *Nur lesend geteilt: 1 Benutzer, 2 Gruppen.*, und warnen vor jeder Freigabe, die Änderungen erlaubt: Ihre Empfänger finden die Dokumente darin erst, wenn sie nur lesend ist. Ohne Archiv-Konto zeigt die Suche keine Paperless-Dokumente.
+
+**Fehlen Dokumente,** hilft das Ende der Einstellungen, auch wenn der Hoster das Protokoll von Nextcloud vor Administratoren verbirgt:
+
+- **Probleme der Suche** zählt die fehlgeschlagenen Suchen und listet die letzten 20 Probleme, jedes mit seiner Zeit, seinem Schritt, seinem Fehler und dem, was zu tun ist. Die Benutzer sehen keinen Fehler: Eine Suche, die fehlschlägt, zeigt ihnen keine Paperless-Dokumente. Die [Fehlerbehebung](troubleshooting.de.md#probleme-der-suche) erklärt jede Zeile.
+- **Suche ausprobieren** sagt, warum ein Benutzer ein Dokument nicht sieht. Gib einen Begriff und die Benutzer-ID ein, und es listet die ersten 20 Dokumente, die Paperless für den Begriff einordnet, nur mit ihren Titeln und Tags, und zu jedem, ob es diesem Benutzer angezeigt wird oder warum nicht, etwa *Nicht mit jamie geteilt*. Um nach einem einzelnen Dokument zu fragen, gib statt eines Begriffs die Kennung seiner Datei ein, etwa `[P412]`. [`occ paperless_unified_search:search --explain`](reference.de.md#ein-verborgenes-dokument-erklären) beantwortet dasselbe auf der Befehlszeile.
+
+Nach einer Anfrage, die gar keine Antwort bekommt, zeigen die Suchen der nächsten 30 Sekunden keine Paperless-Dokumente, ohne Paperless zu fragen, damit ein ausgefallenes nicht ganz Nextcloud verlangsamt. Ein Test der Verbindung, den Paperless beantwortet, beendet das sofort.
+
+**Wann Paperless gefragt wird.** Standardmäßig fragt die Suche von Nextcloud im Browser Paperless erst, nachdem der Benutzer **Verbundene Dienste durchsuchen** eingeschaltet hat, und der Smart Picker erst, nachdem der Benutzer darin **Paperless-Dokumente** gewählt hat. Mit **Paperless immer in die globale Suche einbeziehen** geht jeder Suchbegriff jedes Benutzers an Paperless, und der Schalter steuert es nicht mehr; lade Nextcloud nach einer Änderung neu. Solange **Benutzern erlauben, Paperless in alle ihre Suchen einzubeziehen** an ist, kann jeder Benutzer dasselbe für seine eigenen Suchen wählen ([Verwendung](usage.de.md#deine-paperless-dokumente-immer-durchsuchen)).
 
 ### Paperless in deinem lokalen Netzwerk
 
---8<-- "README.de.md:local-network"
+Nextcloud verweigert Verbindungen zu Adressen des lokalen Netzwerks, etwa `192.168.1.20`, `paperless.local` oder dem Namen eines Docker-Dienstes, damit keine URL, die jemand eingibt, die Dienste hinter seiner Firewall erreichen kann. Wähle **Paperless läuft in meinem lokalen Netzwerk**, und Nextcloud erlaubt die Adresse für die Anfragen dieser App an die Paperless-URL der Einstellungen und für nichts anderes: Jede andere App behält den Schutz. Ohne den Schalter schlägt **Verbindung testen und speichern** mit einer Meldung fehl, die ihn nennt.
+
+Mit dem Schalter folgt Nextcloud keiner Weiterleitung. Gib also die Adresse ein, unter der Paperless selbst antwortet, etwa `https://paperless.example.com` statt `http://paperless.example.com`, wenn ein Proxy `http` auf `https` umleitet.
+
+Paperless selbst kann den Namen ablehnen, unter dem Nextcloud es erreicht: Seit Paperless-ngx 3.5 antwortet ein Paperless, das `PAPERLESS_URL` setzt, nur unter dem Hostnamen dieser URL und `localhost`, und **Verbindung testen und speichern** schlägt mit *Paperless akzeptiert den Hostnamen seiner Adresse nicht* fehl. Trage den Namen in `PAPERLESS_ALLOWED_HOSTS` von Paperless ein und starte es neu, wie [seine Zeile](troubleshooting.de.md#wenn-der-test-der-verbindung-fehlschlägt) sagt.
+
+Setze für Paperless nicht `allow_local_remote_servers` in der `config.php`: Das hebt den Schutz für jede App und jede URL auf, die Benutzer eingeben können, etwa Linkvorschauen, Webhooks und die Server föderierter Freigaben.
+
+Hast du `allow_local_remote_servers` früher für Paperless in der `config.php` gesetzt, wähle zuerst **Paperless läuft in meinem lokalen Netzwerk** und speichere, und entferne es erst dann aus der `config.php`. Sonst zeigt die Suche keine Paperless-Dokumente, bis der Schalter gespeichert ist.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/which-requests-reach-an-address-of-the-local-network.de.dark.svg">
+  <img src="images/diagrams/which-requests-reach-an-address-of-the-local-network.de.svg" alt="Welche Anfragen eine Adresse des lokalen Netzwerks erreichen: Eine Anfrage dieser App an die Paperless-URL der Einstellungen erreicht eine Adresse des lokalen Netzwerks, wenn Paperless läuft in meinem lokalen Netzwerk gewählt ist, und folgt dann keiner Weiterleitung. Ohne den Schalter verweigert Nextcloud die Adresse, bevor eine Anfrage den Server verlässt, und das Speichern sagt, dass der Schalter zu wählen ist. Anfragen anderer Apps behalten den Schutz von Nextcloud, außer allow_local_remote_servers in der config.php hebt ihn für alle auf.">
+</picture>
+
+Die URL darf einen Docker-Dienst mit Unterstrich nennen, etwa `http://paperless_ngx:8000`, eine IPv6-Adresse in eckigen Klammern, etwa `http://[fd00::5]:8000`, oder einen internationalisierten Namen, den die Einstellungen in der ASCII-Form speichern, die DNS kennt, etwa `https://xn--bcher-kva.example` für `https://bücher.example`.
 
 ### Wenn der Test der Verbindung fehlschlägt
 
 **Verbindung testen und speichern** speichert die Verbindung erst, wenn Paperless antwortet, und die Meldung sagt, was fehlgeschlagen ist. Solange eine Verbindung gespeichert ist, speichert es das Archiv-Konto und die drei Schalter trotzdem, damit du sie ausschalten kannst, während Paperless ausgefallen ist; URL, API-Token und **Paperless läuft in meinem lokalen Netzwerk** bleiben, wie sie waren. Die [Fehlerbehebung](troubleshooting.de.md#wenn-der-test-der-verbindung-fehlschlägt) listet jede Meldung mit dem, was dagegen zu tun ist.
 
---8<-- "README.de.md:languages"
+### Sprachen
+
+Die App spricht Englisch, Deutsch, Französisch, Spanisch, Niederländisch, vereinfachtes Chinesisch und traditionelles Chinesisch, wie man es in Taiwan schreibt, mit jedem Konto in seiner Sprache: die Suche und ihre Treffer, das Widget im Dashboard, die persönlichen und die Administrationseinstellungen mit ihren Meldungen, die Warnungen der Übersicht und ihr Eintrag im App Store. Deutsch sagt *du* zu Konten mit der Sprache *Deutsch (Persönlich: Du)* und *Sie* zu Konten mit der Sprache *Deutsch (Förmlich: Sie)*; Französisch sagt *vous*, Spanisch *tú*, Niederländisch *je* und Chinesisch das höfliche *您*, wie Nextcloud in diesen Sprachen. In jeder anderen Sprache spricht die App Englisch, auch im traditionellen Chinesisch, wie man es in Hongkong schreibt, *正體中文（香港）*, das noch keinen eigenen Katalog hat.
+
+Die französischen, spanischen, niederländischen und chinesischen Texte sind mit Hilfe einer KI entstanden, mit den Wörtern der Übersetzungen von Nextcloud selbst, und warten darauf, dass Muttersprachler sie lesen. [Übersetzen](translate.de.md) zeigt, wie du einen Text korrigierst oder eine Sprache hinzufügst.
 
 ## Das Archiv nur lesend teilen
 
@@ -151,17 +229,65 @@ curl -u paperless -H 'OCS-APIRequest: true' \
 
 ## Funktioniert mit jeder Synchronisierung
 
---8<-- "README.de.md:any-sync"
+Die Suche braucht eines von einer Synchronisierung: jedes Dokument von Paperless-ngx als Datei des Archiv-Kontos in Nextcloud, mit der Kennung `[P<ID>]` des Dokuments im Namen der Datei. [Paperless Sync](https://github.com/Dennis-Otto/paperless-sync) schreibt solche Dateien, mit Ordnern nach Korrespondent, Typ und Jahr, und das kann jeder andere Weg auch:
+
+1. **Lass Paperless die Kennung in seine Dateinamen schreiben.** Das [Format der Dateinamen](https://docs.paperless-ngx.com/advanced_usage/#file-name-handling) von Paperless hat den Platzhalter `{{ doc_pk }}`, die ID des Dokuments. In der Umgebung von Paperless, etwa seiner `docker-compose.env`:
+
+    ```text
+    PAPERLESS_FILENAME_FORMAT={{ created_year }}/{{ correspondent }}/{{ title }} [P{{ doc_pk }}]
+    ```
+
+    Paperless speichert Dokument 412 dann als `2026/ACME/Invoice [P412].pdf`. Sein Befehl [`document_renamer`](https://docs.paperless-ngx.com/administration/#renamer) benennt die Dokumente um, die es schon hat, und jeder [Speicherpfad](https://docs.paperless-ngx.com/advanced_usage/#storage-paths) von Paperless braucht die Kennung ebenfalls.
+
+2. **Kopiere die Dateien in das Archiv-Konto, in eine Richtung, von Paperless nach Nextcloud.** Der Ordner `media/documents/archive` von Paperless enthält die PDFs mit ihrem erkannten Text, `media/documents/originals` die Dateien, wie sie eingegangen sind.
+
+    - **rclone** oder ein anderer WebDAV-Client, mit einem Timer oder in einem Container neben Paperless, mit einem [App-Passwort](https://docs.nextcloud.com/server/latest/user_manual/en/session_management.html#managing-devices) des Archiv-Kontos `paperless`:
+
+        ```sh
+        rclone config create nextcloud webdav vendor=nextcloud \
+          url=https://cloud.example.com/remote.php/dav/files/paperless/ \
+          user=paperless pass=app-password --obscure
+        rclone sync /path/to/paperless/media/documents/archive nextcloud:Paperless
+        ```
+
+    - **Der Desktop-Client von Nextcloud**, angemeldet als Archiv-Konto, auf einer Kopie des Ordners statt auf dem Ordner selbst: Er synchronisiert in beide Richtungen, und Paperless verliert eine Datei aus den Augen, die in seinem Medienordner verschoben oder gelöscht wird.
+    - **Ein externer Speicher** mit den Dateien, nur für das Archiv-Konto eingebunden und von dort geteilt. Eine Einbindung lässt sich erst teilen, wenn in ihren Optionen **Teilen aktivieren** eingeschaltet ist, hinter dem Zahnrad des Speichers unter *Externer Speicher* in den Administrationseinstellungen. Die Suche von Nextcloud findet nur die Dateien, die es gescannt hat, also lass einen Timer `occ files:scan` für den Speicher ausführen. Auf einem Speicher, der für alle Benutzer eingebunden ist, gehören jedem Benutzer die Dateien, die er dort sieht, und eine solche Datei steht für kein Dokument, außer du vertraust dem Speicher, wie der nächste Punkt sagt.
+    - **Ein Teamordner, oder ein externer Speicher, der für mehrere Benutzer oder Gruppen eingebunden ist.** Eine solche Einbindung hat kein eigenes Konto: Nextcloud nennt jeden Benutzer, der dort eine Datei sieht, als ihren Besitzer, daher kann das Archiv-Konto sie nicht benennen. Vertraue ihr mit `occ paperless_unified_search:trusted-mounts team:3 external:7`, und eine Datei dort steht für ihr Dokument, für jeden Benutzer, der sie dort nur lesen darf.
+        - `occ groupfolders:list` zeigt die ID eines Teamordners, `occ files_external:list` die Mount-ID eines externen Speichers.
+        - Ein Benutzer, der dort eine Datei ändern oder Dateien in ihren Ordner legen darf, sieht keines ihrer Dokumente, denn er hätte einer Datei jede Kennung geben können. Vertraue also nur einer Einbindung, die niemand außer der Synchronisierung beschreibt, auch außerhalb von Nextcloud.
+        - Ein externer Speicher, den ein Benutzer in seinen persönlichen Einstellungen hinzufügt, zählt nie, und auch keine Datei, die ein Benutzer aus der Einbindung heraus teilt.
+        - Das Archiv-Konto bleibt: Nenne das Konto, das das Archiv schreibt, etwa das von Paperless Sync, und lass es die Einbindung ebenfalls sehen. Die Benachrichtigungen über neue Dokumente warten, bis es die Datei eines Dokuments sieht.
+
+3. **Teile das Archiv nur lesend** mit den Benutzern, die seine Dokumente finden dürfen, und gib das Archiv-Konto in den Einstellungen ein, wie in der [Konfiguration](#konfiguration).
+
+**Paperless Sync mit einem Archiv für jeden Benutzer.** Mit **Wer die Dokumente erhält** auf **Jeder Benutzer, die ihm in Paperless gehören** schreibt Paperless Sync die Dokumente jedes Benutzers stattdessen in dessen eigene Dateien, und die Suche zeigt auch diese. Eine Datei des Benutzers, dem Paperless Sync den Eigentümer eines Dokuments gibt, steht für dieses Dokument, neben den Dateien des Archiv-Kontos; eine Datei, die nach einem Dokument eines anderen Eigentümers umbenannt ist, steht für keines.
+
+- Das Konto des API-Tokens braucht dann **Anzeigen** für **Benutzer** (*User*), um die Benutzernamen der Eigentümer zu erfahren.
+- Mit **Jeder Benutzer, die ihm in Paperless gehören oder die er ansehen darf** zählen die Dateien der Eigentümer ebenso, aber nicht die Kopien für die Benutzer, die ein Dokument nur ansehen dürfen: Ein solcher Benutzer findet es über eine Datei seines Eigentümers oder des Archiv-Kontos, die mit ihm geteilt ist. Die Einstellungen, `occ paperless_unified_search:check` und die Übersicht sagen es, mit dem, [was du tun kannst](troubleshooting.de.md#paperless-sync-gibt-jedem-benutzer-ein-eigenes-archiv).
 
 ### Tags, die ein Benutzer sehen darf
 
---8<-- "README.de.md:user-tags"
+Seit seiner Version 1.9.0 kann Paperless Sync einen Benutzer nur die Dokumente mit bestimmten Tags von Paperless sehen lassen: Seine Einstellung **Tags, die ein Benutzer sehen darf** nimmt für jeden solchen Benutzer eine Zeile, etwa `katja = Katja, Household`. Die Suche liest dieselben Zeilen, so stellt der Administrator sie an einer Stelle ein, und zeigt einem solchen Benutzer nur die Dokumente, die in Paperless mindestens einen seiner Tags tragen, gleich in welcher Schreibweise, in der Suche, im Smart Picker, auf dem Dashboard und in den Benachrichtigungen:
+
+- Es entscheiden die Tags, die Paperless mit jedem Dokument schickt, nie eine Datei: Eine Freigabe des Archivs, die dem Benutzer mehr zeigt und früher von Hand angelegt wurde, ändert nichts, und eine eigene Datei, die nach einem anderen Dokument umbenannt ist, ebenso wenig. Paperless Sync listet solche Freigaben in seinen Einstellungen, damit du sie entfernen kannst.
+- Seine eigenen Kopien, die Paperless Sync schreibt, solange das Archiv-Konto dessen Zielbenutzer ist, stehen für die Dokumente mit seinen Tags, ebenso wie die Dateien des Archiv-Kontos, die nur lesend mit ihm geteilt sind.
+- Ein Benutzer ohne Zeile, etwa du als Administrator, und jede Installation ohne Paperless Sync sieht, was er bisher sah.
+- Ein in Paperless entfernter Tag verbirgt sein Dokument mit der nächsten Suche vor dem Benutzer. Solange Paperless keinen seiner Tags hat, nach einem Tippfehler oder einer Umbenennung, oder das Konto des API-Tokens keine Tags ansehen darf, findet ein solcher Benutzer gar kein Dokument, nie jedes.
+
+Die Administrationseinstellungen listen die Benutzer mit Tags unter dem Archiv-Konto, und **Suche ausprobieren** und `occ paperless_unified_search:search --explain` nennen ein Dokument ohne einen seiner Tags *Nicht unter den Tags, die katja sehen darf* (`not tagged`).
+
+Der Benutzer liest es auch selbst: Der Abschnitt **Paperless** seiner persönlichen Einstellungen beginnt mit *Dein Administrator lässt dich nur die Dokumente finden, die in Paperless eines dieser Tags haben: Katja, Household.* und zeigt sich einem solchen Benutzer auch, wenn du Benutzern keine seiner Einstellungen zur Wahl lässt, damit eine Suche, die für ein anderes Dokument leer bleibt, nicht kaputt wirkt.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/what-a-user-with-tags-sees.de.dark.svg">
+  <img src="images/diagrams/what-a-user-with-tags-sees.de.svg" alt="Was ein Benutzer mit Tags sieht: Paperless Sync lässt katja nur die Dokumente mit dem Tag Katja sehen. katja sucht nach Rechnung, und die Suche fragt Paperless nur nach den Dokumenten mit diesem Tag. Sie prüft die Tags jedes Dokuments, das zurückkommt: Ein Dokument ohne den Tag Katja bleibt verborgen, nicht unter ihren Tags, auch wenn eine Freigabe des Archivs katja seine Datei zeigt. Ein Dokument mit dem Tag erscheint, wenn katja seine Datei öffnen kann, ihre eigene Kopie, die Paperless Sync schreibt, oder eine Datei des Archiv-Kontos, die nur lesend mit ihr geteilt ist, und bleibt sonst ohne Datei verborgen. Ein Benutzer ohne Zeile, etwa der Administrator, sieht wie bisher jedes Dokument.">
+</picture>
 
 ## Prüfen, ob es funktioniert
 
 1. Melde dich als ein Benutzer an, mit dem das Archiv geteilt ist, oder als Archiv-Konto.
 2. Öffne die Suche von Nextcloud und suche nach einem Wort aus dem Text eines Dokuments, das nicht in seinem Dateinamen steht.
-3. Schalte **Verbundene Dienste durchsuchen** ein: Das Dokument erscheint unter **Paperless-Dokumente**, und ein Klick darauf öffnet seine Datei.
+3. Schalte **Verbundene Dienste durchsuchen** ein, in Nextcloud 35 die Schaltfläche **Mehr von verbundenen Diensten**: Das Dokument erscheint unter **Paperless-Dokumente**, und ein Klick darauf öffnet seine Datei.
 
 <figure markdown="span">
   ![Die Einstellungen nach einem erfolgreichen Test der Verbindung: die URL, das gespeicherte Token, das Archiv-Konto und die Meldung Connection successful. Settings saved.](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/03-admin-settings.png#only-light)

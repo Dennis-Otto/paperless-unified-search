@@ -67,9 +67,199 @@ Schlüssel, die eine ältere Version hinterlassen hat und diese nicht mehr liest
 
 Ändere die Einstellungen in den Administrationseinstellungen, die zuerst die Verbindung testen. `occ config:app:set` kann trotzdem einen Schalter ein- oder ausschalten, etwa `occ config:app:set paperless_unified_search always_search --value=true --type=boolean`, was das nächste Neuladen jedes Benutzers übernimmt. Ändere `paperless_url` nicht auf diesem Weg: Das gespeicherte Token folgte der URL zum neuen Server, was die Einstellungen verhindern, indem sie erneut nach dem Token fragen.
 
---8<-- "README.de.md:automation"
+## Mit occ einrichten und prüfen
 
---8<-- "README.de.md:automation-details"
+Fünf Befehle von `occ` erledigen ohne Browser, was die Einstellungen tun, und mehr: Sie richten die App für Ansible, Docker und andere Skripte ein, testen sie für die Überwachung und sagen, warum ein Benutzer ein Dokument nicht findet.
+
+| Befehl | Was er tut | Exit-Code |
+| --- | --- | --- |
+| `paperless_unified_search:setup` | Testet die Verbindung mit der URL und dem Token und speichert dann die Einstellungen, wie es **Verbindung testen und speichern** tut | 0, sobald gespeichert, 1, wenn Paperless nicht antwortet oder eine Einstellung falsch ist, 2 bei einem falschen Aufruf, etwa einer fehlenden `--url` oder einer leeren Quelle des Tokens |
+| `paperless_unified_search:test` | Testet die Verbindung mit den gespeicherten Einstellungen, nennt die Version von Paperless und warnt vor einem Token, das zu viel oder zu wenig darf | 0, wenn Paperless antwortet, sonst 1 |
+| `paperless_unified_search:search <user> <term>` | Sucht als der Benutzer und sagt für jedes Dokument, ob es ihm angezeigt wird, mit `--explain` auch, warum nicht | 0, sobald Paperless geantwortet hat, 1, wenn nicht oder wenn es den Benutzer nicht gibt, 2 bei einem leeren Begriff oder falschen `--limit` |
+| `paperless_unified_search:check` | Testet die Verbindung, das Konto des API-Tokens und das Archiv-Konto, zählt die Dokumente, die eine Datei haben, und listet, wie das Archiv geteilt ist; mit `--json` als ein Objekt für ein Monitoring | 0, wenn die Suche Dokumente zeigen kann, sonst 1 |
+| `paperless_unified_search:trusted-mounts [<mount>...]` | Listet oder setzt die Teamordner und externen Speicher, deren Dateien neben denen des Archiv-Kontos für Dokumente stehen, etwa `team:3 external:7` | 0, oder 2 für einen Namen, der weder `team:<ID>` noch `external:<ID>` ist |
+
+### Die App einrichten
+
+Das Token kommt nie auf die Befehlszeile, wo der Verlauf der Shell und die Liste der Prozesse es anderen zeigen würden: `setup` liest es mit `--token-stdin` von der Standardeingabe oder mit `--token-env=NAME` aus einer Umgebungsvariablen. Eine Option, die du weglässt, behält ihren gespeicherten Wert, und ohne Token bleibt das gespeicherte, aber nur für den Server, für den es gespeichert wurde, wie auf der Seite der Einstellungen.
+
+Solange eine Verbindung gespeichert ist, speichert ein fehlgeschlagener Test trotzdem `--archive-account` und die Schalter außer `--allow-local`, wie auf der Seite der Einstellungen, damit ein Skript sie ausschalten kann, während Paperless ausgefallen ist. Der Befehl endet trotzdem mit 1.
+
+| Option | Setzt |
+| --- | --- |
+| `--url=URL` | Die Adresse von Paperless, etwa `https://paperless.example.com`; erforderlich |
+| `--token-stdin`, `--token-env=NAME` | Das API-Token, aus der ersten Zeile der Standardeingabe oder aus der Umgebungsvariablen `NAME` |
+| `--archive-account=ID` | Das Konto, dem die synchronisierten Dateien gehören; leer für das Konto von Paperless Sync |
+| `--allow-local`, `--no-allow-local` | **Paperless läuft in meinem lokalen Netzwerk** |
+| `--always-search`, `--no-always-search` | **Paperless immer in die globale Suche einbeziehen** |
+| `--personal-always-search`, `--no-personal-always-search` | **Benutzern erlauben, Paperless in alle ihre Suchen einzubeziehen** |
+| `--new-document-alerts`, `--no-new-document-alerts` | **Benutzern Benachrichtigungen über neue Dokumente erlauben** |
+| `--create-account` | Legt das Suchkonto `nextcloud-search` in Paperless an, mit dem API-Token eines Superusers, das nicht gespeichert wird, und speichert die Einstellungen mit dem Token dieses Kontos |
+| `--view-new-documents`, `--no-view-new-documents` | Mit `--create-account`: **Jedes neue Dokument ansehen lassen**, an, solange du es nicht ausschaltest |
+| `--view-existing`, `--no-view-existing` | Mit `--create-account`: **Alles ansehen lassen, was Paperless hat**, an, solange du es nicht ausschaltest |
+
+Auf einem Server, als Benutzer des Webservers:
+
+```sh
+printf '%s\n' "$PAPERLESS_TOKEN" | sudo -u www-data php occ paperless_unified_search:setup \
+  --url=https://paperless.example.com --archive-account=paperless --token-stdin
+```
+
+Mit dem Token eines Superusers von Paperless, das das Suchkonto anlegt und sonst nirgends hingeht:
+
+```sh
+printf '%s\n' "$PAPERLESS_SUPERUSER_TOKEN" | sudo -u www-data php occ paperless_unified_search:setup \
+  --url=https://paperless.example.com --archive-account=paperless --create-account --token-stdin
+```
+
+Mit Docker Compose und dem Image von Nextcloud, aus einer Datei, die nur du lesen kannst:
+
+```sh
+docker compose exec -T --user www-data nextcloud php occ paperless_unified_search:setup \
+  --url=http://paperless:8000 --archive-account=paperless --allow-local --token-stdin \
+  < paperless-token.txt
+```
+
+Mit Ansible, aus seinem Vault und ohne das Token in seiner Ausgabe:
+
+```yaml
+- name: Connect Paperless Unified Search to Paperless-ngx
+  ansible.builtin.command:
+    argv: [php, occ, paperless_unified_search:setup, --url=https://paperless.example.com,
+           --archive-account=paperless, --token-stdin]
+    chdir: /var/www/nextcloud
+    stdin: "{{ vault_paperless_token }}"
+  become: true
+  become_user: www-data
+  no_log: true
+```
+
+### Ein verborgenes Dokument erklären
+
+Die Suche lässt jedes Dokument ohne Spur weg, das keine Datei des Archiv-Kontos hat, die der suchende Benutzer öffnen kann: Zwölf Dokumente, die `jamie` nicht öffnen darf, sehen genauso aus wie keines. `search` listet die Dokumente, die Paperless zuerst einordnet, standardmäßig 10 und mit `--limit` bis zu 50, und ob jedes dem Benutzer angezeigt wird, und `--explain` nennt den Grund für jedes, das nicht angezeigt wird:
+
+```console
+$ occ paperless_unified_search:search jamie invoice --limit=6 --explain
++-----+-----------------------------------+------------+--------------------------------------------------------------------------------+
+| ID  | Title                             | Verdict    | File                                                                           |
++-----+-----------------------------------+------------+--------------------------------------------------------------------------------+
+| 412 | Electricity invoice - August 2026 | shown      | /Paperless/2026/Electricity invoice - August 2026 [P412].pdf                   |
+| 389 | Home insurance renewal            | not shared | /Private/Home insurance renewal [P389].pdf of paperless, not shared with jamie |
+| 371 | Internet invoice - July 2026      | shown      | /Paperless/2026/Internet invoice - July 2026 [P371].pdf                        |
+| 356 | Water bill 2026                   | no file    |                                                                                |
+| 344 | Old invoice                       | not owned  | /Scans/Old invoice [P344].pdf of jamie                                         |
+| 330 | Parking receipt                   | writable   | /Inbox/Parking receipt [P330].pdf of paperless, jamie may write it             |
++-----+-----------------------------------+------------+--------------------------------------------------------------------------------+
+Paperless found 12 document(s) for "invoice"; 2 of the 6 above show to jamie.
+Writable (330): jamie may change the file of the archive account paperless, or add files to its folder, so anyone with that share could have given it the marker of the document. Share it read-only with jamie.
+Not shared (389): the archive account paperless has the file, but hasn't shared it with jamie. Share the file, or a folder that holds it, read-only with jamie.
+Not owned (344): jamie sees a file with the marker of the document, but only the files of the archive account paperless stand for documents.
+No file (356): no file of the archive account paperless has the marker of the document, such as [P356], in its name. The synchronization hasn't written it yet, or names files without it.
+```
+
+Drei weitere Ergebnisse kommen mit Einstellungen, die nicht jeder verwendet:
+
+- `not tagged`: Paperless Sync lässt den Benutzer nur die Dokumente mit bestimmten Tags sehen (siehe *Tags, die ein Benutzer sehen darf*), und das Dokument hat keinen davon. Diese Frage kommt zuerst, gleich welche Dateien der Benutzer öffnen kann.
+- `other owner`: Mit einem Archiv für jeden Benutzer von Paperless Sync sieht der Benutzer eine Datei mit der Kennung des Dokuments, aber Paperless nennt einen anderen Eigentümer.
+- `writable mount`: Die Datei liegt in einem Teamordner oder externen Speicher, dem du [vertraust](#einem-teamordner-oder-externen-speicher-vertrauen), aber der Benutzer darf dort schreiben.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/why-a-document-does-not-show.de.dark.svg">
+  <img src="images/diagrams/why-a-document-does-not-show.de.svg" alt="Warum ein Dokument nicht angezeigt wird: Paperless findet Dokument 389, wenn jamie sucht, und occ paperless_unified_search:search jamie invoice --explain stellt nacheinander vier Fragen. Sieht jamie eine Datei des Archiv-Kontos mit [P389] im Namen? Dann wird das Dokument angezeigt, außer jamie darf diese Datei ändern oder Dateien in ihren Ordner legen: Dann ist sie mit Schreibrecht geteilt, denn jamie könnte sie so benannt haben, und sie nur lesend mit jamie zu teilen, zeigt sie an. Sonst: Hat das Archiv-Konto eine solche Datei in seinen eigenen Ordnern? Dann ist sie nicht mit jamie geteilt, und die Datei oder ihren Ordner nur lesend mit jamie zu teilen, zeigt sie an. Sonst: Sieht jamie eine Datei mit der Kennung eines anderen Kontos? Dann gehört sie nicht dem Archiv-Konto, denn nur Dateien des Archiv-Kontos stehen für Dokumente. Sonst gibt es keine Datei, und die Synchronisierung muss erst eine mit der Kennung im Namen schreiben.">
+</picture>
+
+Ohne `--explain` entscheidet `search` so wie die Suche selbst, mit einer Suche im Datei-Cache, und nennt jedes Dokument, das nicht angezeigt wird, `hidden`; mit der Option folgt für jede weitere Frage eine Suche im Datei-Cache, für die Dokumente, die noch nicht erklärt sind. `--json` schreibt die Dokumente für Skripte, jedes mit seinen Feldern `id`, `title`, `verdict`, `path` und `owner`. In einem Teamordner oder externen Speicher, dem du vertraust, wie unten, erscheint eine Datei, die der Benutzer schreiben darf, in der Tabelle als `writable mount` und in `--json` als `writable_mount`: Gib dem Benutzer dort auf den Ordner nur Leserechte.
+
+Kennst du das Dokument, frag nach ihm allein, mit der Kennung seiner Datei als Begriff, gleich welche Wörter es enthält:
+
+```sh
+occ paperless_unified_search:search jamie '[P412]' --explain
+```
+
+Sieht das Konto des API-Tokens in Paperless kein solches Dokument, sagt der Befehl das und endet mit 1: Dann kann es kein Benutzer finden.
+
+Ein Begriff wie `like:[P412]` findet die Dokumente, die Dokument 412 ähneln, nur für einen Benutzer, dem auch Dokument 412 angezeigt wird, wie in der Suche. Für alle anderen listet `search` kein Dokument auf und sagt stattdessen, ob ihnen Dokument 412 angezeigt wird, mit `--explain` auch, warum nicht, und `--json` nennt es in `hiddenSource`; *Suche ausprobieren* in den Einstellungen macht es genauso.
+
+### Die ganze Einrichtung prüfen
+
+`check` testet die Verbindung, was das Konto des API-Tokens darf, und das Archiv-Konto, mit einer Warnung, wenn Paperless Sync jedem Benutzer auch Kopien der Dokumente gibt, die er ansehen darf, die die Suche nicht zeigt, und vergleicht die Dokumente, die das Konto des API-Tokens in Paperless sieht, mit den Dateien, deren Namen ihre Kennungen tragen: denen des Archiv-Kontos und, wenn Paperless Sync jedem Benutzer die Dokumente gibt, die ihm gehören, denen des Benutzers jedes Eigentümers, in dessen Ordnern, so wie die Suche sie zählt:
+
+```console
+$ occ paperless_unified_search:check
+✓ Paperless 3.3.0 (API 10) answers at https://paperless.example.com.
+✓ The account of the API token may change no document, and may view correspondents, document types, tags and notes.
+✓ The archive account is paperless, the account of Paperless Sync.
+! Coverage: 1,180 of 1,234 Paperless document(s) have a file of the archive account. Without one, among others: 17, 18, 19, 20, 23, 31, 40, 41, 42, 57; --all names each.
+! Shared: 2 users, 2 groups.
+! /Paperless/Inbox is shared with the user sam with write permission, so the search shows sam none of the documents in it. Share it read-only.
+```
+
+Dokumente ohne Datei sind kein Fehler, solange die Suche andere zeigen kann: Die Synchronisierung hat sie vielleicht noch nicht geschrieben oder lässt manche absichtlich weg. Die Zeile nennt die ersten zehn mit ihrer ID und `check --all` jedes davon, ebenso die Zeile über Dateien, deren Dokument das Konto des API-Tokens in Paperless nicht sieht, etwa nachdem ein Dokument dort gelöscht wurde. Hat kein einziges Dokument eine Datei, etwa bei einem Archiv-Konto, dem keine der synchronisierten Dateien gehört, endet `check` mit 1 und sagt, was zu korrigieren ist. `search --explain` mit der Kennung eines solchen Dokuments, etwa `[P412]`, sagt, warum es nicht angezeigt wird.
+
+Ein Konto des Tokens, das Dokumente ändern oder keine Korrespondenten, Dokumenttypen oder Tags ansehen darf, bekommt eine Zeile mit `!` und was zu ändern ist, ebenso eines, von dem Paperless nicht sagt, was es darf, ohne das Recht, seine UI-Einstellungen anzusehen; eine Frage danach, die nicht rechtzeitig beantwortet wird, sagt nur, die Prüfung erneut auszuführen. Keines davon lässt die Prüfung fehlschlagen.
+
+Zuletzt listet `check`, mit wem das Archiv-Konto seine Dateien teilt: die Benutzer, Gruppen und Teams, jeden einmal, andere Empfänger wie Unterhaltungen von Talk, und die öffentlichen Links. Jede Freigabe, die Änderungen erlaubt, bekommt eine Warnung mit ihrem Pfad und ihrem Empfänger, denn wer in das Archiv schreiben darf, könnte einer Datei die Kennung eines beliebigen Dokuments geben, und die Suche zeigt ihm keines der Dokumente darin. `check` endet trotzdem mit 0, denn die Suche zeigt den anderen weiter Dokumente.
+
+Für ein Monitoring schreibt `check --json` statt der Zeilen ein Objekt, mit demselben Exit-Code:
+
+```console
+$ occ paperless_unified_search:check --json
+{
+    "showsDocuments": true,
+    "paperless": {
+        "url": "https://paperless.example.com",
+        "answers": true,
+        "version": "3.3.0",
+        "apiVersion": "10",
+        "failure": null
+    },
+    "archiveAccount": "paperless",
+    "documents": {
+        "count": 1234,
+        "withFile": 1232,
+        "withoutFile": [
+            1198,
+            1233
+        ],
+        "withoutDocument": []
+    },
+    "searchesFailSince": null,
+    "messages": [
+        {
+            "level": "ok",
+            "text": "Paperless 3.3.0 (API 10) answers at https://paperless.example.com."
+        }
+    ]
+}
+```
+
+- **`showsDocuments`** ist, was der Exit-Code sagt: ob die Suche ein Dokument zeigen kann.
+- **`paperless`** enthält die Antwort auf den Test der Verbindung oder in `failure` den [Code seines Fehlers](reference.de.md#die-routen-der-einstellungen), etwa `timeout` oder `unauthorized`.
+- **`documents`** zählt, was Paperless hat und wie viele davon eine Datei haben, und nennt jedes ohne Datei und jede Datei ohne Dokument mit seiner ID, auch ohne `--all`. Was Paperless nicht sagt, ist `null`.
+- **`searchesFailSince`** ist der Moment der letzten fehlgeschlagenen Suche, solange seither keine funktioniert hat.
+- **`messages`** sind die Zeilen von `check`, jede mit ihrem `level`: `ok`, `warning` oder `error`. Ein Fehler geht auch in die Fehlerausgabe.
+
+### Einem Teamordner oder externen Speicher vertrauen
+
+Ein Teamordner, oder ein externer Speicher, der für mehrere Benutzer oder Gruppen eingebunden ist, hat kein eigenes Konto, dem seine Dateien gehören: Nextcloud nennt jeden Benutzer, der dort eine Datei sieht, als ihren Besitzer, daher kann das Archiv-Konto eine solche Einbindung nicht benennen. `trusted-mounts` vertraut ihr neben dem Archiv-Konto, einem Teamordner mit seiner ID, wie `occ groupfolders:list` sie zeigt, und einem externen Speicher mit seiner Mount-ID, wie `occ files_external:list` sie zeigt. Die Namen ersetzen die gespeicherten:
+
+```console
+$ occ paperless_unified_search:trusted-mounts team:3 external:7
+Trusted mounts: team:3, external:7. Their files stand for documents for each user who may only read them there.
+```
+
+Eine Datei mit der Kennung eines Dokuments in einer solchen Einbindung steht dann für dieses Dokument, für jeden Benutzer, der sie dort nur lesen darf, und die Einstellungen nennen die vertrauenswürdigen Einbindungen unter den Freigaben. Ein Benutzer, der dort eine Datei ändern oder Dateien in ihren Ordner legen darf, sieht keines ihrer Dokumente, denn er hätte einer Datei jede Kennung geben können. Vertraue also nur einer Einbindung, die niemand außer der Synchronisierung beschreibt, auch außerhalb von Nextcloud, etwa dem Medienordner von Paperless, für eine Gruppe nur lesend eingebunden. Ein externer Speicher, den ein Benutzer in seinen persönlichen Einstellungen hinzufügt, zählt nie, und auch keine Datei, die ein Benutzer aus der Einbindung heraus teilt. `--none` vertraut wieder keiner. `trusted-mounts` und `check` warnen beide vor einer vertrauenswürdigen Einbindung, von der das Archiv-Konto nichts sieht, etwa einer mit vertippter ID. `check` kann die Dateien einer vertrauenswürdigen Einbindung nicht zählen, die keinem Konto gehören, und sagt das; ohne eine Datei des Archiv-Kontos schlägt es dann nicht fehl.
+
+### In der Übersicht der Verwaltung
+
+**Administrationseinstellungen → Übersicht** prüft die App unter den anderen Prüfungen der Einrichtung von Nextcloud, ebenso `occ setupchecks`. Sie warnt, mit einem Link auf die Einstellungen der App, wenn:
+
+- die Suche aus einem Grund, den ein Administrator beheben kann, keine Paperless-Dokumente zeigt: ein Token, das Nextcloud nicht mehr entschlüsseln kann, kein Archiv-Konto oder eines, das nicht existiert, oder eine fehlgeschlagene Suche, nach der keine mehr funktioniert hat;
+- das Archiv-Konto Dateien mit Schreibrecht teilt;
+- Paperless Sync jedem Benutzer auch Kopien der Dokumente gibt, die er ansehen darf, die die Suche nicht zeigt, mit einem Link auf das, [was du tun kannst](troubleshooting.de.md#paperless-sync-gibt-jedem-benutzer-ein-eigenes-archiv);
+- der letzte Test der Verbindung ergab, dass das Konto des Tokens Dokumente ändern oder nicht ansehen darf, was die Treffer zeigen.
+
+Sonst nennt sie das Paperless, mit dem die App verbunden ist, mit der Version seiner letzten Antwort, und wie das Archiv geteilt ist. Sie liest nur, was die App gespeichert hat, und die Freigaben in der Datenbank von Nextcloud, und sendet keine Anfrage an Paperless, also öffnet sich die Übersicht so schnell wie ohne sie.
 
 ## Die Routen der Einstellungen
 
@@ -257,7 +447,35 @@ Jede Anfrage an Paperless kommt vom Nextcloud-Server. Jede ist ein `GET`, das in
 
 Nextcloud speichert die Einstellungen in seiner App-Konfiguration, mit den Warnungen zum Konto des Tokens, die der letzte Test gefunden hat, das Token verschlüsselt in seinem Zugangsdatenmanager und den Verlauf der letzten 20 Probleme, ohne den Begriff, das Token und die Abfrage einer URL. Sein verteilter Cache behält die Namen der Korrespondenten, Typen und Tags zehn Minuten lang und eine Minute lang von bis zu den 100 neuesten Dokumenten und den 25 neuesten eines Benutzers von Paperless ihre IDs, Titel, Eigentümer, die Momente, an denen Paperless sie hinzugefügt hat, und die IDs ihrer Korrespondenten, Typen und Tags, für alle Benutzer; vom Text der Dokumente wird nichts gespeichert. Die [Architektur](architecture.md#data-flow) erklärt jeden Schritt und das [Sicherheitsdesign](security.md), was jeden davon schützt.
 
---8<-- "README.de.md:security-and-privacy"
+## Sicherheit und Datenschutz
+
+**Das API-Token** bleibt auf dem Server:
+
+- Nur der verschlüsselte Zugangsdatenmanager von Nextcloud speichert es. Es geht nie an den Browser zurück und nur an den Paperless-Server, für den es gespeichert wurde.
+- Das Speichern der Einstellungen und das Trennen der Verbindung fragen nach dem Passwort des Administrators, wenn es in den letzten 30 Minuten nicht bestätigt wurde.
+- `occ` nimmt das Token von seiner Standardeingabe oder aus einer Umgebungsvariablen, nie von der Befehlszeile, wo andere es lesen könnten.
+- Das Token eines Superusers, das das Suchkonto anlegt, dient nur dazu und wird nie gespeichert oder protokolliert.
+
+**Nextcloud entscheidet, wer was sieht:**
+
+- Ein Dokument erscheint nur für einen Benutzer, der seine Datei öffnen kann, die des Archiv-Kontos oder die des Eigentümers, den Paperless Sync nennt, und sie nur lesen darf: Eine Datei, die der Benutzer ändern darf, könnte die Kennung jedes Dokuments tragen. Die Einstellungen, `occ paperless_unified_search:check` und die Übersicht warnen vor jeder Freigabe des Archivs, die Änderungen erlaubt.
+- Ein Benutzer, den Paperless Sync nur die Dokumente mit bestimmten Tags sehen lässt, trifft überall, wo die App ein Dokument zeigt, nur auf die, die in Paperless einen davon tragen.
+- Das Dashboard, die Benachrichtigungen und der Link des Smart Pickers folgen derselben Regel.
+- **Suche ausprobieren** zeigt Administratoren, welche Dokumente ein Benutzer findet, nur mit ihren IDs, Titeln und Tags. Das Audit-Protokoll der App *Auditing / Logging* (`admin_audit`) hält fest, wer als wer gesucht hat, gleich bei welcher Protokollstufe, ebenso das Protokoll von Nextcloud auf der Stufe info, beide ohne den Begriff.
+
+**Suchbegriffe gehen nur nach einer Wahl an Paperless,** von Server zu Server, nie vom Browser:
+
+- wenn der Benutzer **Verbundene Dienste durchsuchen** einschaltet, in den persönlichen Einstellungen **Meine Paperless-Dokumente immer durchsuchen** gewählt hat oder im Smart Picker **Paperless-Dokumente** wählt, oder wenn ein Client die API nach dieser Suche fragt;
+- bei jeder Suche jedes Benutzers, wenn ein Administrator **Paperless immer in die globale Suche einbeziehen** einschaltet;
+- aus den gespeicherten Suchen der Benachrichtigungen, die ein Hintergrundjob schickt, sobald Dokumente mit Dateien neu sind, wie die persönlichen Einstellungen über dem Feld sagen.
+
+**Was in Nextcloud bleibt:** die Einstellungen, das Token und die letzten 20 Probleme der Suche, ohne das Token, den Suchbegriff und die Abfrage einer URL. Der Cache behält Namen zehn Minuten lang und die neuesten Dokumente, ohne ihren Text, eine Minute lang. Kein Dokument und kein Index wird gespeichert.
+
+**Das lokale Netzwerk bleibt geschützt.** **Paperless läuft in meinem lokalen Netzwerk** hebt den Schutz von Nextcloud nur für die Anfragen dieser App an die Paperless-URL der Einstellungen auf, die keiner Weiterleitung folgen.
+
+**Jedes Release lässt sich prüfen:** Es hat SBOMs als SPDX und CycloneDX, die Hinweise zu seinen Abhängigkeiten, eine abgetrennte Signatur und öffentliche Build-Provenienz von Sigstore. Psalm, CodeQL, Gitleaks und Dependency Review prüfen jeden Pull Request, und OpenSSF Scorecard jede Woche das Repository.
+
+Das [Sicherheitsdesign](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/docs/security.md) nennt die Bedrohungen, ihre Gegenmaßnahmen und die Risiken, die bleiben, und [SECURITY.md](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/SECURITY.md) sagt, wie du ein Sicherheitsproblem meldest; beide auf Englisch.
 
 ## Das Protokoll von Nextcloud
 

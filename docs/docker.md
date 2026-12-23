@@ -152,7 +152,7 @@ It says that Paperless answers, how many documents have a file, and with whom th
 
 ## 5. Share the archive, and search
 
-Sign in to Nextcloud as `paperless`, open the menu of the folder with the documents in *Files*, and share it with yourself, or with a group, as **View only**. Then sign in as yourself, open the search, switch on **Search connected services** and type a word that stands *inside* your document: it shows under **Paperless documents**, and a click opens its file.
+Sign in to Nextcloud as `paperless`, open the menu of the folder with the documents in *Files*, and share it with yourself, or with a group, as **View only**. Then sign in as yourself, open the search, switch on **Search connected services**, in Nextcloud 35 the button **More from connected services**, and type a word that stands *inside* your document: it shows under **Paperless documents**, and a click opens its file.
 
 No document? As `admin`, ask why, for a user and a word:
 

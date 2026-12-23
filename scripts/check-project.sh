@@ -273,20 +273,19 @@ missing_screenshots() {
   comm -23 <(screenshots_of README.md) <(website_screenshots "$@")
 }
 mapfile -t english < <(files 'docs/*.md' | grep -v '\.de\.md$')
-# The check itself: it finds a screenshot that a page leaves out, here the settings on a
-# phone, without the line of docs/index.md that shows them in the gallery. It finds that
-# one besides those that the pages leave out already, such as a new screenshot of
-# README.md that waits for main.
-probe="$(mktemp)"
-grep -v 'screenshots/09-admin-settings-mobile\.png' docs/index.md >"$probe"
-others=()
+# The check itself: it finds a screenshot that every page leaves out, here the dashboard,
+# without the lines that show it. It finds that one besides those that the pages leave out
+# already, such as a new screenshot of README.md that waits for main.
+probe="$(mktemp -d)"
+probes=()
 for page in "${english[@]}"; do
-  if [[ "$page" != docs/index.md ]]; then others+=("$page"); fi
+  probes+=("$probe/${#probes[@]}.md")
+  { grep -v 'screenshots/11-dashboard\.png' "$page" || true; } >"${probes[-1]}"
 done
-found="$(comm -13 <(missing_screenshots "${english[@]}") <(missing_screenshots "$probe" "${others[@]}"))"
-rm -f "$probe"
-if [[ "$found" != "screenshots/09-admin-settings-mobile.png" ]]; then
-  echo "Without the settings on a phone in docs/index.md, the check of the screenshots finds \"$found\" missing, not screenshots/09-admin-settings-mobile.png: fix the check."
+found="$(comm -13 <(missing_screenshots "${english[@]}") <(missing_screenshots "${probes[@]}"))"
+rm -rf "$probe"
+if [[ "$found" != "screenshots/11-dashboard.png" ]]; then
+  echo "Without the dashboard on any page, the check of the screenshots finds \"$found\" missing, not screenshots/11-dashboard.png: fix the check."
   exit 1
 fi
 mapfile -t missing < <(missing_screenshots "${english[@]}")
