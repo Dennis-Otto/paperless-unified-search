@@ -173,6 +173,14 @@ $stateLinks = ['connection' => 'connection-heading', 'archive' => 'archive-headi
 					</button>
 				</div>
 			</details>
+
+			<div class="paperless-unified-search-actions">
+				<button id="paperless-unified-search-reset" type="button" <?php if (!$config->tokenConfigured && $config->url === '') {
+					print_unescaped('disabled');
+				} ?>>
+					<?php p($l->t('Disconnect')); ?>
+				</button>
+			</div>
 		</section>
 
 		<section aria-labelledby="paperless-unified-search-archive-heading" class="paperless-unified-search-group">
@@ -394,19 +402,14 @@ $stateLinks = ['connection' => 'connection-heading', 'archive' => 'archive-headi
 			</p>
 		</section>
 
-		<div class="paperless-unified-search-actions">
+		<?php /* In view however far the page is scrolled, with the result of the last action: a new installation needs only the first two parts. */ ?>
+		<div class="paperless-unified-search-save-bar">
 			<button id="paperless-unified-search-save" type="submit" class="primary">
 				<?php p($l->t('Test connection and save')); ?>
 			</button>
-			<button id="paperless-unified-search-reset" type="button" <?php if (!$config->tokenConfigured && $config->url === '') {
-				print_unescaped('disabled');
-			} ?>>
-				<?php p($l->t('Disconnect')); ?>
-			</button>
+			<p id="paperless-unified-search-status" class="paperless-unified-search-status" role="status" aria-live="polite"></p>
 		</div>
 	</form>
-
-	<p id="paperless-unified-search-status" class="paperless-unified-search-status" role="status" aria-live="polite"></p>
 
 	<section aria-labelledby="paperless-unified-search-try-heading" class="paperless-unified-search-try">
 		<h3 id="paperless-unified-search-try-heading" tabindex="-1"><?php p($l->t('Try a search')); ?></h3>

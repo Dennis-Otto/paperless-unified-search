@@ -95,6 +95,27 @@ final class SettingsTemplateTest extends TestCase {
 		self::assertSame('Let users include Paperless in all their searches', $this->text($label));
 	}
 
+	/**
+	 * The button that saves is in a bar that css/settings.css keeps in view, with the result of
+	 * the last action: the parts for later may take three screens, and a new administrator needs
+	 * only the first two. What deletes the connection stands with the connection, not in the bar.
+	 */
+	public function testTheButtonThatSavesStaysInViewWithTheResult(): void {
+		[, $page] = $this->render(new PublicConfig(self::STORED, true, false));
+
+		$bar = $this->element($page, 'paperless-unified-search-save')->parentNode;
+		self::assertInstanceOf(DOMElement::class, $bar);
+		self::assertSame('paperless-unified-search-save-bar', $bar->getAttribute('class'));
+		self::assertSame($bar, $this->element($page, 'paperless-unified-search-status')->parentNode);
+		self::assertSame('paperless-unified-search-form', $bar->parentNode instanceof DOMElement ? $bar->parentNode->getAttribute('id') : '', 'It sticks to the window along the whole form.');
+		$styles = (string)file_get_contents(__DIR__ . '/../../../css/settings.css');
+		self::assertMatchesRegularExpression('/^\.paperless-unified-search-save-bar \{[^}]*\bposition: sticky;/m', $styles);
+
+		$connection = (new DOMXPath($page))->query('//section[@aria-labelledby="paperless-unified-search-connection-heading"]//*[@id="paperless-unified-search-reset"]');
+		self::assertNotFalse($connection);
+		self::assertCount(1, $connection);
+	}
+
 	public function testAStoredUrlWithoutTokenCanBeDisconnected(): void {
 		[, $page] = $this->render(new PublicConfig(self::STORED, false, false));
 
