@@ -341,7 +341,7 @@ final class SettingsTemplateTest extends TestCase {
 	 * change them (decision 0015); without such users, it says nothing about them.
 	 */
 	public function testNamesTheUsersWithTags(): void {
-		[, $page] = $this->render(new PublicConfig(self::STORED, true, false, 'archive'), shares: ['summary' => 'Shared read-only: 1 user.', 'warnings' => []], userTags: ['katja' => ['Katja', 'Household'], '<b>12345</b>' => ['<i>Tax</i>']]);
+		[, $page] = $this->render(new PublicConfig(self::STORED, true, false, 'archive'), shares: ['summary' => 'Shared read-only: 1 user.', 'warnings' => []], userTags: ['robin' => ['Robin', 'Household'], '<b>12345</b>' => ['<i>Tax</i>']]);
 
 		$block = $this->element($page, 'paperless-unified-search-user-tags');
 		self::assertSame('paperless-unified-search-shares', $block->previousElementSibling?->getAttribute('id'));
@@ -350,7 +350,7 @@ final class SettingsTemplateTest extends TestCase {
 		foreach ((new DOMXPath($page))->query('//ul[@class="paperless-unified-search-user-tags"]/li') ?: [] as $user) {
 			$users[] = $this->text($user);
 		}
-		self::assertSame(['katja: Katja, Household', '<b>12345</b>: <i>Tax</i>'], $users);
+		self::assertSame(['robin: Robin, Household', '<b>12345</b>: <i>Tax</i>'], $users);
 
 		[, $page] = $this->render(new PublicConfig(self::STORED, true, false));
 

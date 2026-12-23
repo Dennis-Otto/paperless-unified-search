@@ -1175,7 +1175,7 @@ assert_response no-results "${TMP_DIR}/page-2-of-another-term.json"
 
 # Paperless Sync can let a user see only the documents with some tags (#391, decision
 # 0015). e2e-other sees every document of the folder Pages through the share above, made by
-# hand, until the line of Paperless Sync gives e2e-other the tag Katja, which the mock gives
+# hand, until the line of Paperless Sync gives e2e-other the tag Robin, which the mock gives
 # 610, 624 and 635, in another case than Paperless writes it. Then the search asks Paperless
 # for the documents with that tag alone and shows 624 and 635, whose files the share holds,
 # and 610 through the copy of e2e-other's own, as Paperless Sync writes it while the archive
@@ -1183,7 +1183,7 @@ assert_response no-results "${TMP_DIR}/page-2-of-another-term.json"
 # such tag, stays hidden. occ and Try a search name the documents without the tag. Without
 # the line, e2e-other sees the folder again, and the own files stand for nothing.
 occ config:app:set paperless_sync target_user --value=e2e-user --lazy >/dev/null
-occ config:app:set paperless_sync user_tags --value='e2e-other = katja' --lazy >/dev/null
+occ config:app:set paperless_sync user_tags --value='e2e-other = robin' --lazy >/dev/null
 OWN_COPY="${BASE_URL}/remote.php/dav/files/e2e-other/Page%20test%20%5BP610%5D.txt"
 RENAMED_PAGE="${BASE_URL}/remote.php/dav/files/e2e-other/Renamed%20%5BP620%5D.txt"
 printf '%s\n' 'The copy of document 610 that Paperless Sync writes for e2e-other.' \
@@ -1222,8 +1222,8 @@ curl --fail-with-body --silent --show-error \
 	--user "e2e-other:${PASSWORD}" \
 	--output "${TMP_DIR}/personal-tagged.html" \
 	"${BASE_URL}/index.php/settings/user/paperless_unified_search"
-expect_text 'the documents that have one of these tags in Paperless: katja.' "${TMP_DIR}/personal-tagged.html" \
-	"The personal settings of e2e-other don't name the tag katja that Paperless Sync lets it see."
+expect_text 'the documents that have one of these tags in Paperless: robin.' "${TMP_DIR}/personal-tagged.html" \
+	"The personal settings of e2e-other don't name the tag robin that Paperless Sync lets it see."
 occ config:app:delete paperless_sync user_tags >/dev/null
 occ config:app:delete paperless_sync target_user >/dev/null
 for _ in {1..10}; do

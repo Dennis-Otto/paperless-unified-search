@@ -175,9 +175,9 @@ final class OwnSearchWidgetTest extends TestCase {
 	 * whatever Paperless makes of the filter, and none while Paperless has none of the tags.
 	 */
 	public function testAUserWithTagsGetsOnlyTheDocumentsWithOneOfThem(): void {
-		$this->settings['paperless_sync.user_tags'] = 'jamie = Katja';
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Robin';
 		$this->file('/jamie/files/Paperless/Tagged [P400].pdf');
-		$tags = $this->answer(200, '{"next":null,"results":[{"id":2,"name":"unpaid"},{"id":8,"name":"Katja"}]}');
+		$tags = $this->answer(200, '{"next":null,"results":[{"id":2,"name":"unpaid"},{"id":8,"name":"Robin"}]}');
 		$names = $this->answer(200, '{"next":null,"results":[]}');
 		$documents = $this->documents([['id' => 412, 'title' => 'Untagged', 'tags' => [2]], ['id' => 400, 'title' => 'Tagged', 'tags' => [8]]]);
 

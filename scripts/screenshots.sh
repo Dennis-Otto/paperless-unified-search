@@ -150,7 +150,7 @@ for app in firstrunwizard nextcloud_announcements survey_client user_status; do
 	occ app:disable "${app}" >/dev/null 2>&1 || true
 done
 occ user:setting e2e-admin settings display_name 'Alex Admin' >/dev/null
-for account in 'paperless:Paperless archive' 'jamie:Jamie Example' 'katja:Katja Example'; do
+for account in 'paperless:Paperless archive' 'jamie:Jamie Example' 'robin:Robin Example'; do
 	"${COMPOSE[@]}" exec -T --user www-data --env "OC_PASS=${PASSWORD}" nextcloud \
 		php occ user:add --password-from-env --display-name="${account#*:}" "${account%%:*}" >/dev/null
 done
@@ -169,9 +169,9 @@ curl --fail-with-body --silent --show-error \
 	--data-urlencode 'archiveOwner=paperless' \
 	"${BASE_URL}/apps/paperless_unified_search/settings" >/dev/null
 
-# Katja may see only the documents with her tags, as the table Tags that a user may see of
+# Robin may see only the documents with her tags, as the table Tags that a user may see of
 # Paperless Sync says, which the administration settings list below the archive account.
-occ config:app:set paperless_sync user_tags --lazy --value='katja = Katja, Household' >/dev/null
+occ config:app:set paperless_sync user_tags --lazy --value='robin = Robin, Household' >/dev/null
 
 # A history of the problems of the search, of a connection that failed for a while,
 # for the picture of Search problems, each with its cause, for which it says what to do.
@@ -183,9 +183,9 @@ browse "${PROJECT_NAME}_default" --env "E2E_PASSWORD=${PASSWORD}"
 # The personal settings of jamie, whom Paperless Sync lets see only the documents with two
 # tags for this picture alone, which the section names at its top. The line goes again
 # before the notifications, which the tags would change.
-occ config:app:set paperless_sync user_tags --lazy --value=$'katja = Katja, Household\njamie = Household, Taxes' >/dev/null
+occ config:app:set paperless_sync user_tags --lazy --value=$'robin = Robin, Household\njamie = Household, Taxes' >/dev/null
 browse "${PROJECT_NAME}_default" --env "E2E_PASSWORD=${PASSWORD}" --env SCREENSHOTS_PERSONAL=1
-occ config:app:set paperless_sync user_tags --lazy --value='katja = Katja, Household' >/dev/null
+occ config:app:set paperless_sync user_tags --lazy --value='robin = Robin, Household' >/dev/null
 
 # The notification about new documents. Jamie asks for every new document, the first run
 # of the job learns how far the IDs go, then the mock takes in two documents, the archive

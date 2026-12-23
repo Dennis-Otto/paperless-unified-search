@@ -460,8 +460,8 @@ final class RecentDocumentsWidgetTest extends TestCase {
 	 */
 	public function testAUserWithTagsGetsNoDocumentsOfAnOwner(): void {
 		$this->eachOwnerHasAnArchive();
-		$this->settings['paperless_sync.user_tags'] = 'jamie = Katja';
-		$tags = $this->answer(200, (string)json_encode(['count' => 1, 'next' => null, 'results' => [['id' => 8, 'name' => 'Katja']]]));
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Robin';
+		$tags = $this->answer(200, (string)json_encode(['count' => 1, 'next' => null, 'results' => [['id' => 8, 'name' => 'Robin']]]));
 		$pages = array_map(fn (int $page): IResponse => $this->page(self::others(1001 + 25 * $page, ['owner' => 5, 'tags' => [8]]), true), range(0, 3));
 
 		$items = $this->widget($this->paperless($tags, ...$pages))->getItemsV2('jamie')->jsonSerialize();
@@ -479,8 +479,8 @@ final class RecentDocumentsWidgetTest extends TestCase {
 	 */
 	public function testAUserWithTagsGetsTheNewestDocumentsWithOneOfThem(): void {
 		$this->settings['paperless_sync.target_user'] = 'archive';
-		$this->settings['paperless_sync.user_tags'] = 'jamie = Katja';
-		$tags = $this->answer(200, (string)json_encode(['count' => 2, 'next' => null, 'results' => [['id' => 1, 'name' => 'Inbox'], ['id' => 8, 'name' => 'Katja']]]));
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Robin';
+		$tags = $this->answer(200, (string)json_encode(['count' => 2, 'next' => null, 'results' => [['id' => 1, 'name' => 'Inbox'], ['id' => 8, 'name' => 'Robin']]]));
 		$documents = [
 			['tags' => [8]] + self::DOCUMENTS[0],
 			['tags' => [1]] + self::DOCUMENTS[2],
@@ -498,8 +498,8 @@ final class RecentDocumentsWidgetTest extends TestCase {
 	 * isn't asked for its newest documents.
 	 */
 	public function testAUserWithTagsThatPaperlessDoesNotHaveGetsNothing(): void {
-		$this->settings['paperless_sync.user_tags'] = 'jamie = Kattja';
-		$tags = $this->answer(200, (string)json_encode(['count' => 1, 'next' => null, 'results' => [['id' => 8, 'name' => 'Katja']]]));
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Robbin';
+		$tags = $this->answer(200, (string)json_encode(['count' => 1, 'next' => null, 'results' => [['id' => 8, 'name' => 'Robin']]]));
 
 		$items = $this->widget($this->paperless($tags))->getItemsV2('jamie')->jsonSerialize();
 

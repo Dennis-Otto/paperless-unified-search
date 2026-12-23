@@ -105,9 +105,9 @@ final class PersonalSettingsTest extends TestCase {
 	 * gets none (#412).
 	 */
 	public function testTheFormNamesTheTagsThatTheUserMaySee(): void {
-		$this->settings['paperless_sync.user_tags'] = "katja = Katja, Household\ndennis =";
+		$this->settings['paperless_sync.user_tags'] = "robin = Robin, Household\ndennis =";
 
-		self::assertSame(['Katja', 'Household'], $this->settings('katja')->getForm()->getParams()['tags']);
+		self::assertSame(['Robin', 'Household'], $this->settings('robin')->getForm()->getParams()['tags']);
 		self::assertSame([], $this->settings('dennis')->getForm()->getParams()['tags']);
 		self::assertSame([], $this->settings(null)->getForm()->getParams()['tags']);
 	}
@@ -193,11 +193,11 @@ final class PersonalSettingsTest extends TestCase {
 	public static function sectionsOfTags(): array {
 		return [
 			// settings that differ from a connected app in which users may choose neither, the user, whether the section shows
-			'a user with tags' => [[], 'katja', true],
+			'a user with tags' => [[], 'robin', true],
 			'a user without tags' => [[], 'dennis', false],
 			'without a user' => [[], null, false],
-			'a user with tags without an archive account' => [['archive_owner' => ''], 'katja', false],
-			'a user with tags without a URL' => [['paperless_url' => ''], 'katja', false],
+			'a user with tags without an archive account' => [['archive_owner' => ''], 'robin', false],
+			'a user with tags without a URL' => [['paperless_url' => ''], 'robin', false],
 		];
 	}
 
@@ -212,7 +212,7 @@ final class PersonalSettingsTest extends TestCase {
 	public function testTheSectionShowsTheTagsOfAUserWhomTheyLimit(array $settings, ?string $userId, bool $shown): void {
 		$this->settings[AppConstants::APP_ID . '.personal_always_search'] = false;
 		$this->settings[AppConstants::APP_ID . '.new_document_alerts'] = false;
-		$this->settings['paperless_sync.user_tags'] = 'katja = Katja, Household';
+		$this->settings['paperless_sync.user_tags'] = 'robin = Robin, Household';
 		foreach ($settings as $key => $value) {
 			$this->settings[AppConstants::APP_ID . '.' . $key] = $value;
 		}

@@ -123,12 +123,12 @@ final class SearchExplainerTest extends TestCase {
 		$this->connected('');
 		$this->settings['paperless_sync.target_user'] = 'archive';
 		$this->settings['paperless_sync.ownership'] = 'per-user';
-		$this->settings['paperless_sync.user_tags'] = 'jamie = Katja';
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Robin';
 		$this->file('/jamie/files/Paperless/Payslip [P412].pdf', 'jamie');
 		$this->file('/jamie/files/Archive/Household [P389].pdf');
 		$this->file('/jamie/files/From sam [P371].pdf', 'sam');
 		$documents = [['id' => 412, 'owner' => 5, 'tags' => [8]], ['id' => 389, 'owner' => 6, 'tags' => [1]], ['id' => 371, 'owner' => 6, 'tags' => [8]], ['id' => 360, 'tags' => [8]]];
-		$explainer = $this->explainer($this->answer(200, (string)json_encode(['count' => 2, 'next' => null, 'results' => [['id' => 1, 'name' => 'Inbox'], ['id' => 8, 'name' => 'Katja']]])));
+		$explainer = $this->explainer($this->answer(200, (string)json_encode(['count' => 2, 'next' => null, 'results' => [['id' => 1, 'name' => 'Inbox'], ['id' => 8, 'name' => 'Robin']]])));
 
 		[$explanations, $error] = $explainer->explain($this->user('jamie'), [412, 389, 371, 360], 'archive', $documents);
 		[$verdicts] = $explainer->verdicts($this->user('jamie'), [412, 389, 371, 360], 'archive', $documents);

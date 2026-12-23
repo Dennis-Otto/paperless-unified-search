@@ -320,7 +320,7 @@ final class NewDocumentAlertsTest extends TestCase {
 	public function testAUserWithTagsHearsOnlyAboutTheDocumentsWithOneOfThem(): void {
 		$this->connected('');
 		$this->settings['paperless_sync.target_user'] = 'archive';
-		$this->settings['paperless_sync.user_tags'] = 'jamie = Katja';
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Robin';
 		$this->wants('jamie', true);
 		$this->wants('sam', true);
 		$this->seen(100);
@@ -334,7 +334,7 @@ final class NewDocumentAlertsTest extends TestCase {
 		$this->runJob($this->paperless(
 			$this->documents([['id' => 102, 'title' => 'Household'], ['id' => 101, 'title' => 'Payslip']]),
 			$this->documents([['id' => 102, 'owner' => null, 'tags' => [1]], ['id' => 101, 'owner' => null, 'tags' => [1, 8]]]),
-			$this->answer(200, (string)json_encode(['count' => 2, 'next' => null, 'results' => [['id' => 1, 'name' => 'Inbox'], ['id' => 8, 'name' => 'Katja']]])),
+			$this->answer(200, (string)json_encode(['count' => 2, 'next' => null, 'results' => [['id' => 1, 'name' => 'Inbox'], ['id' => 8, 'name' => 'Robin']]])),
 		));
 
 		self::assertSame(['jamie', 'sam'], array_column($this->sent, 'user'));
@@ -594,7 +594,7 @@ final class NewDocumentAlertsTest extends TestCase {
 		$this->connected('');
 		$this->settings['paperless_sync.target_user'] = 'archive';
 		$this->settings['paperless_sync.ownership'] = 'per-user';
-		$this->settings['paperless_sync.user_tags'] = 'jamie = Katja';
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Robin';
 		$this->wants('jamie', true);
 		$this->seen(412, [['id' => 413, 'title' => 'Letter', 'since' => self::NOW - 300, 'owner' => 5]]);
 		$this->file('/jamie/files/Paperless/Letter [P413].pdf', 'jamie');
@@ -603,7 +603,7 @@ final class NewDocumentAlertsTest extends TestCase {
 			$this->documents([]),
 			$this->documents([['id' => 413, 'owner' => 5, 'tags' => [8]]]),
 			$this->answer(200, (string)json_encode(['count' => 1, 'next' => null, 'results' => [['id' => 5, 'username' => 'jamie']]])),
-			$this->answer(200, (string)json_encode(['count' => 1, 'next' => null, 'results' => [['id' => 8, 'name' => 'Katja']]])),
+			$this->answer(200, (string)json_encode(['count' => 1, 'next' => null, 'results' => [['id' => 8, 'name' => 'Robin']]])),
 		));
 
 		self::assertSame(['jamie'], array_column($this->sent, 'user'));
@@ -653,7 +653,7 @@ final class NewDocumentAlertsTest extends TestCase {
 	 * tags (decision 0015), also with a file of it.
 	 */
 	public function testASearchForDocumentsLikeOneOutsideTheTagsOfTheUserFindsNothing(): void {
-		$this->settings['paperless_sync.user_tags'] = 'jamie = Katja';
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Robin';
 		$this->wants('jamie', false, 'like:412', 'like:411');
 		$this->seen(412, [['id' => 413, 'title' => 'Letter', 'since' => self::NOW - 300], ['id' => 414, 'title' => 'Bill', 'since' => self::NOW - 300]]);
 		foreach (['Letter [P413]', 'Bill [P414]'] as $name) {
@@ -669,7 +669,7 @@ final class NewDocumentAlertsTest extends TestCase {
 			$this->documents([['id' => 413]]),
 			$this->documents([['id' => 414]]),
 			$this->documents([['id' => 412, 'owner' => null, 'tags' => [1]], ['id' => 411, 'owner' => null, 'tags' => [8]]]),
-			$this->answer(200, (string)json_encode(['count' => 2, 'next' => null, 'results' => [['id' => 1, 'name' => 'Inbox'], ['id' => 8, 'name' => 'Katja']]])),
+			$this->answer(200, (string)json_encode(['count' => 2, 'next' => null, 'results' => [['id' => 1, 'name' => 'Inbox'], ['id' => 8, 'name' => 'Robin']]])),
 		));
 
 		self::assertSame([['Bill', 'like:411']], array_map(static fn (array $document): array => [$document['title'], $document['search']], $this->sent[0]['subject']['documents']));
@@ -719,7 +719,7 @@ final class NewDocumentAlertsTest extends TestCase {
 		$this->connected('');
 		$this->settings['paperless_sync.target_user'] = 'archive';
 		$this->settings['paperless_sync.ownership'] = 'per-user';
-		$this->settings['paperless_sync.user_tags'] = 'jamie = Katja';
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Robin';
 		$this->wants('jamie', true);
 		$this->seen(412, [['id' => 413, 'title' => 'Letter', 'since' => self::NOW - 300, 'owner' => 5]]);
 		$this->file('/archive/files/Letter [P413].pdf');
@@ -729,7 +729,7 @@ final class NewDocumentAlertsTest extends TestCase {
 			$this->documents([]),
 			$this->documents([['id' => 413, 'owner' => 5, 'tags' => [1]]]),
 			$this->answer(200, (string)json_encode(['count' => 1, 'next' => null, 'results' => [['id' => 5, 'username' => 'jamie']]])),
-			$this->answer(200, (string)json_encode(['count' => 2, 'next' => null, 'results' => [['id' => 1, 'name' => 'Inbox'], ['id' => 8, 'name' => 'Katja']]])),
+			$this->answer(200, (string)json_encode(['count' => 2, 'next' => null, 'results' => [['id' => 1, 'name' => 'Inbox'], ['id' => 8, 'name' => 'Robin']]])),
 		));
 
 		self::assertSame([], $this->sent);
@@ -1610,17 +1610,17 @@ final class NewDocumentAlertsTest extends TestCase {
 
 	/**
 	 * Paperless Sync writes the archive, and lets jamie see only the documents with the tag
-	 * Katja.
+	 * Robin.
 	 */
 	private function tagsOfJamie(): void {
 		$this->connected('');
 		$this->settings['paperless_sync.target_user'] = 'archive';
-		$this->settings['paperless_sync.user_tags'] = 'jamie = Katja';
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Robin';
 	}
 
 	/**
 	 * What Paperless answers about the document 101 with these tags, and about its tags, of
-	 * which 8 is Katja.
+	 * which 8 is Robin.
 	 *
 	 * @param list<int> $tags
 	 * @return list<IResponse>
@@ -1628,7 +1628,7 @@ final class NewDocumentAlertsTest extends TestCase {
 	private function tagged(array $tags = [8]): array {
 		return [
 			$this->documents([['id' => 101, 'owner' => null, 'tags' => $tags]]),
-			$this->answer(200, (string)json_encode(['count' => 1, 'next' => null, 'results' => [['id' => 8, 'name' => 'Katja']]])),
+			$this->answer(200, (string)json_encode(['count' => 1, 'next' => null, 'results' => [['id' => 8, 'name' => 'Robin']]])),
 		];
 	}
 

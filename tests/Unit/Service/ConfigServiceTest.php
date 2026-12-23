@@ -229,12 +229,12 @@ final class ConfigServiceTest extends TestCase {
 	public function testTellsWhetherTheArchiveAccountIsTheTargetUserOfPaperlessSync(string $setting, string $syncAccount, bool $syncArchive): void {
 		$config = $this->settings([AppConstants::APP_ID . '.archive_owner' => $setting])
 			->seed('paperless_sync', 'target_user', $syncAccount, true)
-			->seed('paperless_sync', 'user_tags', "katja = Katja\nsam = Taxes", true);
+			->seed('paperless_sync', 'user_tags', "robin = Robin\nsam = Taxes", true);
 
 		$service = $this->service($config, $this->createStub(ICredentialsManager::class));
 
 		self::assertSame($syncArchive, $service->isSyncArchive());
-		self::assertSame("katja = Katja\nsam = Taxes", $service->getSyncUserTags());
+		self::assertSame("robin = Robin\nsam = Taxes", $service->getSyncUserTags());
 	}
 
 	/**
@@ -269,8 +269,8 @@ final class ConfigServiceTest extends TestCase {
 		return [
 			'without the archives of each owner' => [null, '', [TokenWarning::Superuser, TokenWarning::HidesTags]],
 			'with the archives of each owner' => ['per-user', '', [TokenWarning::HidesUsers, TokenWarning::Superuser, TokenWarning::HidesTags]],
-			'with a user with tags' => [null, 'katja = Katja', [TokenWarning::Superuser, TokenWarning::HidesTagsOfUsers]],
-			'with a line without tags' => ['per-user', 'katja =', [TokenWarning::HidesUsers, TokenWarning::Superuser, TokenWarning::HidesTags]],
+			'with a user with tags' => [null, 'robin = Robin', [TokenWarning::Superuser, TokenWarning::HidesTagsOfUsers]],
+			'with a line without tags' => ['per-user', 'robin =', [TokenWarning::HidesUsers, TokenWarning::Superuser, TokenWarning::HidesTags]],
 		];
 	}
 
