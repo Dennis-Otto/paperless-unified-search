@@ -80,14 +80,14 @@ final class RecentDocumentsTest extends TestCase {
 	public function testTheDocumentsWithSomeTagsAreKeptApart(): void {
 		$recent = $this->recent($this->paperless($this->documents([self::DOCUMENTS[1]]), $this->documents(self::DOCUMENTS)));
 
-		self::assertSame(['documents' => [self::DOCUMENTS[1]], 'more' => false], $recent->find([8, 9]));
+		self::assertSame(['documents' => [self::DOCUMENTS[1]], 'more' => false], $recent->find(['tags__id__in' => '8,9']));
 		self::assertSame(self::PAGE, $recent->find());
-		self::assertSame(['documents' => [self::DOCUMENTS[1]], 'more' => false], $recent->find([8, 9]));
+		self::assertSame(['documents' => [self::DOCUMENTS[1]], 'more' => false], $recent->find(['tags__id__in' => '8,9']));
 		self::assertCount(2, $this->requests);
 		self::assertSame('8,9', $this->requests[0][1]['query']['tags__id__in']);
 		self::assertArrayNotHasKey('tags__id__in', $this->requests[1][1]['query']);
 		self::assertSame([
-			'recent-documents-' . self::list('tags 8,9 page 1'),
+			'recent-documents-' . self::list('tags__id__in=8%2C9 page 1'),
 			'recent-documents-' . self::list('all page 1'),
 		], array_keys($this->cache->values()));
 	}
@@ -308,7 +308,7 @@ final class RecentDocumentsTest extends TestCase {
 	 * tags has a key as short as anyone's.
 	 */
 	public function testManyTagsMakeNoLongKey(): void {
-		$this->recent($this->paperless($this->documents(self::DOCUMENTS)))->find(range(1000, 1100));
+		$this->recent($this->paperless($this->documents(self::DOCUMENTS)))->find(['tags__id__in' => implode(',', range(1000, 1100))]);
 
 		self::assertSame([strlen('recent-documents-') + 64], array_map('strlen', array_keys($this->cache->values())));
 	}
@@ -330,10 +330,10 @@ final class RecentDocumentsTest extends TestCase {
 		));
 
 		foreach ([1, 2] as $time) {
-			self::assertSame([['id' => 1]], $recent->findBySearch('tag:unpaid', null)['documents'] ?? null, (string)$time);
-			self::assertSame([['id' => 2]], $recent->findBySearch('tag:unpaid', [8])['documents'] ?? null);
-			self::assertSame([['id' => 3]], $recent->findBySearch('tag:unpaid', null, 2)['documents'] ?? null);
-			self::assertSame([['id' => 4]], $recent->findBySearch('tax', null)['documents'] ?? null);
+			self::assertSame([['id' => 1]], $recent->findBySearch('tag:unpaid', [])['documents'] ?? null, (string)$time);
+			self::assertSame([['id' => 2]], $recent->findBySearch('tag:unpaid', ['tags__id__in' => '8'])['documents'] ?? null);
+			self::assertSame([['id' => 3]], $recent->findBySearch('tag:unpaid', [], 2)['documents'] ?? null);
+			self::assertSame([['id' => 4]], $recent->findBySearch('tax', [])['documents'] ?? null);
 			self::assertSame([['id' => 5]], $recent->find()['documents'] ?? null);
 		}
 		self::assertSame(['tag:unpaid', 'tag:unpaid', 'tag:unpaid', 'tax', null], array_map(static fn (array $request): ?string => $request[1]['query']['query'] ?? null, $this->requests));
@@ -345,13 +345,14 @@ final class RecentDocumentsTest extends TestCase {
 	 * that the user's next try asks at once, and the log stays quiet.
 	 */
 	public function testNoTwoListsOfASearchShareAPage(): void {
-		$lists = [['tax', null, 1], ['tax', null, 2], ['tax', null, 11], ['1tax', null, 1], ['tax', [1], 1], ['tax', [1], 21], ['tax', [12], 1], ['tax', [1, 2], 1], ['bills', [1], 1]];
+		$tags = static fn (string $ids): array => ['tags__id__in' => $ids];
+		$lists = [['tax', [], 1], ['tax', [], 2], ['tax', [], 11], ['1tax', [], 1], ['tax', $tags('1'), 1], ['tax', $tags('1'), 21], ['tax', $tags('12'), 1], ['tax', $tags('1,2'), 1], ['tax', ['id__in' => '1'], 1], ['bills', $tags('1'), 1]];
 		$answers = array_map(fn (int $place): IResponse => $this->documents([['id' => $place + 1]]), array_keys($lists));
 		$recent = $this->recent($this->paperless(...$answers));
 
 		foreach ([1, 2] as $time) {
-			foreach ($lists as $place => [$term, $tagIds, $page]) {
-				self::assertSame([['id' => $place + 1]], $recent->findBySearch($term, $tagIds, $page)['documents'] ?? null);
+			foreach ($lists as $place => [$term, $filters, $page]) {
+				self::assertSame([['id' => $place + 1]], $recent->findBySearch($term, $filters, $page)['documents'] ?? null);
 			}
 			self::assertCount(count($lists), $this->requests, "Each list costs one request, also the {$time}. time.");
 		}
@@ -363,12 +364,12 @@ final class RecentDocumentsTest extends TestCase {
 		$recent = $this->recent($this->paperless($this->answer(400, '{"query":["Invalid"]}'), $this->documents([['id' => 1]])), $logger);
 
 		try {
-			$recent->findBySearch('created:[2026 to', null);
+			$recent->findBySearch('created:[2026 to', []);
 			self::fail('Paperless refused no search.');
 		} catch (PaperlessQueryRejected $rejection) {
 			self::assertSame(400, $rejection->status);
 		}
-		self::assertSame([['id' => 1]], $recent->findBySearch('created:[2026 to', null)['documents'] ?? null);
+		self::assertSame([['id' => 1]], $recent->findBySearch('created:[2026 to', [])['documents'] ?? null);
 	}
 
 	private static function list(string $variant): string {

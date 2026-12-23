@@ -166,8 +166,8 @@ final class DocumentDetails {
 
 		// First without Paperless, which most files with a marker that somebody gave them, and
 		// most links that somebody else can follow, don't even reach. Only where the owner of
-		// the document or its tags let the files of other accounts than the archive account
-		// stand for it does Paperless have to say more.
+		// the document, its tags or a saved view let the files of other accounts than the
+		// archive account stand for it does Paperless have to say more.
 		$othersCount = $this->configService->hasArchivesOfEachOwner() || ($this->userTags->restricts($user->getUID()) && $this->configService->isSyncArchive());
 		$found = $lookup($archiveOwner, $othersCount ? null : []);
 		$documentId = array_key_last(self::filesOf($found));

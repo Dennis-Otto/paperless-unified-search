@@ -22,8 +22,8 @@
 #   bash demo/seed.sh --check-access                      # and check who finds what
 #
 # With --check-access, the demo then checks who finds what with the settings of Paperless
-# Sync that decide it, as its release saves them: the tags that a user may see, and the
-# archives of each owner (#405). Its settings page saves each form of
+# Sync that decide it, as its release saves them: the tags that a user may see, the copies
+# that it notes, which a user with a saved view finds, and the archives of each owner (#405). Its settings page saves each form of
 # tests/Unit/fixtures/paperless-sync-settings.json, and what Paperless Sync stores must be
 # what the fixture says, which the unit tests of the search read; then a run, and the
 # search must show robin, sam and jamie the documents that ACCESS of seed.py names. At
@@ -320,6 +320,13 @@ if [[ "${CHECK_ACCESS}" == 1 ]]; then
 	access share robin
 	configure tags-per-user
 	expect_access tags-per-user robin jamie sam
+
+	phase "Check who finds what with a saved view that a user may see"
+	# With a saved view in the line, the copies decide that the run above has put into the
+	# files of robin, as Paperless Sync notes them in its table: no release has to know views
+	# for that, as no run comes in between. The case that follows saves the lines anew.
+	occ config:app:set paperless_sync user_tags --lazy --value='robin = view:1'
+	expect_access view-per-user robin jamie sam
 
 	phase "Check who finds what with the archives of each owner in Paperless Sync"
 	access unshare robin

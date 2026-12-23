@@ -1891,7 +1891,7 @@ PYTHON
 	expect "no results, which say nothing about their form" none "$(parity_says 'nothing found')"
 	expect "every known difference of Paperless-ngx 2 seen" "7 of 7" "$(parity_says 'line 2 known')"
 	expect "no other difference of Paperless-ngx 2" 0 "$(parity_says 'line 2 differences')"
-	expect "the requests that the app sends to Paperless-ngx 2" 58 "$(parity_says 'line 2 requests')"
+	expect "the requests that the app sends to Paperless-ngx 2" 60 "$(parity_says 'line 2 requests')"
 	expect "known differences that no longer hold" "display_count,header X-Api-Version,header X-Version,results[].__search_hit__.highlights, its entities,results[].__search_hit__.highlights, its markup,results[].__search_hit__.score,results[].notes[].format" "$(parity_says stale)"
 	# shellcheck disable=SC2016 # The backticks are Markdown of the table, not a command.
 	expect "the row of a difference in the summary" '| `status` | `403` | `401` | A wrong token, No token |' "$(parity_says 'first row')"
@@ -2540,8 +2540,9 @@ expect "the share after a failed run" 0 "$(grep --count 'seed.py share' "${WORK}
 # Sync that decide it (#405): its settings route saves each case of the fixture, which
 # reaches seed.py on its standard input, a run follows, seed.py compares what occ says
 # that Paperless Sync stored with the fixture, and what the search shows each user with
-# ACCESS. The tags of robin come with a share of the archive, the archives of each owner
-# without it, and the single archive comes back at the end.
+# ACCESS. The tags of robin come with a share of the archive, a saved view in the place of the
+# tags without another run, the archives of each owner without the share, and the single
+# archive comes back at the end.
 mkdir -p "${seeding}/tests/Unit/fixtures"
 fixture="${SCRIPT_DIR}/../Unit/fixtures/paperless-sync-settings.json"
 cp "${fixture}" "${seeding}/tests/Unit/fixtures/"
@@ -2551,7 +2552,7 @@ expect "the demo after an unknown argument" 0 "$(grep --count . "${WORK}/docker.
 expect "seed.sh --check-access" 0 "$(seeded 0 --check-access)"
 expect_in "the end of the demo after the check" "The demo is ready after" "${WORK}/log"
 expect "the steps of the demo and of the check, one after the other" \
-	"run,share,users,owners uploader,share robin,settings tags-per-user,run,stored tags-per-user,expect tags-per-user robin,expect tags-per-user jamie,expect tags-per-user sam,unshare robin,owners per-user,settings per-user-archives,run,stored per-user-archives,expect per-user-archives robin,expect per-user-archives sam,expect per-user-archives jamie,owners uploader,settings single-archive,run,stored single-archive,expect single-archive jamie" \
+	"run,share,users,owners uploader,share robin,settings tags-per-user,run,stored tags-per-user,expect tags-per-user robin,expect tags-per-user jamie,expect tags-per-user sam,expect view-per-user robin,expect view-per-user jamie,expect view-per-user sam,unshare robin,owners per-user,settings per-user-archives,run,stored per-user-archives,expect per-user-archives robin,expect per-user-archives sam,expect per-user-archives jamie,owners uploader,settings single-archive,run,stored single-archive,expect single-archive jamie" \
 	"$(sed -n -E -e 's/.*\/seed\.py ((users|owners|settings|stored|expect|unshare|share).*)$/\1/p' -e 's/.* occ paperless_sync:run$/run/p' "${WORK}/docker.log" | paste -s -d ,)"
 expect "the fixture on the standard input of the step settings" "$(cat "${fixture}")" "$(cat "${seeding}/state/settings-input")"
 expect "the fixture and the settings that occ read, on the standard input of the step stored" \
@@ -2564,7 +2565,7 @@ expect "the accounts in the environment of the step settings, and not more" 3 \
 	"$(grep --count -- 'exec -T --env NEXTCLOUD_ADMIN_USER --env NEXTCLOUD_ADMIN_PASSWORD paperless python3 /demo/seed.py settings ' "${WORK}/docker.log" || true)"
 expect "the accounts in the environment of the steps share and unshare of the check, and not more" 2 \
 	"$(grep --count --extended-regexp -- 'exec -T --env ARCHIVE_USER --env ARCHIVE_PASSWORD paperless python3 /demo/seed.py (share|unshare) robin$' "${WORK}/docker.log" || true)"
-expect "the steps of the check without an account of Nextcloud" 11 \
+expect "the steps of the check without an account of Nextcloud" 14 \
 	"$(grep --count --extended-regexp -- 'exec -T paperless python3 /demo/seed.py (users|owners|expect)( |$)' "${WORK}/docker.log" || true)"
 expect "the release of Paperless Sync, and no account, in the environment of the step stored" 3 \
 	"$(grep --count -- 'exec -T --env PAPERLESS_SYNC_VERSION paperless python3 /demo/seed.py stored ' "${WORK}/docker.log" || true)"

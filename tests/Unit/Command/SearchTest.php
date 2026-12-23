@@ -588,6 +588,26 @@ final class SearchTest extends TestCase {
 	}
 
 	/**
+	 * For a user with a saved view (decision 0646), the table and the reasons name a document
+	 * that Paperless Sync hasn't put into their files, and what can keep it back.
+	 */
+	public function testExplainsTheDocumentsThatPaperlessSyncDidNotGiveTheUser(): void {
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Robin, view:3';
+		$this->give('jamie', 412);
+		$this->file('/jamie/files/Paperless/Electricity [P412].pdf');
+		$this->file('/jamie/files/Paperless/Insurance [P389].pdf');
+		$tester = $this->tester($this->documents([['id' => 412, 'title' => 'Electricity', 'tags' => []], ['id' => 389, 'title' => 'Insurance', 'tags' => [8]]], 2));
+
+		self::assertSame(Command::SUCCESS, $tester->execute(['user' => 'jamie', 'term' => 'invoice', '--explain' => true]));
+
+		$display = $tester->getDisplay();
+		self::assertStringContainsString('| 412 | Electricity | shown', $display);
+		self::assertStringContainsString('| 389 | Insurance   | not given |', $display);
+		self::assertStringContainsString('Not given (389): Paperless Sync lets jamie see only the documents of Robin, view:3, where view: stands for a saved view of Paperless, and has put no copy of these into the files of jamie. Its next run may bring them; else the tags and the saved views leave them out, or another setting of Paperless Sync, such as an excluded tag. occ paperless_sync:explain says why.', $display);
+		self::assertStringContainsString('not given    Paperless Sync lets the user see a saved view of Paperless, and has', $this->command()->getHelp());
+	}
+
+	/**
 	 * What Paperless answers to the question for the document of a term such as like:412,
 	 * without an owner and tags, or with no document.
 	 */

@@ -95,6 +95,7 @@ final class PersonalSettingsTest extends TestCase {
 			'dashboardSearches' => [['term' => 'tag:unpaid', 'title' => 'Unpaid bills'], ['term' => 'tax', 'title' => '']],
 			'dashboardUrl' => '/apps/paperless_unified_search/personal/dashboard',
 			'tags' => [],
+			'seesAView' => false,
 		], $form->getParams());
 	}
 
@@ -107,8 +108,23 @@ final class PersonalSettingsTest extends TestCase {
 		$this->settings['paperless_sync.user_tags'] = "robin = Robin, Household\ndennis =";
 
 		self::assertSame(['Robin', 'Household'], $this->settings('robin')->getForm()->getParams()['tags']);
+		self::assertFalse($this->settings('robin')->getForm()->getParams()['seesAView']);
 		self::assertSame([], $this->settings('dennis')->getForm()->getParams()['tags']);
 		self::assertSame([], $this->settings(null)->getForm()->getParams()['tags']);
+	}
+
+	/**
+	 * A user with a saved view gets its name in place of view:3, and the section says that the
+	 * files decide (decision 0646).
+	 */
+	public function testTheFormNamesTheSavedViewsThatTheUserMaySee(): void {
+		$this->settings['paperless_sync.user_tags'] = 'robin = Robin, view:3';
+		$this->settings['paperless_sync.known_user_views'] = '{"3":{"id":3,"name":"Tax return","other":false}}';
+
+		$params = $this->settings('robin')->getForm()->getParams();
+
+		self::assertSame(['Robin', 'saved view Tax return'], $params['tags']);
+		self::assertTrue($params['seesAView']);
 	}
 
 	/**
@@ -257,6 +273,7 @@ final class PersonalSettingsTest extends TestCase {
 
 		$l10n = $this->createStub(IL10N::class);
 		$l10n->method('getLanguageCode')->willReturn($language);
+		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
 
 		return new PersonalSettings(
 			$configService,

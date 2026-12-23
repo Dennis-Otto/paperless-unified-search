@@ -207,16 +207,16 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 			return $this->nothing();
 		}
 
-		// A user who may see only the documents with some tags asks Paperless for those
-		// alone, and meets none while Paperless has none of their tags (decision 0015).
-		$tagIds = $this->userTags->tagIdsOf($user->getUID());
-		if ($tagIds === []) {
+		// A user who may see only the documents with some tags or of some saved views asks
+		// Paperless for those alone, and meets none while there is none (decisions 0015 and 0646).
+		$userFilters = $this->userTags->filtersFor($user->getUID());
+		if ($userFilters === null) {
 			return $this->nothing();
 		}
 
-		$filters = $dateFilters + ($tagIds === null ? [] : [PaperlessApiService::TAGS_ANY => implode(',', $tagIds)]);
+		$filters = $dateFilters + $userFilters;
 		$started = $this->timeFactory->now();
-		$page = new ResultPage($pager, $insideWords);
+		$page = new ResultPage($pager, $insideWords, self::pageBudgetFor($userFilters, $this->userTags->restricts($user->getUID())));
 		$failedLater = false;
 		$rejected = false;
 		try {
@@ -304,6 +304,19 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 	}
 
 	/**
+	 * The pages of Paperless that a search asks for at most once it has a result. A user with a
+	 * saved view of more documents than Paperless can be asked for alone (UserTags::filtersFor())
+	 * gets as many as a search without a result: their hits lie between those of others, and the
+	 * usual budget would end the results while Paperless has more of theirs.
+	 *
+	 * @param array<string, string> $filters the filters for the documents of the user
+	 * @param bool $restricted whether the user may see only some documents
+	 */
+	public static function pageBudgetFor(array $filters, bool $restricted): int {
+		return $restricted && $filters === [] ? self::EMPTY_PAGE_BUDGET : self::PAGE_BUDGET;
+	}
+
+	/**
 	 * Fills the page of results from the pages of Paperless, from where its pager is, in the
 	 * ranking of the words of the term or in the one of the documents that hold them inside
 	 * longer words, until a result for the next page is found, the ranking ends or the budget
@@ -326,8 +339,9 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 			$page->step = SearchEvent::STEP_FILES;
 			// The files of all documents of the page that the user may see, in one search
 			// of the file cache, of the archive account or of the user whom Paperless Sync
-			// gives the owner, or the user's own for a user with tags. The tags of each
-			// document decide again, whatever Paperless made of the filter.
+			// gives the owner, or the user's own for a user with tags or saved views. Whether
+			// the user may see each document is decided again, whatever Paperless made of
+			// the filter.
 			[$documentIds, $documentUsers] = $this->documentOwners->forUser($user, $this->getDocumentIds($hits), $hits);
 			$found = $this->fileLocator->findAllForUser($user, $documentIds, $archiveOwner, $documentUsers);
 			$files = $found->files;
@@ -357,7 +371,7 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 				$page->pager = $page->pager->nextPage();
 			}
 		} while ($page->next === null && !$page->ended && !$page->pager->isPastTheEnd()
-			&& $page->asked < ($page->entries === [] ? self::EMPTY_PAGE_BUDGET : self::PAGE_BUDGET)
+			&& $page->asked < ($page->entries === [] ? self::EMPTY_PAGE_BUDGET : $page->budget)
 			&& $this->getElapsedMs($started) < self::TIME_BUDGET_MS);
 	}
 

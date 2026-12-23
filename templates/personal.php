@@ -6,7 +6,7 @@ declare(strict_types=1);
  * SPDX-FileCopyrightText: 2026 Dennis Otto
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * @var array{connectedServices: string, syntaxHelp: string, alwaysSearchAllowed: bool, alwaysSearch: bool, trusted: bool, saveUrl: string, alertsAllowed: bool, everyDocument: bool, terms: string, mostTerms: int, alertsUrl: string, dashboardSearchAllowed: bool, dashboardSearches: list<array{term: string, title: string}>, dashboardUrl: string, tags: list<string>} $_
+ * @var array{connectedServices: string, syntaxHelp: string, alwaysSearchAllowed: bool, alwaysSearch: bool, trusted: bool, saveUrl: string, alertsAllowed: bool, everyDocument: bool, terms: string, mostTerms: int, alertsUrl: string, dashboardSearchAllowed: bool, dashboardSearches: list<array{term: string, title: string}>, dashboardUrl: string, tags: list<string>, seesAView: bool} $_
  */
 
 use OCA\PaperlessUnifiedSearch\Model\DashboardSearch;
@@ -34,7 +34,11 @@ $syntaxHelp = static function () use ($_, $l): void {
 
 	<?php if ($_['tags'] !== []) { ?>
 		<p id="paperless-unified-search-personal-tags">
-			<?php p($l->t('Your administrator lets you find only the documents that have one of these tags in Paperless: %s.', [implode(', ', $_['tags'])])); ?>
+			<?php if ($_['seesAView']) { ?>
+				<?php p($l->t('Your administrator lets you find only the documents with these tags or in these saved views of Paperless, once Paperless Sync has put them into your files: %s.', [implode(', ', $_['tags'])])); ?>
+			<?php } else { ?>
+				<?php p($l->t('Your administrator lets you find only the documents that have one of these tags in Paperless: %s.', [implode(', ', $_['tags'])])); ?>
+			<?php } ?>
 		</p>
 	<?php } ?>
 

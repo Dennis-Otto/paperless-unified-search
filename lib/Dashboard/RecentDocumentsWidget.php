@@ -168,10 +168,10 @@ final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IBu
 
 		$filesFailed = false;
 		try {
-			// A user who may see only the documents with some tags gets the newest of those,
-			// and none while Paperless has none of their tags (decision 0015).
-			$tagIds = $this->userTags->tagIdsOf($user->getUID());
-			$shown = $tagIds === [] ? [] : $this->findShown($user, $archiveOwner, $tagIds, $since, max(1, $limit), $filesFailed);
+			// A user who may see only the documents with some tags or of some saved views gets
+			// the newest of those, and none while there is none (decisions 0015 and 0646).
+			$filters = $this->userTags->filtersFor($user->getUID(), newest: true);
+			$shown = $filters === null ? [] : $this->findShown($user, $archiveOwner, $filters, $since, max(1, $limit), $filesFailed);
 			if ($shown === null) {
 				return new WidgetItems([], $this->l10n->t('Paperless can\'t be reached right now.'));
 			}
@@ -206,12 +206,13 @@ final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IBu
 	 * pages, as these hold every newer one. A page that Paperless doesn't send ends the list,
 	 * and so do the PAGING_SECONDS: the dashboard asks for no further page after them.
 	 *
-	 * @param ?list<int> $tagIds
+	 * @param array<string, string> $filters as RecentDocuments::find() takes them, none for a
+	 *                                       user who may see every document
 	 * @param bool $filesFailed becomes true when a file failed to answer, which may have been
 	 *                          one that the user can open
 	 * @return ?list<array{array<array-key, mixed>, File}>
 	 */
-	private function findShown(IUser $user, string $archiveOwner, ?array $tagIds, ?string $since, int $wanted, bool &$filesFailed): ?array {
+	private function findShown(IUser $user, string $archiveOwner, array $filters, ?string $since, int $wanted, bool &$filesFailed): ?array {
 		$started = $this->seconds();
 		/** @var array<int, array{array<array-key, mixed>, File}> $openable the documents with a file, and the file, by their IDs */
 		$openable = [];
@@ -220,7 +221,7 @@ final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IBu
 		// didn't send.
 		$older = true;
 		for ($page = 1; $older && $page <= RecentDocuments::MOST_PAGES && count($openable) < $wanted && ($page === 1 || $this->inTime($started)); $page++) {
-			$found = $this->recentDocuments->find($tagIds, $page);
+			$found = $this->recentDocuments->find($filters, $page);
 			if ($found === null) {
 				if ($page === 1) {
 					return null;
@@ -233,8 +234,8 @@ final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IBu
 			}
 		}
 
-		// A user with tags gets the documents with one of them whoever owns them (decision 0015).
-		if ($older && count($openable) < $wanted && $tagIds === null && $this->inTime($started)) {
+		// A user with tags or saved views gets those documents whoever owns them (decision 0015).
+		if ($older && count($openable) < $wanted && $filters === [] && $this->inTime($started)) {
 			$ownerIds = $this->documentOwners->paperlessIdsOf($user);
 			$owned = $ownerIds === [] ? null : $this->recentDocuments->findOwnedBy($ownerIds);
 			if ($owned !== null) {

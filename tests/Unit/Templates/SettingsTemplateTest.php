@@ -95,6 +95,27 @@ final class SettingsTemplateTest extends TestCase {
 		self::assertSame('Let users include Paperless in all their searches', $this->text($label));
 	}
 
+	/**
+	 * The button that saves is in a bar that css/settings.css keeps in view, with the result of
+	 * the last action: the parts for later may take three screens, and a new administrator needs
+	 * only the first two. What deletes the connection stands with the connection, not in the bar.
+	 */
+	public function testTheButtonThatSavesStaysInViewWithTheResult(): void {
+		[, $page] = $this->render(new PublicConfig(self::STORED, true, false));
+
+		$bar = $this->element($page, 'paperless-unified-search-save')->parentNode;
+		self::assertInstanceOf(DOMElement::class, $bar);
+		self::assertSame('paperless-unified-search-save-bar', $bar->getAttribute('class'));
+		self::assertSame($bar, $this->element($page, 'paperless-unified-search-status')->parentNode);
+		self::assertSame('paperless-unified-search-form', $bar->parentNode instanceof DOMElement ? $bar->parentNode->getAttribute('id') : '', 'It sticks to the window along the whole form.');
+		$styles = (string)file_get_contents(__DIR__ . '/../../../css/settings.css');
+		self::assertMatchesRegularExpression('/^\.paperless-unified-search-save-bar \{[^}]*\bposition: sticky;/m', $styles);
+
+		$connection = (new DOMXPath($page))->query('//section[@aria-labelledby="paperless-unified-search-connection-heading"]//*[@id="paperless-unified-search-reset"]');
+		self::assertNotFalse($connection);
+		self::assertCount(1, $connection);
+	}
+
 	public function testAStoredUrlWithoutTokenCanBeDisconnected(): void {
 		[, $page] = $this->render(new PublicConfig(self::STORED, false, false));
 
@@ -332,7 +353,7 @@ final class SettingsTemplateTest extends TestCase {
 		foreach ((new DOMXPath($page))->query('//ul[@class="paperless-unified-search-reasons"]/li') ?: [] as $reason) {
 			$reasons[] = explode(':', $this->text($reason))[0];
 		}
-		self::assertSame(['Shared with write permission', 'Writable in a trusted folder', 'Not shared', 'Not a file of the archive account', 'Owned in Paperless by another user', 'No file', 'Not among the tags that the user may see'], $reasons);
+		self::assertSame(['Shared with write permission', 'Writable in a trusted folder', 'Not shared', 'Not a file of the archive account', 'Owned in Paperless by another user', 'No file', 'Not among the tags that the user may see', 'Paperless Sync gave the user no copy'], $reasons);
 		// A new verdict needs its reason here: every one but Shown, and Hidden, which Try a
 		// search always explains further.
 		self::assertCount(count(Verdict::cases()) - 2, $reasons);
@@ -346,7 +367,7 @@ final class SettingsTemplateTest extends TestCase {
 		$sorted = $verdicts;
 		sort($sorted);
 		self::assertSame($expected, $sorted);
-		self::assertSame(['writable', 'writable_mount', 'not_shared', 'not_owned', 'other_owner', 'no_file', 'not_tagged'], $verdicts);
+		self::assertSame(['writable', 'writable_mount', 'not_shared', 'not_owned', 'other_owner', 'no_file', 'not_tagged', 'not_given'], $verdicts);
 	}
 
 	/**

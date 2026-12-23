@@ -220,6 +220,19 @@ final class PersonalTemplateTest extends TestCase {
 	}
 
 	/**
+	 * A user with a saved view reads that they find the documents that Paperless Sync has put
+	 * into their files.
+	 */
+	public function testAUserWithASavedViewReadsWhatTheSearchShows(): void {
+		$page = $this->render(false, false, alerts: ['tags' => ['Taxes', 'saved view <b>2026</b>'], 'seesAView' => true]);
+
+		self::assertSame(
+			'Your administrator lets you find only the documents with these tags or in these saved views of Paperless, once Paperless Sync has put them into your files: Taxes, saved view <b>2026</b>.',
+			$this->text($this->element($page, 'paperless-unified-search-personal-tags')),
+		);
+	}
+
+	/**
 	 * The page of the connected accounts has the choice alone, with the script and the message
 	 * of the section Paperless, and a link to the rest.
 	 */
@@ -272,6 +285,7 @@ final class PersonalTemplateTest extends TestCase {
 			'dashboardSearches' => [],
 			'dashboardUrl' => '/personal/dashboard',
 			'tags' => [],
+			'seesAView' => false,
 		];
 
 		$html = (new TemplatePage($parameters, $l10n))->inc($template);

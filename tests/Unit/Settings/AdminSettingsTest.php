@@ -157,16 +157,17 @@ final class AdminSettingsTest extends TestCase {
 
 	/**
 	 * The page names the users whom Paperless Sync lets see only the documents with some
-	 * tags, as its table Tags that a user may see holds them (decision 0015), and nobody
-	 * without Paperless Sync.
+	 * tags, as its table Tags that a user may see holds them (decision 0015), with the saved
+	 * views by their names, or by their IDs without one, and nobody without Paperless Sync.
 	 */
 	public function testTheFormNamesTheUsersWithTags(): void {
 		$config = new MemoryAppConfig();
-		$config->seed('paperless_sync', 'user_tags', "robin = Robin, Household\nalex =", lazy: true);
+		$config->seed('paperless_sync', 'user_tags', "robin = Robin, Household\nalex =\naccountant = Taxes, view:3, view:4", lazy: true);
+		$config->seed('paperless_sync', 'known_user_views', '{"3":{"id":3,"name":"Tax return","other":false},"4":{"id":4,"name":"","other":false}}', lazy: true);
 
 		$params = $this->settings($config, $this->createStub(ICredentialsManager::class), $this->createStub(IURLGenerator::class))->getForm()->getParams();
 
-		self::assertSame(['robin' => ['Robin', 'Household']], $params['userTags']);
+		self::assertSame(['robin' => ['Robin', 'Household'], 'accountant' => ['Taxes', 'saved view Tax return', 'saved view 4']], $params['userTags']);
 		self::assertSame([], $this->settings(new MemoryAppConfig(), $this->createStub(ICredentialsManager::class), $this->createStub(IURLGenerator::class))->getForm()->getParams()['userTags']);
 	}
 

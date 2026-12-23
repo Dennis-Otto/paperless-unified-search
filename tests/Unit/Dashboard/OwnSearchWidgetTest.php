@@ -240,6 +240,39 @@ final class OwnSearchWidgetTest extends TestCase {
 	}
 
 	/**
+	 * A user with a saved view (decision 0646) gets the documents that Paperless Sync has put
+	 * into their files, and Paperless is asked for these alone; without any, for nothing.
+	 */
+	public function testAUserWithASavedViewGetsTheirCopies(): void {
+		$this->settings['paperless_sync.user_tags'] = "jamie = view:3\ndennis = view:3";
+		$this->give('jamie', 400);
+		$this->file('/jamie/files/Paperless/Given [P400].pdf');
+		$documents = $this->documents([['id' => 412, 'title' => 'Not given'], ['id' => 400, 'title' => 'Given']]);
+
+		self::assertSame(['Given'], $this->titles($this->widget($this->paperless($documents))));
+		self::assertSame('400', $this->requests[0][1]['query']['id__in']);
+
+		self::assertSame([], $this->titles($this->widget($this->paperless()), 'dennis'));
+		self::assertCount(1, $this->requests);
+	}
+
+	/**
+	 * Of a user with a saved view of more documents than one question names, the widget looks
+	 * through further pages of all documents than for everybody else, as the search does.
+	 */
+	public function testAUserWithASavedViewOfManyDocumentsLooksFurther(): void {
+		$this->settings['paperless_sync.user_tags'] = 'jamie = view:3';
+		$this->give('jamie', ...range(1, 501));
+		$this->file('/jamie/files/Paperless/First [P1].pdf');
+		$this->file('/jamie/files/Paperless/Last [P2].pdf');
+		$others = $this->page([['id' => 5000, 'title' => 'Of others']], true);
+
+		self::assertSame(['First', 'Last'], $this->titles($this->widget($this->paperless($this->page([['id' => 1, 'title' => 'First']], true), ...array_fill(0, 18, $others), ...[$this->page([['id' => 2, 'title' => 'Last']], true)]))));
+		self::assertCount(20, $this->requests);
+		self::assertArrayNotHasKey('id__in', $this->requests[0][1]['query']);
+	}
+
+	/**
 	 * The widget looks through further pages while it has fewer documents than it shows, up to
 	 * four of them, and up to twenty while it has none, as the search does.
 	 */

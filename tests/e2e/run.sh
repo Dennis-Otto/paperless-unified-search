@@ -1343,6 +1343,82 @@ curl --fail-with-body --silent --show-error \
 	"${BASE_URL}/index.php/settings/user/paperless_unified_search"
 expect_text 'the documents that have one of these tags in Paperless: robin.' "${TMP_DIR}/personal-tagged.html" \
 	"The personal settings of e2e-other don't name the tag robin that Paperless Sync lets it see."
+
+# The line can name a saved view of Paperless as well, beside the tag or alone (decision 0646).
+# Paperless Sync notes the copies that it puts into the files of each user, and the search asks
+# Paperless for these documents alone. e2e-other got 610, which has the tag, and 626, which only
+# the view shows, so 624 and 635 stay hidden, although they have the tag and the folder Pages
+# holds their files: Paperless Sync kept them back, as for an excluded tag. The file renamed after
+# 620 stands for nothing, neither in the search nor on the dashboard, in the tab or behind a
+# link. e2e-writer has the same view and finds the one document of their own copies.
+sync_copies() {
+	# shellcheck disable=SC2016 # The variables are those of PHP, not of the shell.
+	"${COMPOSE[@]}" exec -T --user www-data nextcloud php -r '
+		require "/var/www/html/lib/base.php";
+		// The columns that the search reads, of the table of Paperless Sync; the demo reads the real one.
+		$database = \OCP\Server::get(\OCP\IDBConnection::class);
+		$database->executeStatement("CREATE TABLE IF NOT EXISTS *PREFIX*paperless_sync_export (owner_uid VARCHAR(64) NOT NULL, document_id BIGINT NOT NULL, path VARCHAR(1024) NOT NULL)");
+		foreach (array_slice($argv, 2) as $id) {
+			$database->executeStatement("INSERT INTO *PREFIX*paperless_sync_export (owner_uid, document_id, path) VALUES (?, ?, ?)", [$argv[1], (int)$id, "Paperless/Archive/Page test [P$id].pdf"]);
+		}' "$@"
+}
+sync_copies e2e-other 610 626
+sync_copies e2e-writer 624
+VIEWED="${BASE_URL}/remote.php/dav/files/e2e-writer/Page%20test%20%5BP624%5D.txt"
+RENAMED_VIEW="${BASE_URL}/remote.php/dav/files/e2e-writer/Renamed%20%5BP610%5D.txt"
+for file in "${VIEWED}" "${RENAMED_VIEW}"; do
+	printf '%s\n' 'A file of e2e-writer.' \
+		| curl --fail-with-body --silent --show-error --user "e2e-writer:${PASSWORD}" --upload-file - "${file}" >/dev/null
+done
+occ config:app:set paperless_sync known_user_views --value='{"3":{"id":3,"name":"Tax return","other":false}}' --lazy >/dev/null
+occ config:app:set paperless_sync user_tags --value=$'e2e-other = robin, view:3\ne2e-writer = view:3' --lazy >/dev/null
+for _ in {1..10}; do
+	search e2e-other 'Mozilla/5.0 (Android) Nextcloud-android/20260390' "${TMP_DIR}/viewed.json" pagetest
+	if assert_response page "${TMP_DIR}/viewed.json" last 610 626 >/dev/null 2>&1; then
+		break
+	fi
+	sleep 1
+done
+assert_response page "${TMP_DIR}/viewed.json" last 610 626 >/dev/null
+search e2e-writer 'Mozilla/5.0 (Android) Nextcloud-android/20260390' "${TMP_DIR}/viewed-writer.json" pagetest
+assert_response page "${TMP_DIR}/viewed-writer.json" last 624 >/dev/null
+journal="$(mock_journal)"
+for asked in 'id__in=626%2C610' 'id__in=624'; do
+	if ! grep --quiet --fixed-strings "${asked}" <<<"${journal}"; then
+		echo "The search of a user with a saved view reached Paperless without ${asked}." >&2
+		exit 1
+	fi
+done
+dashboard e2e-other items "${TMP_DIR}/widget-viewed.json"
+assert_dashboard items "${TMP_DIR}/widget-viewed.json" 'Page test 610' 'Page test 626'
+assert_tab_as_search e2e-other "$(file_id e2e-other 'Page%20test%20%5BP610%5D.txt')" 'Page test 610' pagetest
+assert_tab e2e-other "$(file_id e2e-other 'Renamed%20%5BP620%5D.txt')" nothing
+assert_tab e2e-writer "$(file_id e2e-writer 'Renamed%20%5BP610%5D.txt')" nothing
+occ config:app:set paperless_unified_search paperless_public_url --value=https://paperless.example.com >/dev/null
+for document in 620 624; do
+	assert_link e2e-other "${document}" other-link
+done
+occ config:app:delete paperless_unified_search paperless_public_url >/dev/null
+verdicts=()
+for document in {601..635}; do
+	case "${document}" in
+	610) verdicts+=('610=shown=/Page test [P610].txt') ;;
+	626) verdicts+=('626=shown=/Pages/Page test [P626].pdf') ;;
+	*) verdicts+=("${document}=not_given") ;;
+	esac
+done
+occ paperless_unified_search:search e2e-other pagetest --limit=35 --explain --json >"${TMP_DIR}/explain-viewed.json"
+assert_occ verdicts "${TMP_DIR}/explain-viewed.json" "${verdicts[@]}"
+curl --fail-with-body --silent --show-error \
+	--user "e2e-other:${PASSWORD}" \
+	--output "${TMP_DIR}/personal-viewed.html" \
+	"${BASE_URL}/index.php/settings/user/paperless_unified_search"
+expect_text 'once Paperless Sync has put them into your files: robin, saved view Tax return.' "${TMP_DIR}/personal-viewed.html" \
+	"The personal settings of e2e-other don't name the saved view that Paperless Sync lets it see."
+occ config:app:delete paperless_sync known_user_views >/dev/null
+expect_status 204 'Deleting the copy of e2e-writer' --user "e2e-writer:${PASSWORD}" --request DELETE "${VIEWED}"
+expect_status 204 'Deleting the renamed file of e2e-writer' --user "e2e-writer:${PASSWORD}" --request DELETE "${RENAMED_VIEW}"
+
 occ config:app:delete paperless_sync user_tags >/dev/null
 occ config:app:delete paperless_sync target_user >/dev/null
 for _ in {1..10}; do

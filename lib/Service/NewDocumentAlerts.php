@@ -75,6 +75,16 @@ final class NewDocumentAlerts {
 	public const LONGEST_COPY_WAIT = 3600;
 
 	/**
+	 * The seconds that a document with a file waits for everyone when a user with a saved view
+	 * asked for notifications and has no copy of it (decision 0646): only the copy tells whether
+	 * the view shows it, and Paperless Sync writes it a little after the file of the archive
+	 * account. Short, since most documents may never get one: a minute less than two times the
+	 * five minutes between two runs of the job, which the cron of Nextcloud starts a little
+	 * earlier or later.
+	 */
+	public const LONGEST_VIEW_WAIT = 540;
+
+	/**
 	 * The seconds that the job looks for the document of an ID that Paperless skipped. With
 	 * several workers, Paperless adds documents side by side, each under the ID that it took
 	 * as it began, and lists one only once it is done with it: so the document 413 may appear
@@ -167,9 +177,10 @@ final class NewDocumentAlerts {
 			$waiting = $this->documentsOf($progress);
 			$documentUsers = $this->documentOwners->of($waiting);
 			$files = $this->filesOfTheArchive($progress, $archiveOwner, $documentUsers);
-			$progress = self::waitingForCopies($progress, $this->withoutTheirCopy($choices, array_keys($files), $waiting, $archiveOwner), $now);
+			$waits = $this->withoutTheirCopy($choices, array_keys($files), $waiting, $archiveOwner);
+			$progress = self::waitingForCopies($progress, array_keys($waits), $now);
 			// A document whose copies are on their way waits for them, with everyone who asked for it.
-			$files = array_filter($files, static fn (int $id): bool => $now - ($progress->waiting[$id]['arrived'] ?? 0) >= self::LONGEST_COPY_WAIT, ARRAY_FILTER_USE_KEY);
+			$files = array_filter($files, static fn (int $id): bool => !isset($waits[$id]) || $now - ($progress->waiting[$id]['arrived'] ?? $now) >= $waits[$id], ARRAY_FILTER_USE_KEY);
 			// Who can't get a notification costs Paperless no search either.
 			$accounts = $files === [] ? [] : $this->enabledAccountsOf($choices);
 			$choices = array_intersect_key($choices, $accounts);
@@ -437,7 +448,8 @@ final class NewDocumentAlerts {
 
 	/**
 	 * Those of the documents with a file whose copy a user with tags still lacks: someone who
-	 * asked for notifications, may see the document by its tags and finds no file of it yet.
+	 * asked for notifications, may see the document by its tags and finds no file of it yet;
+	 * and those of which a user with a saved view has no copy, whether or not one is to come.
 	 * Only while the archive account is the target user of Paperless Sync, which then writes
 	 * these copies. A user whose files fail to answer lacks none: that costs only their own
 	 * notification, as notifyUser() has it.
@@ -446,14 +458,14 @@ final class NewDocumentAlerts {
 	 * @param list<int> $documentIds the documents with a file
 	 * @param list<array<array-key, mixed>> $documents the waiting documents, with their owners
 	 *                                                 and tags
-	 * @return list<int>
+	 * @return array<int, int> the seconds that each document waits at most, by its ID
 	 */
 	private function withoutTheirCopy(array $choices, array $documentIds, array $documents, string $archiveOwner): array {
 		if ($documentIds === [] || !$this->configService->isSyncArchive()) {
 			return [];
 		}
 
-		$lacking = [];
+		$waits = [];
 		foreach (array_map('strval', array_keys($choices)) as $userId) {
 			if (!$this->userTags->restricts($userId)) {
 				continue;
@@ -468,10 +480,13 @@ final class NewDocumentAlerts {
 			} catch (Throwable) {
 				continue;
 			}
-			array_push($lacking, ...array_diff($visibleIds, array_keys($files)));
+			if ($this->userTags->seesAView($userId)) {
+				$waits += array_fill_keys(array_diff($documentIds, $visibleIds), self::LONGEST_VIEW_WAIT);
+			}
+			$waits = array_fill_keys(array_diff($visibleIds, array_keys($files)), self::LONGEST_COPY_WAIT) + $waits;
 		}
 
-		return $lacking;
+		return $waits;
 	}
 
 	/**

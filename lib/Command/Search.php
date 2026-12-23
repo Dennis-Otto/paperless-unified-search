@@ -55,6 +55,7 @@ final class Search extends Command {
 		'other_owner' => 'other owner',
 		'no_file' => 'no file',
 		'not_tagged' => 'not tagged',
+		'not_given' => 'not given',
 	];
 
 	/** @psalm-suppress PossiblyUnusedMethod */
@@ -84,6 +85,8 @@ final class Search extends Command {
 				  no file      no file of the archive account carries its marker, such as [P412]
 				  not tagged   Paperless Sync lets the user see only the documents with some tags,
 				               and the document has none of them in Paperless
+				  not given    Paperless Sync lets the user see a saved view of Paperless, and has
+				               put no copy of the document into the files of the user
 
 				A term such as [P412], the marker in the name of its file, asks for document 412
 				alone, so with --explain it says why that one doesn't show to the user.
@@ -257,9 +260,10 @@ final class Search extends Command {
 	private function explainTheOthers(OutputInterface $output, array $explanations, IUser $user, string $archiveOwner): void {
 		// What each reason means and what corrects it, with the documents that it hides:
 		// %1$s is the user, %2$s the archive account, %3$s the IDs, %4$s the first marker and
-		// %5$s the tags that the user may see.
+		// %5$s the tags and the saved views that the user may see.
 		$reasons = [
 			[Verdict::NotTagged, 'Not tagged (%3$s): Paperless Sync lets %1$s see only the documents with one of the tags %5$s, and these have none of them in Paperless. Add one to a document in Paperless, or change the tags of %1$s in the setting "Tags that a user may see" of Paperless Sync.'],
+			[Verdict::NotGiven, 'Not given (%3$s): Paperless Sync lets %1$s see only the documents of %5$s, where view: stands for a saved view of Paperless, and has put no copy of these into the files of %1$s. Its next run may bring them; else the tags and the saved views leave them out, or another setting of Paperless Sync, such as an excluded tag. occ paperless_sync:explain says why.'],
 			[Verdict::Writable, 'Writable (%3$s): %1$s may change the file of the archive account %2$s, or add files to its folder, so anyone with that share could have given it the marker of the document. Share it read-only with %1$s.'],
 			[Verdict::WritableMount, 'Writable mount (%3$s): the file lies in a Team folder or an external storage that the administrator trusts with the archive, but %1$s may change it there, or add files to its folder, so %1$s could have given it the marker of the document. Let %1$s only read the folder.'],
 			[Verdict::NotShared, $this->configService->hasArchivesOfEachOwner()

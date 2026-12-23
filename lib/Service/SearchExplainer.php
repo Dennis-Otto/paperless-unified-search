@@ -82,8 +82,9 @@ final class SearchExplainer {
 	public function explain(IUser $user, array $documentIds, string $archiveOwner, array $documents = []): array {
 		$explanations = $this->unexplainedOf($documentIds);
 		[$visibleIds, $documentUsers] = $this->documentOwners->forUser($user, array_keys($explanations), $documents);
+		$hidden = $this->userTags->seesAView($user->getUID()) ? Verdict::NotGiven : Verdict::NotTagged;
 		foreach (array_diff(array_keys($explanations), $visibleIds) as $documentId) {
-			$explanations[$documentId] = new Explanation($documentId, Verdict::NotTagged);
+			$explanations[$documentId] = new Explanation($documentId, $hidden);
 		}
 		$shown = $this->fileLocator->findAllForUser($user, $this->unexplained($explanations), $archiveOwner, $documentUsers);
 		$error = $shown->error;
@@ -108,8 +109,8 @@ final class SearchExplainer {
 
 		$others = $this->fileLocator->findAnyForUser($user, $this->unexplained($explanations));
 		$error ??= $others->error;
-		// For a user with tags, their own files stand for their documents, not those of the
-		// owners in Paperless.
+		// For a user with tags or saved views, their own files stand for their documents, not
+		// those of the owners in Paperless.
 		$owners = $this->userTags->restricts($user->getUID()) ? [] : $documentUsers;
 		foreach ($others->files as $documentId => $file) {
 			// A file of another user than the one of the owner that Paperless names, rather

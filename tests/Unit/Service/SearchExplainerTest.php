@@ -145,6 +145,31 @@ final class SearchExplainerTest extends TestCase {
 	}
 
 	/**
+	 * For a user with a saved view (decision 0646), a document without a copy that Paperless
+	 * Sync put into their files is explained as such, also one with their tag and a file with
+	 * its marker, as after a rename; one whose copy they deleted since has no file.
+	 */
+	public function testNamesTheDocumentsThatPaperlessSyncDidNotGiveAUserWithASavedView(): void {
+		$this->connected('');
+		$this->settings['paperless_sync.target_user'] = 'archive';
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Robin, view:3';
+		$this->give('jamie', 412, 360);
+		$this->file('/jamie/files/Paperless/Payslip [P412].pdf', 'jamie');
+		$this->file('/jamie/files/Paperless/Renamed [P389].pdf', 'jamie');
+		$this->file('/jamie/files/Archive/Household [P371].pdf');
+
+		[$explanations] = $this->explainer()->explain($this->user('jamie'), [412, 389, 371, 360], 'archive', [['id' => 412], ['id' => 389, 'tags' => [8]], ['id' => 371], ['id' => 360]]);
+
+		self::assertSame([
+			['id' => 412, 'verdict' => 'shown', 'path' => '/Paperless/Payslip [P412].pdf', 'owner' => 'jamie'],
+			['id' => 389, 'verdict' => 'not_given', 'path' => '', 'owner' => ''],
+			['id' => 371, 'verdict' => 'not_given', 'path' => '', 'owner' => ''],
+			['id' => 360, 'verdict' => 'no_file', 'path' => '', 'owner' => ''],
+		], self::serialized($explanations));
+		self::assertSame([], $this->requests);
+	}
+
+	/**
 	 * The verdicts of the search count the files of the owners too, and so does the user of
 	 * an owner who looks for the documents of another.
 	 */

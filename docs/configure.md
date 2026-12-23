@@ -325,6 +325,17 @@ The user reads it too: the section **Paperless** of their personal settings begi
   <img src="images/diagrams/what-a-user-with-tags-sees.svg" alt="What a user with tags sees: Paperless Sync lets robin see only the documents with the tag Robin. robin searches for invoice, and the search asks Paperless only for the documents with that tag. It checks the tags of each document that comes back: a document without the tag Robin stays hidden, not among her tags, even when a share of the archive shows robin its file. A document with the tag shows when robin can open its file, her own copy that Paperless Sync writes or a file of the archive account shared with her read-only, and otherwise stays hidden without a file. A user without a line, such as the administrator, sees every document as before.">
 </picture>
 
+#### A user with a saved view
+
+Paperless Sync can also give a user the documents of a saved view of Paperless, such as an accountant those of the tax return: the line then names the view by its ID, beside tags or alone, such as `accountant = Taxes, view:3`. The search shows such a user the documents that Paperless Sync has put into their files, and no other ([decision 0646](decisions/0646-show-a-user-with-a-saved-view-the-copies-that-paperless-sync-gave-them.md)):
+
+- **What Paperless Sync has decided counts,** for the tags of the line as well: what an excluded tag or the inbox of Paperless keeps back stays hidden, whatever the view shows, and so does a document that only a file of the user is named after.
+- **A document shows once its copy is there,** and as long as it is. After a change of the view, of a tag or of the line, that takes until the next run of Paperless Sync.
+- **You need to set nothing here.** The account of the API token needs no permission for saved views, and the view needs no share with it.
+- **More than 500 documents** are too many to ask Paperless for them alone. The search then goes through everybody's documents, up to 500 hits for each page of results, and leaves out those of others. Where the documents of the user are rarer than that, a more precise term or the date filter finds them.
+
+**Try a search** names a document without such a copy *Paperless Sync gave accountant no copy*, `occ paperless_unified_search:search --explain` calls it `not given`, and `occ paperless_sync:explain` with the ID of the document says why. While such a user asks for notifications, everybody's notifications about new documents may come about ten minutes later, as only the copy tells whether the view shows a document.
+
 ## Check that it works
 
 1. Sign in as a user with whom the archive is shared, or as the archive account.

@@ -244,18 +244,19 @@ abstract class SearchListWidget implements IReloadableWidget, IIconWidget, IButt
 	 * most as many as wanted, each with its file, or null when Paperless didn't send the first
 	 * page. As the search does (decision 0017), the widget looks through further pages while it
 	 * has fewer than wanted, through more of them while it has none, and through none after
-	 * PAGING_SECONDS. A user who may see only the documents with some tags gets only those, and
-	 * none while Paperless has none of their tags (decision 0015).
+	 * PAGING_SECONDS. A user who may see only the documents with some tags or of some saved views
+	 * gets only those, and none while there is none (decisions 0015 and 0646).
 	 *
 	 * @param bool $filesFailed becomes true when a file failed to answer
 	 * @return ?list<array{array<array-key, mixed>, File}>
 	 * @throws PaperlessQueryRejected when Paperless refuses the term
 	 */
 	private function findShown(IUser $user, string $archiveOwner, string $term, int $wanted, bool &$filesFailed): ?array {
-		$tagIds = $this->userTags->tagIdsOf($user->getUID());
-		if ($tagIds === []) {
+		$filters = $this->userTags->filtersFor($user->getUID());
+		if ($filters === null) {
 			return [];
 		}
+		$pageBudget = PaperlessSearchProvider::pageBudgetFor($filters, $this->userTags->restricts($user->getUID()));
 		$started = $this->seconds();
 
 		// The documents similar to one tell something about it, so they show only to a user
@@ -275,7 +276,7 @@ abstract class SearchListWidget implements IReloadableWidget, IIconWidget, IButt
 		$openable = [];
 		$page = 1;
 		do {
-			$found = $this->lists->findBySearch($term, $tagIds, $page);
+			$found = $this->lists->findBySearch($term, $filters, $page);
 			if ($found === null && $page === 1) {
 				return null;
 			}
@@ -285,7 +286,7 @@ abstract class SearchListWidget implements IReloadableWidget, IIconWidget, IButt
 			$openable += $this->documents->openable($user, $archiveOwner, $found['documents'], $filesFailed);
 			$page++;
 		} while ($found['more'] && count($openable) < $wanted
-			&& $page <= ($openable === [] ? PaperlessSearchProvider::EMPTY_PAGE_BUDGET : PaperlessSearchProvider::PAGE_BUDGET)
+			&& $page <= ($openable === [] ? PaperlessSearchProvider::EMPTY_PAGE_BUDGET : $pageBudget)
 			&& $this->seconds() - $started < self::PAGING_SECONDS);
 
 		return array_slice($openable, 0, $wanted);

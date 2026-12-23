@@ -1,0 +1,3 @@
+### Features
+
+- **The documents of a saved view show in the search, too:** Paperless Sync can give a user the documents of a saved view of Paperless, such as an accountant those of the tax return. That user now finds exactly these documents: in the search, on the dashboard, in the notifications, in the tab **Paperless** in Files and behind links into Paperless. Before, they found nothing that only the view gave them. A document shows once Paperless Sync has put its copy into the user's files, and what an excluded tag keeps back stays hidden. **Try a search** says why a document doesn't show to such a user. The Paperless account of the search needs no new permission.

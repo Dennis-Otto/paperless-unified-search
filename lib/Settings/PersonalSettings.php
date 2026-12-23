@@ -68,7 +68,9 @@ final class PersonalSettings implements ISettings {
 			'dashboardSearchAllowed' => $this->dashboardSearches->areAllowed(),
 			'dashboardSearches' => array_map(static fn (DashboardSearch $search): array => $search->jsonSerialize(), $dashboard),
 			'dashboardUrl' => $this->urlGenerator->linkToRoute(AppConstants::APP_ID . '.personalSettings.saveDashboardSearches'),
-			'tags' => $tags,
+			'tags' => $this->messages->forTagsAndViews($tags, $this->configService->getSyncViewNames()),
+			// With a saved view, the copies of Paperless Sync decide, not the tags (decision 0646).
+			'seesAView' => UserTags::nameAView($tags),
 		]);
 	}
 
@@ -76,7 +78,7 @@ final class PersonalSettings implements ISettings {
 	 * The section of the app while the search shows Paperless documents, as the dashboard
 	 * widget offers itself: with Paperless connected and an archive account; and while the
 	 * administrators let users choose either, or the user may see only the documents with
-	 * some tags, which the section names. Otherwise none, which hides the setting, and
+	 * some tags or of some saved views, which the section names. Otherwise none, which hides the setting, and
 	 * Nextcloud hides the section without it.
 	 */
 	public function getSection(): ?string {
@@ -92,7 +94,7 @@ final class PersonalSettings implements ISettings {
 
 	/**
 	 * The names of the tags of Paperless that the user may see, as Paperless Sync stores
-	 * them, or none for a user who may see every document.
+	 * them, with view:3 for a saved view, or none for a user who may see every document.
 	 *
 	 * @return list<string>
 	 */

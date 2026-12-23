@@ -240,6 +240,11 @@ def requests_of_the_app(fields):
         Ask("A search within dates", DOCUMENTS, {"query": "{several}", **within, **search}),
         # As the search of a user whom Paperless Sync lets see only the documents with a tag.
         Ask("A search among the documents with a tag", DOCUMENTS, {"query": "{several}", "tags__id__in": f"{{tag}},{UNKNOWN_ID}", **search}),
+        # As the search and the dashboard of a user with a saved view, whose documents Paperless
+        # Sync has noted (decision 0646).
+        Ask("A search among some documents", DOCUMENTS, {"query": "{several}", "id__in": f"{UNKNOWN_ID},{{document}}", **search}),
+        Ask("Words inside longer ones among some documents", DOCUMENTS, {"text": "{part}", "id__in": f"{UNKNOWN_ID},{{document}}", **search}, lines=("3",)),
+        Ask("The newest of some documents", DOCUMENTS, {"ordering": "-added", "page": 1, "page_size": 25, "fields": recent_fields, "id__in": f"{UNKNOWN_ID},{{document}}"}),
         # Without a term, as Paperless-ngx 2 fails a search from no date with a text of its own.
         Ask("A list from no date", DOCUMENTS, {"created__date__gte": "tomorrow", **search}),
         Ask("The first page", DOCUMENTS, {**pages, "page": 1}),

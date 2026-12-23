@@ -138,6 +138,13 @@ final class PaperlessApiService {
 	public const TAGS_ANY = 'tags__id__in';
 
 	/**
+	 * The filter of Paperless for some documents by their IDs separated by commas, such as
+	 * 412,389, which Paperless-ngx 2 and 3 take beside a search: for a user with a saved view,
+	 * whose documents Paperless Sync has noted (decision 0646).
+	 */
+	public const IDS_ANY = 'id__in';
+
+	/**
 	 * The filter of Paperless for the documents of some owners, by the IDs of the users of
 	 * Paperless separated by commas, such as 5,7: for the dashboard of a user whose own files
 	 * stand for the documents of these owners (decision 0013).
@@ -487,8 +494,8 @@ final class PaperlessApiService {
 	 * documents. A term such as like:[P412] asks for the documents similar to that one, as
 	 * SIMILAR_TERM says, without the document itself, which Paperless leaves out, and [P412]
 	 * alone for that document, as MARKER_TERM says. The filters
-	 * narrow the documents in every case; none of them replaces the term, the page or the
-	 * fields.
+	 * narrow the documents in every case but one: [P412] takes the place of IDS_ANY, so its
+	 * document may be none of those. None of them replaces the term, the page or the fields.
 	 *
 	 * @param array<string, string> $filters filters of Paperless on the documents, such as
 	 *                                       CREATED_FROM => '2026-08-01'
@@ -527,7 +534,7 @@ final class PaperlessApiService {
 		try {
 			return $this->search(match (true) {
 				$similarTo !== null => ['more_like_id' => $similarTo],
-				$named !== null => ['id__in' => (string)$named],
+				$named !== null => [self::IDS_ANY => (string)$named],
 				default => ['query' => $term],
 			} + $parameters, $term, $retry, $timeout);
 		} catch (PaperlessQueryRejected $rejection) {
@@ -745,7 +752,7 @@ final class PaperlessApiService {
 	 */
 	private function documentsWith(array $ids, string $fields, int $timeout, bool $retry): array {
 		$documents = [];
-		foreach ($this->documentsBy(['id__in' => implode(',', $ids)], count($ids), $fields, $timeout, $retry) as $document) {
+		foreach ($this->documentsBy([self::IDS_ANY => implode(',', $ids)], count($ids), $fields, $timeout, $retry) as $document) {
 			/** @psalm-suppress MixedAssignment The ID is checked before use. */
 			$id = $document['id'] ?? null;
 			if (is_int($id) && in_array($id, $ids, true)) {
@@ -871,7 +878,7 @@ final class PaperlessApiService {
 		}
 
 		[$documents] = $this->searchOrSimply($term, [
-			'id__in' => implode(',', $documentIds),
+			self::IDS_ANY => implode(',', $documentIds),
 			'page' => 1,
 			'page_size' => count($documentIds),
 			'fields' => self::MATCH_FIELDS,
@@ -928,7 +935,7 @@ final class PaperlessApiService {
 			$this->configService->getToken(),
 			$this->configService->isLocalNetworkAllowed(),
 			[
-				'id__in' => implode(',', $documentIds),
+				self::IDS_ANY => implode(',', $documentIds),
 				'page' => 1,
 				'page_size' => count($documentIds),
 				'fields' => self::OWNER_FIELDS,

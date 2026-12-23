@@ -91,6 +91,8 @@ HOUSEHOLD = ["Electricity invoice - August 2026", "Home insurance renewal", "Int
 # all five, as in the demo.
 ACCESS = {
     "tags-per-user": {"robin": HOUSEHOLD, "jamie": ALL, "sam": []},
+    # With a saved view in the line, robin sees the copies that Paperless Sync wrote before.
+    "view-per-user": {"robin": HOUSEHOLD, "jamie": ALL, "sam": []},
     "per-user-archives": {
         "robin": ["Dentist appointment reminder", "Electricity invoice - August 2026"],
         "sam": ["Internet invoice - July 2026", "Laptop receipt and warranty"],

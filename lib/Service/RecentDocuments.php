@@ -56,60 +56,49 @@ final class RecentDocuments {
 	/**
 	 * A page of the newest documents of Paperless, newest first, with the fields that the
 	 * dashboard shows and whether Paperless has older ones on a further page, or null when
-	 * Paperless didn't send it, now or within the last minute: of all documents, or with the
-	 * IDs of some tags only of those with at least one of them, for the users who may see
-	 * only those (decision 0015), which the cache keeps apart, as it keeps each page.
+	 * Paperless didn't send it, now or within the last minute: of all documents, or only of
+	 * those that the filters leave, for the users who may see only some (UserTags::filtersFor()),
+	 * which the cache keeps apart, as it keeps each page.
 	 *
-	 * @param ?list<int> $tagIds
+	 * @param array<string, string> $filters filters of Paperless on the documents
 	 * @param int $page the page, from 1, with as many documents as COUNT
 	 * @return ?array{documents: list<array<array-key, mixed>>, more: bool}
 	 */
-	public function find(?array $tagIds = null, int $page = 1): ?array {
+	public function find(array $filters = [], int $page = 1): ?array {
 		return $this->page(
-			sprintf('%s page %d', self::tagsIn($tagIds), $page),
+			sprintf('%s page %d', self::partOf($filters), $page),
 			$page,
-			fn (): array => $this->paperlessApi->findRecentDocuments(self::COUNT, self::withTags($tagIds), $page),
+			fn (): array => $this->paperlessApi->findRecentDocuments(self::COUNT, $filters, $page),
 		);
 	}
 
 	/**
 	 * A page of the documents that a term finds, the latest first, as find() has it: for the
 	 * dashboard of a user with a search of their own. The cache keeps it for every user with
-	 * the same term and the same tags.
+	 * the same term and the same filters.
 	 *
-	 * @param ?list<int> $tagIds
+	 * @param array<string, string> $filters as find() takes them
 	 * @param int $page the page, from 1, with as many documents as COUNT
 	 * @return ?array{documents: list<array<array-key, mixed>>, more: bool}
 	 * @throws PaperlessQueryRejected when Paperless refuses the term, or the document that it
 	 *                                asks for similar ones of
 	 */
-	public function findBySearch(string $term, ?array $tagIds, int $page = 1): ?array {
+	public function findBySearch(string $term, array $filters, int $page = 1): ?array {
 		return $this->page(
-			sprintf('search %s page %d %s', self::tagsIn($tagIds), $page, $term),
+			sprintf('search %s page %d %s', self::partOf($filters), $page, $term),
 			$page,
-			fn (): array => $this->paperlessApi->findListedDocuments($term, self::COUNT, self::withTags($tagIds), $page),
+			fn (): array => $this->paperlessApi->findListedDocuments($term, self::COUNT, $filters, $page),
 		);
 	}
 
 	/**
-	 * The tags that a list is about, in its key of the cache: no user with some tags gets the
-	 * documents that the cache keeps for others.
+	 * The part of the documents that a list is about, in its key of the cache: no user who may
+	 * see only some gets the documents that the cache keeps for others.
 	 *
-	 * @param ?list<int> $tagIds
+	 * @param array<string, string> $filters
 	 */
-	private static function tagsIn(?array $tagIds): string {
-		return $tagIds === null ? 'all' : 'tags ' . implode(',', $tagIds);
-	}
-
-	/**
-	 * The filter of Paperless for the documents with at least one of these tags, none for a
-	 * user who may see every document.
-	 *
-	 * @param ?list<int> $tagIds
-	 * @return array<string, string>
-	 */
-	private static function withTags(?array $tagIds): array {
-		return $tagIds === null ? [] : [PaperlessApiService::TAGS_ANY => implode(',', $tagIds)];
+	private static function partOf(array $filters): string {
+		return $filters === [] ? 'all' : http_build_query($filters);
 	}
 
 	/**

@@ -276,6 +276,31 @@ final class DocumentDetailsTest extends TestCase {
 	}
 
 	/**
+	 * A user with a saved view (decision 0646) sees the documents that Paperless Sync has put
+	 * into their files, in the tab and in the preview of a link by the ID and by the archive
+	 * serial number, whatever their tags; of any other they learn nothing, whatever file they
+	 * have of it.
+	 */
+	public function testAUserWithASavedViewSeesTheirCopies(): void {
+		$this->settings['paperless_sync.target_user'] = 'archive';
+		$this->settings['paperless_sync.user_tags'] = "jamie = robin, view:3\nsam = view:3";
+		$this->give('jamie', 413);
+		$this->archive[] = ['id' => 413, 'title' => 'Tax notice', 'tags' => [2], 'archive_serial_number' => 1290];
+		$given = $this->file('/jamie/files/Paperless/Tax notice [P413].pdf', 'jamie');
+		$renamed = $this->file('/jamie/files/Paperless/Renamed [P412].pdf', 'jamie');
+		$ofSam = $this->file('/sam/files/Renamed [P413].pdf', 'sam');
+
+		self::assertSame('Tax notice', $this->tab($given)['document']['title']);
+		self::assertSame($given, $this->details()->ofDocument($this->user('jamie'), 413)[1] ?? null);
+		self::assertSame($given, $this->details()->ofArchiveNumber($this->user('jamie'), 1290)[1] ?? null);
+		self::assertSame(self::NONE, $this->tab($renamed));
+		self::assertNull($this->details()->ofDocument($this->user('jamie'), 412));
+		self::assertNull($this->details()->ofArchiveNumber($this->user('jamie'), 1287));
+		self::assertSame(self::NONE, $this->details()->of($this->user('sam'), $ofSam->getId()));
+		self::assertNull($this->details()->ofDocument($this->user('sam'), 413));
+	}
+
+	/**
 	 * A custom field that links other documents shows those whose files the user can open, by
 	 * the rule of the search, and says nothing about the others: neither about one of somebody
 	 * else, nor about one that only a file with such a name stands for, nor that Paperless has

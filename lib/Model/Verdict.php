@@ -51,4 +51,9 @@ enum Verdict: string {
 	 * has none of them in Paperless (decision 0015): no file stands for it, whoever has one.
 	 */
 	case NotTagged = 'not_tagged';
+	/**
+	 * Paperless Sync lets the user see a saved view of Paperless, and has put no copy of the
+	 * document into their files (decision 0646): no file stands for it, whoever has one.
+	 */
+	case NotGiven = 'not_given';
 }
