@@ -4,7 +4,7 @@ description: "Why a tab in the sidebar of Files shows what Paperless knows about
 
 # Show the document of a file in the sidebar of Files, and no more of it than the search does
 
-- Status: accepted, amended by [0641](0641-the-same-rule-for-numbers-notes-and-further-lists.md)
+- Status: accepted, amended by [0643](0643-the-same-rule-for-numbers-notes-and-further-lists.md)
 - Date: 2026-12-23
 
 ## Context
