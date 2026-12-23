@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.14.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.13.0...v1.14.0) (2026-12-23)
+
+
+### Features
+
+* **files:** show the file of a link into Paperless to everyone who can open it ([#640](https://github.com/Dennis-Otto/paperless-unified-search/issues/640)) ([a439b68](https://github.com/Dennis-Otto/paperless-unified-search/commit/a439b68795fc41c368d3c98fb1c2142db7f18038))
+* five searches on the dashboard, notes in Files and links by the archive serial number ([59633c3](https://github.com/Dennis-Otto/paperless-unified-search/commit/59633c318321e7e3349bd231a4a7082347bd993c))
+
+
+### Bug fixes
+
+* **notifications:** ask Paperless nothing for a disabled account ([59633c3](https://github.com/Dennis-Otto/paperless-unified-search/commit/59633c318321e7e3349bd231a4a7082347bd993c))
+
 ## [1.13.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.12.0...v1.13.0) (2026-12-23)
 
 ### Features
