@@ -55,6 +55,13 @@ retry() {
 offline='dial tcp|i/o timeout|connection (refused|reset)|no such host|TLS handshake timeout'
 offline+='|context deadline exceeded|Bad Gateway|Service Unavailable|Gateway Timeout'
 
+# What gitsign says of the signature of the tag $2 in the repository $1, in the file $3:
+# only of the last try, so that a first one without an answer doesn't stand for it.
+signature() {
+  (cd "$1" && "$gitsign" verify-tag "$2" \
+    --certificate-identity "$release" --certificate-oidc-issuer "$issuer") >"$3" 2>&1
+}
+
 # Whether the tag $1 on GitHub is an annotated tag at the commit $2, signed by the
 # release workflow: 1 when it isn't, 2 when that could not be checked. It runs in
 # conditions, where bash doesn't stop at an error, so every step checks its own.
@@ -83,8 +90,7 @@ verify() {
     return 1
   fi
   log="$(mktemp)"
-  if ! (cd "$repository" && retry "$gitsign" verify-tag "$tag" \
-    --certificate-identity "$release" --certificate-oidc-issuer "$issuer") >"$log" 2>&1; then
+  if ! retry signature "$repository" "$tag" "$log"; then
     cat "$log"
     if grep --quiet --ignore-case --extended-regexp "$offline" "$log"; then
       echo "::error::The signature of the tag $tag could not be checked: Sigstore didn't answer."

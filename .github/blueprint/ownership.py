@@ -36,6 +36,9 @@ from blueprint.update import BRANCH as UPDATE_BRANCH
 from blueprint.update import SOURCE
 
 LIST = Path(".github/blueprint/owned.txt")
+# The bot that brings the updates. A repository that deleted it has left the blueprint,
+# so nothing conflicts with a change of these files any more, and they are its own.
+UPDATES = Path(".github/workflows/blueprint-update.yml")
 
 
 def marks(about: str, opens: str = "<!-- ", closes: str = " -->") -> tuple[str, str]:
@@ -55,9 +58,10 @@ def marks(about: str, opens: str = "<!-- ", closes: str = " -->") -> tuple[str, 
 # container; about its website, at the end of ## Website; about its releases, in
 # ## Releases; about its support, below the first paragraphs of SUPPORT.md; about its
 # issues, above the list of what happens with an issue; about its security, such as what
-# a report is about, below what a report of a vulnerability holds; about its decisions,
-# in ## Decisions of GOVERNANCE.md; and about the files that git ignores, above what
-# only its kind of project ignores.
+# a report is about, below what a report of a vulnerability holds; about its maintainers
+# beside the owner, below their table in GOVERNANCE.md, and about its decisions, in
+# ## Decisions there; and about the files that git ignores, above what only its kind of
+# project ignores.
 CONTRIBUTING = "CONTRIBUTING.md"
 SUPPORT = "SUPPORT.md"
 SECURITY = "SECURITY.md"
@@ -70,6 +74,7 @@ RELEASES_START, RELEASES_END = marks("releases")
 SUPPORT_START, SUPPORT_END = marks("support")
 ISSUES_START, ISSUES_END = marks("issues")
 SECURITY_START, SECURITY_END = marks("security")
+MAINTAINERS_START, MAINTAINERS_END = marks("maintainers")
 DECISIONS_START, DECISIONS_END = marks("decisions")
 IGNORED_START, IGNORED_END = marks("ignored files", "# ", "")
 # The pairs of each file, in their order in it.
@@ -82,7 +87,10 @@ PARTS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     SUPPORT: ((SUPPORT_START, SUPPORT_END), (ISSUES_START, ISSUES_END)),
     SECURITY: ((SECURITY_START, SECURITY_END),),
-    GOVERNANCE: ((DECISIONS_START, DECISIONS_END),),
+    GOVERNANCE: (
+        (MAINTAINERS_START, MAINTAINERS_END),
+        (DECISIONS_START, DECISIONS_END),
+    ),
     IGNORED: ((IGNORED_START, IGNORED_END),),
 }
 # The line of a diff that starts a hunk, with the number of its first line in the new
@@ -124,8 +132,9 @@ INSTEAD = (
     f"`## Website` or in `## Releases` of `{CONTRIBUTING}`. Text about its support "
     "or its issues goes between those below the first paragraphs or above the list "
     f"of `{SUPPORT}`, text about its security, such as the scope of a report, between "
-    f"those of `## Reporting a vulnerability` of `{SECURITY}`, and text about its "
-    f"decisions between those of `## Decisions` of `{GOVERNANCE}`. An update keeps them.",
+    f"those of `## Reporting a vulnerability` of `{SECURITY}`, and further maintainers "
+    f"and text about its decisions between those of `## Maintainers and access` and "
+    f"`## Decisions` of `{GOVERNANCE}`. An update keeps them.",
     f"**Files that git ignores** in this project alone go between the two marked lines "
     f"of `{IGNORED}`, which an update keeps as well.",
     "**A workflow** of this project alone goes into a file of its own in "
@@ -142,6 +151,11 @@ def load(root: Path) -> frozenset[str] | None:
         return None
     lines = (line.strip() for line in text.splitlines())
     return frozenset(line for line in lines if line and not line.startswith("#"))
+
+
+def left(root: Path) -> bool:
+    """Whether the repository in root has left the blueprint, as the FAQ says how."""
+    return not (root / UPDATES).is_file()
 
 
 def exempt(branch: str, head_repo: str, repo: str, author_type: str) -> bool:
@@ -273,6 +287,12 @@ def check(
     if owned is None:
         print(f"No {LIST.as_posix()} here, so no file belongs to a blueprint.")
         return 0
+    if left(root):
+        print(
+            f"No {UPDATES.as_posix()} here: this repository has left the blueprint, so"
+            " every file is its own."
+        )
+        return 0
     if exempt(branch, head_repo, repo, author_type):
         print("A bot brings this change, so no file needs a notice.")
         return 0
@@ -372,7 +392,7 @@ def report_part(
     """The part of the report, news for a pull request whose checks all pass, from the
     list of the default branch that the coach runs on, which no pull request controls."""
     owned = load(root)
-    if owned is None:
+    if owned is None or left(root):
         return None
     head = pull["head"]
     # A pull request from a fork that its owner deleted has no repository.

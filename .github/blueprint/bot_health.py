@@ -191,6 +191,8 @@ LAST_JOB = EVENT_BOTS | OWN_ISSUE
 # workflows each carry the blueprint's own last job.
 ISSUE_BOTS = frozenset({"Issue assistant"})
 ISSUE_EVENTS = frozenset({"issues", "issue_comment"})
+# The account of the token of a job, by which GitHub names who started a run.
+TOKEN = "github-actions[bot]"
 PAUSE = 10
 LOOKS = 24
 # The workflow of this bot, which can't follow its own end: the daily look gives the
@@ -328,6 +330,7 @@ EVENTS = {
     "workflow_dispatch": "hand",
     "workflow_run": "the end of another workflow",
     "release": "a published release",
+    "repository_dispatch": "the event of another workflow",
 }
 
 
@@ -1180,9 +1183,23 @@ def look_at(
 def watch_run(
     api: Api, repo: str, run_id: int, now: datetime, notices: list[str] | None = None
 ) -> str:
-    """The end of a run of a watched workflow, as the event of GitHub reports it; a
+    """The end of a run of a watched workflow, as the event of GitHub reports it, or as
+    the last job of a run does that the token of a job started, of whose end GitHub makes
+    no event (decision 1485): that job still runs itself, so the bot waits for the end. A
     run that GitHub couldn't start adds a notice to notices."""
-    data = api.get(f"repos/{repo}/actions/runs/{run_id}")
+    path = f"repos/{repo}/actions/runs/{run_id}"
+    data = api.get(path)
+    looks = 1
+    while (
+        data is not None
+        and data["status"] != "completed"
+        and told_by_itself(data)
+        and looks < LOOKS
+    ):
+        # Looked up at the call, so that a test can replace it.
+        github.sleep(PAUSE)
+        data = api.get(path)
+        looks += 1
     if data is None:
         return f"GitHub doesn't know the run {run_id}."
     run = Run.of(data)
@@ -1227,6 +1244,14 @@ def watch_run(
     issues = open_issues(api, repo)
     ref = run.branch if published else branch
     return f"{run.name}: {look_at(api, repo, ref, run, issues, now, second_try=True)}."
+
+
+def told_by_itself(data: Json) -> bool:
+    """Whether the token of a job started the run, by hand or by an event."""
+    return (
+        data["event"] in ("workflow_dispatch", "repository_dispatch")
+        and (data.get("actor") or {}).get("login") == TOKEN
+    )
 
 
 def newer_end(api: Api, repo: str, branch: str, workflow: int, run: Run) -> bool:
@@ -2742,8 +2767,8 @@ def moved_on(api: Api, repo: str, sha: str, base: str) -> bool:
 
 def newest_checks(api: Api, repo: str, sha: str) -> list[Json]:
     """The newest run of each check of a commit, as the rules of the base take it."""
-    listed = api.get(f"repos/{repo}/commits/{sha}/check-runs?per_page=100") or {}
-    runs = sorted(listed.get("check_runs", []), key=lambda item: int(item["id"]))
+    listed = api.get_all(f"repos/{repo}/commits/{sha}/check-runs")
+    runs = sorted(listed, key=lambda item: int(item["id"]))
     return list({str(run["name"]): run for run in runs}.values())
 
 

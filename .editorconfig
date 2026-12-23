@@ -8,7 +8,9 @@ trim_trailing_whitespace = true
 indent_style = space
 indent_size = 4
 
-[*.{json,jsonc,toml,yml,yaml,ts,js,mjs,css,html}]
+# Not .cts: the preload script of every Electron app has four spaces, and an update
+# can't format a file of the project anew.
+[*.{json,jsonc,toml,yml,yaml,ts,tsx,mts,js,jsx,mjs,cjs,css,html}]
 indent_size = 2
 
 # The scripts of the checks, which every repository has in scripts/.

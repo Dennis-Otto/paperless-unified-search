@@ -48,6 +48,31 @@ annotate() {
   fi
 }
 
+step "Tools"
+# What the checks of this kind can't do without, before the first of them: otherwise
+# they would stop at the first step that needs a missing tool, with the explanation of a
+# problem of the code. Every other tool that is missing, such as ShellCheck, only leaves
+# its step to the CI.
+missing=()
+for program in php composer; do
+  command -v "$program" >/dev/null 2>&1 || missing+=("$program")
+done
+if ((${#missing[@]} > 0)); then
+  printf -v names '%s, ' "${missing[@]}"
+  echo "Not installed here: ${names%, }."
+  # The PHP of config.platform.php in composer.json, the oldest that every tool takes.
+  oldest="$(grep -oE '"php": *"[0-9.]+"' composer.json | grep -oE '[0-9.]+' | tail -n 1 || true)"
+  echo "Install PHP${oldest:+ $oldest or newer} and Composer, https://getcomposer.org, or run the checks in"
+  echo "the dev container of .devcontainer/, which has both, as CONTRIBUTING.md#checks shows."
+  exit 1
+fi
+if [[ ! -f vendor/autoload.php ]]; then
+  echo "The packages of composer.lock are not installed here, Psalm and PHPUnit among them:"
+  echo "  composer install"
+  exit 1
+fi
+echo "PHP $(php -r 'echo PHP_VERSION;'), Composer and the packages of composer.lock are here."
+
 step "Text files"
 # --deduplicate is new in Git 2.31; an older git would list no files, and every step
 # would pass without checking anything. The coach has nothing to add to that.
@@ -518,25 +543,40 @@ step "Psalm"
 # In the CI, Psalm writes each finding as an annotation at its line on its own. The
 # canary of the taint analysis runs on another processor meanwhile; its step reads
 # what it found, never the report of a run before.
-mkdir -p build
-rm -f build/psalm-canary.json
-vendor/bin/psalm --config=.github/psalm/canary.xml --taint-analysis --threads=1 --no-cache \
-  --no-progress --monochrome --report=build/psalm-canary.json >build/psalm-canary.log 2>&1 &
-canary=$!
-if ! vendor/bin/psalm --threads=1 --no-cache; then
-  # A check that stops here leaves no canary running behind it.
-  kill "$canary" 2>/dev/null || true
-  exit 1
+# Psalm refuses a PHP older than the one that it names, such as the 8.3.6 of Ubuntu 24.04,
+# whatever composer.json says: such a machine leaves its three steps to the CI.
+psalm_waits=""
+if [[ -z "${CI:-}" ]]; then
+  psalm_waits="$(vendor/bin/psalm --version 2>&1 | grep -o 'Psalm requires a PHP version .*' || true)"
+fi
+if [[ -n "$psalm_waits" ]]; then
+  echo "$psalm_waits"
+  echo "The CI runs Psalm, and so does the dev container of .devcontainer/."
+else
+  mkdir -p build
+  rm -f build/psalm-canary.json
+  vendor/bin/psalm --config=.github/psalm/canary.xml --taint-analysis --threads=1 --no-cache \
+    --no-progress --monochrome --report=build/psalm-canary.json >build/psalm-canary.log 2>&1 &
+  canary=$!
+  if ! vendor/bin/psalm --threads=1 --no-cache; then
+    # A check that stops here leaves no canary running behind it.
+    kill "$canary" 2>/dev/null || true
+    exit 1
+  fi
 fi
 
 step "Psalm taint canary"
 # The controller of .github/psalm/canary/ lets the input of a request reach each kind of
 # sink: the analysis has to find every path that it expects, and no other, or it has
 # gone blind and would pass the code of every app in silence.
-wait "$canary" || true
-if ! php .github/psalm/check-canary.php build/psalm-canary.json; then
-  cat build/psalm-canary.log
-  exit 1
+if [[ -n "${psalm_waits:-}" ]]; then
+  echo "Psalm doesn't run on this PHP; the CI looks at its canary."
+else
+  wait "$canary" || true
+  if ! php .github/psalm/check-canary.php build/psalm-canary.json; then
+    cat build/psalm-canary.log
+    exit 1
+  fi
 fi
 
 step "Psalm taint analysis"
@@ -547,7 +587,11 @@ step "Psalm taint analysis"
 # Psalm passes a taint analysis that writes a report in a workflow of GitHub, which
 # it tells by GITHUB_WORKFLOW, whatever the analysis finds: without the variable, a
 # path fails the step there as well.
-env -u GITHUB_WORKFLOW vendor/bin/psalm --taint-analysis --threads=1 --no-cache --report=build/psalm-taint.sarif
+if [[ -n "${psalm_waits:-}" ]]; then
+  echo "Psalm doesn't run on this PHP; the CI follows the untrusted input."
+else
+  env -u GITHUB_WORKFLOW vendor/bin/psalm --taint-analysis --threads=1 --no-cache --report=build/psalm-taint.sarif
+fi
 
 step "Tests, with every line covered"
 # pcov measures the coverage in the CI, Xdebug in the dev container.

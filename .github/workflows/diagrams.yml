@@ -372,10 +372,12 @@ jobs:
           if [[ -n "$open" ]]; then
             gh pr edit "$open" --body-file "$RUNNER_TEMP/body.md"
           else
-            gh pr create --base main --head "$BRANCH" --title "$HEADLINE" --body-file "$RUNNER_TEMP/body.md"
+            created="$(gh pr create --base main --head "$BRANCH" --title "$HEADLINE" --body-file "$RUNNER_TEMP/body.md")"
+            open="${created##*/}"
           fi
-          gh pr merge "$BRANCH" --auto --squash
-          echo "The pull request of the diagrams from $BRANCH has the commit $commit, and merges itself once every check passes." >> "$GITHUB_STEP_SUMMARY"
+          # Auto-merge once, and never again after a person turned it off (decision 1476).
+          merges="$(python3 "$tool" --repo "$GH_REPO" auto-merge "$open" --app "$APP_SLUG")"
+          echo "The pull request of the diagrams, #$open from $BRANCH, has the commit $commit, and $merges." >> "$GITHUB_STEP_SUMMARY"
       - name: Wait until Harden-Runner has removed Docker
         # Harden-Runner removes Docker with apt-get in the background; a job that ends
         # before it finishes hangs in "Cleaning up orphan processes" until its timeout.

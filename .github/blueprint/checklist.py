@@ -8,8 +8,8 @@ import re
 import shlex
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -71,13 +71,31 @@ REUSE_API = "https://api.reuse.software/status/github.com/"
 REUSE_TIMEOUT = 30
 
 
+# What hangs on a step, in the order in which the checklist shows them: without a step
+# of the first group, a bot or a release doesn't work; one of the second is due once,
+# and only a person can take it; the last are badges and extras.
+NEEDED = "Needed for the bots and the releases"
+ONCE = "Once, as only a person can"
+NICE = "Nice to have"
+GROUPS = (NEEDED, ONCE, NICE)
+# The steps of a delivery that no release waits for; those of the others come before the
+# first one that is to reach its users.
+AFTER_THE_RELEASE = {"ghcr": ONCE, "installers": ONCE, "hacs": NICE}
+
+
 @dataclass(frozen=True)
 class Step:
-    """A step of the set-up; done is None when no API can tell."""
+    """A step of the set-up; done is None when no API can tell. The group says how much
+    hangs on it, so that a new repository shows what comes first."""
 
     text: str
     done: bool | None
     how: str = ""
+    group: str = NEEDED
+
+
+def in_group(group: str, steps: Iterable[Step]) -> list[Step]:
+    return [replace(step, group=group) for step in steps]
 
 
 def reuse_compliant(
@@ -334,15 +352,12 @@ def answer_commands(data: str) -> list[str]:
 
 
 def change_answer(data: str) -> list[str]:
-    """What to run for another answer, and why it takes these steps: a commit that lacks
-    a signature fails nothing until the merge, which the rules of main then block."""
+    """What to run for another answer: main takes only pull requests, and the command
+    opens one."""
     return [
-        "main takes only pull requests of signed commits, so run this on a branch, with"
-        " commit.gpgsign on or --gpg-sign added to the commit, with a key as"
-        f" {SIGNING} sets it up:",
-        *answer_commands(data),
-        f"With pipx in place of uv, the Copier line starts pipx run --spec {PINNED};"
-        " a Copier of your own, copier update.",
+        "main takes only pull requests, so this command opens one; its commit needs a"
+        f" signature, with a key as {SIGNING} sets it up:",
+        f"python3 .github/blueprint.py answer {shlex.quote(data)}",
     ]
 
 
@@ -474,6 +489,7 @@ DEPENDABOT_ALERTS = Step(
     " Configure, Review request.\n"
     "https://github.com/Dennis-Otto/repo-blueprint/blob/main/docs/own-account.md"
     "#8-the-settings-app-optional",
+    ONCE,
 )
 DEPENDENCY_REVIEW = ".github/dependency-review.yml"
 # The tools of the blueprint bot (.github/copier-requirements.txt) whose license the
@@ -640,7 +656,7 @@ def checklist(
     steps = [
         registered,
         applied_step(drift, plan.private),
-        *([code_security_step(repo, plan)] if plan.private else []),
+        *(in_group(ONCE, [code_security_step(repo, plan)]) if plan.private else []),
         *workflows_step(api, repo, root),
         Step(
             "Secrets of the environments set",
@@ -651,6 +667,7 @@ def checklist(
             "Community profile complete (100 %)",
             not community,
             "\n".join(item.manual for item in community),
+            ONCE,
         ),
         Step(
             f"No classic branch protection of {BRANCH}, only the rulesets",
@@ -671,14 +688,15 @@ def checklist(
             str(settings.variables.get("RELEASE_APP", "")).strip(),
             no_release_app_by_choice(settings.variables),
         ),
-        *renovate_fix_step(root, settings.variables, secrets_missing),
+        *in_group(ONCE, renovate_fix_step(root, settings.variables, secrets_missing)),
         bot_tools_allowed(root),
-        *moved_step(root),
+        *in_group(ONCE, moved_step(root)),
         Step(
             "Settings → General → Issues: 'Auto-close issues with merged linked pull requests' off "
             "(the issue assistant closes them with the release)",
             None,
             f"https://github.com/{repo}/settings",
+            ONCE,
         ),
     ]
     if (root / ".github/FUNDING.yml").exists():
@@ -687,16 +705,20 @@ def checklist(
                 "Settings → General → Features: Sponsorships on",
                 None,
                 f"https://github.com/{repo}/settings",
+                NICE,
             )
         )
     steps += [
-        social_preview(root),
-        social_preview_uploaded(api, repo, root, opener),
-        *best_practices(readme),
+        *in_group(
+            ONCE,
+            [social_preview(root), social_preview_uploaded(api, repo, root, opener)],
+        ),
+        *in_group(NICE, best_practices(readme)),
         Step(
             "Registered with the REUSE API, for its badge",
             (reuse or reuse_compliant)(repo),
             "https://api.reuse.software/register",
+            NICE,
         ),
     ]
     delivery = {
@@ -741,7 +763,7 @@ def checklist(
         steps.append(listing(settings, drift))
     if target in delivery:
         text, how = delivery[target]
-        steps.append(Step(text, None, how))
+        steps.append(Step(text, None, how, AFTER_THE_RELEASE.get(target, NEEDED)))
     if target == "chrome-web-store":
         steps += chrome_web_store(api, repo)
     return steps
@@ -779,6 +801,7 @@ def chrome_web_store(api: Api, repo: str) -> list[Step]:
             " variables CWS_WORKLOAD_IDENTITY_PROVIDER and CWS_SERVICE_ACCOUNT",
             named(CHROME_WEB_STORE_SIGN_IN),
             f"{docs}#sign-in-without-a-stored-secret",
+            ONCE,
         ),
     ]
 
@@ -804,11 +827,43 @@ def listing(settings: Settings, drift: list[Drift]) -> Step:
     return Step("Description and topics set (HACS lists them)", named and applied, how)
 
 
-def describe_steps(steps: list[Step]) -> str:
+def tally(steps: Sequence[Step]) -> str:
+    """How many of the steps are left, and how many no API can tell."""
+    left = sum(step.done is False for step in steps)
+    unknown = sum(step.done is None for step in steps)
+    said = [f"{left} of {len(steps)} left"] if left else []
+    if unknown:
+        said.append(f"{unknown} to check yourself")
+    return ", ".join(said) or "all done"
+
+
+def describe_steps(steps: Sequence[Step]) -> str:
+    """The steps by what hangs on them, each group with a line that says what is left of
+    it, and a last line that says whether the first release can go out."""
     marks = {True: "✔", False: "✘", None: "·"}
     lines = []
-    for step in steps:
-        lines.append(f"  {marks[step.done]} {step.text}")
-        if step.done is not True and step.how:
-            lines += [f"      {line}" for line in step.how.splitlines()]
-    return "\n".join(lines)
+    for group in GROUPS:
+        members = [step for step in steps if step.group == group]
+        if not members:
+            continue
+        lines += ["", f"{group}: {tally(members)}"]
+        for step in members:
+            lines.append(f"  {marks[step.done]} {step.text}")
+            if step.done is not True and step.how:
+                lines += [f"      {line}" for line in step.how.splitlines()]
+    return "\n".join([*lines, "", what_comes_next(steps)])
+
+
+def what_comes_next(steps: Sequence[Step]) -> str:
+    """The step of a new repository that everything after it waits for, or that nothing
+    keeps its first change and its first release any more."""
+    needed = [step for step in steps if step.group == NEEDED]
+    for step in needed:
+        if step.done is False:
+            return f"Next: {step.text}"
+    if any(step.done is None for step in needed):
+        return (
+            "What the bots and the releases need is done, as far as GitHub can tell; look"
+            " at the steps of the first group marked with · yourself."
+        )
+    return "What the bots and the releases need is done."

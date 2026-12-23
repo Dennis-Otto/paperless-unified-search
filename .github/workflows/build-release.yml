@@ -26,6 +26,11 @@ on:
         description: Its version
         required: true
         type: string
+      project-assets:
+        description: Whether the commit has scripts/release-assets.sh, which the release workflow looks up
+        required: false
+        type: boolean
+        default: true
     secrets:
       # Only the release of a Nextcloud app passes it. A called workflow sees no secret
       # that its caller doesn't pass, and the secret of the environment that a called
@@ -59,9 +64,12 @@ jobs:
   # The assets of the project's own scripts/release-assets.sh, if it has one. Its code
   # and its npm packages run here, with a token that may only read, without the
   # environment release, its secrets and an OIDC token; the job assets attests what
-  # it built with the rest of the release and attaches it to the draft.
+  # it built with the rest of the release and attaches it to the draft. Without the
+  # script the job takes no runner, for which a release would wait first (decision
+  # 1480); with one that the look missed, the job assets finds no artifact and stops.
   project-assets:
     name: assets of the project
+    if: inputs.project-assets
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -390,7 +398,7 @@ jobs:
     # that no runner took ends as abandoned, which no continue-on-error covers, so the
     # step that checks the installers decides, by the systems that are there.
     needs: [project-assets, installers]
-    if: ${{ !cancelled() && needs.project-assets.result == 'success' }}
+    if: ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.project-assets.result) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # A reusable workflow's output can't read the result of a job, only its outputs.
@@ -714,6 +722,7 @@ jobs:
           fi
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        timeout-minutes: 5
         if: env.PUBLISH_TO == 'pypi'
         with:
           python-version-file: .python-version
@@ -761,6 +770,7 @@ jobs:
           ' "$ASSETS"/*.whl "$VERSION"
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        timeout-minutes: 5
         if: env.PUBLISH_TO == 'npm' || env.PUBLISH_TO == 'chrome-web-store'
         with:
           node-version-file: .nvmrc
@@ -837,6 +847,7 @@ jobs:
       - name: Set up PHP for the signing of the Nextcloud app
         if: env.PUBLISH_TO == 'nextcloud-appstore'
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        timeout-minutes: 5
         with:
           php-version: pre-installed
           extensions: dom, libxml, mbstring, xml, zip

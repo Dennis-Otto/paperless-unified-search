@@ -28,7 +28,10 @@ name: Update branches
 # for its own; one that conflicts with main it builds anew itself. One whose rule turns
 # GitHub's auto-merge off, which Renovate merges itself, takes its place by the time
 # when it was opened, and the bot merges it once every check of its head passed, also
-# those that no rule requires (decision 1400). A pull request from
+# those that no rule requires (decision 1400). One that only brings new pictures gives
+# way for a day: it stands at the end of the line, and the bot turns its auto-merge off
+# while another one or the release is about to merge, and on again in its turn, but
+# never after a person turned it off (decision 1476). A pull request from
 # a fork takes its place as well, once its author allows edits by maintainers; without
 # that, or with a commit that the rules of main refuse for its signature, it waits
 # outside the line, and the summary says so. GitHub holds the runs of each new head of

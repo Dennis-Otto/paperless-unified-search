@@ -170,7 +170,19 @@ jobs:
         env:
           TITLE: ${{ github.event.pull_request.title }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
+          BODY: ${{ github.event.pull_request.body }}
         run: |
+          # The title and the description become the message of the commit on main, and
+          # GitHub starts no workflow for the push of a commit with one of these words:
+          # no check of main, no release and no bot (decision 1472).
+          words='\[(skip ci|ci skip|no ci|skip actions|actions skip)\]'
+          if [[ "$TITLE" =~ $words ]]; then
+            echo "::error::The title holds ${BASH_REMATCH[0]}, at which GitHub would start no workflow for the merge: neither the checks of main nor the release. Take it out of the title."
+            exit 1
+          fi
+          if [[ "$BODY" =~ $words ]]; then
+            echo "::warning title=The merge would start no workflow::The description holds ${BASH_REMATCH[0]}, and it becomes the message of the commit on main, for whose push GitHub then starts no workflow: neither the checks of main nor the release, until the next merge or the daily run. Write the words without their brackets."
+          fi
           pattern='^(feat|fix|docs|perf|refactor|test|ci|build|chore|style|revert)(\([a-z0-9._/-]+\))?(!)?: .+'
           if [[ ! "$TITLE" =~ $pattern ]]; then
             echo "::error::Use a Conventional Commit title such as 'feat(settings): add a dark mode' or 'fix: keep the token secret'."
@@ -193,6 +205,46 @@ jobs:
           if [[ "$BRANCH" == release-please--* ]]; then wanted=(release); fi
           if [[ -n "$breaking" ]]; then wanted+=(breaking-change); fi
           echo "labels=${wanted[*]}" >> "$GITHUB_OUTPUT"
+      # The squash of the merge takes these lines of every commit into the message on
+      # main, also where the settings make the description of it. Line 61 of the message
+      # of the release 1.36.0 was one with such words: GitHub started nothing for it, and
+      # the release stayed unpublished (decision 1482).
+      - name: Check the lines that the merge takes from the commits
+        id: commits
+        if: ${{ !cancelled() && steps.blocks.outcome != 'failure' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          line='^[0-9a-f]{7} (signed-off-by|co-authored-by):.*\[(skip ci|ci skip|no ci|skip actions|actions skip)\]'
+          # The commit of release-please has such a line until the release bot puts its
+          # own in its place, seconds later: this check then looks again for a minute.
+          looks=1
+          [[ "$BRANCH" != release-please--* ]] || looks=5
+          for ((look = 1; look <= looks; look++)); do
+            ((look == 1)) || sleep 15
+            # GitHub fails for a moment now and then, so it asks three times. The
+            # variable of the filter is jq's, not the shell's.
+            for attempt in 1 2 3; do
+              # shellcheck disable=SC2016
+              if gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/pulls/$NUMBER/commits?per_page=100" --paginate \
+                --jq '.[] | .sha[0:7] as $sha | .commit.message | split("\n")[] | "\($sha) \(.)"' > "$RUNNER_TEMP/lines"; then
+                break
+              fi
+              if ((attempt == 3)); then
+                echo "::error::GitHub did not list the commits of this pull request. Run the check again."
+                exit 1
+              fi
+              sleep $((attempt * 10))
+            done
+            # Only the commit is named: its text is that of the author of the pull request.
+            found="$(grep -iE "$line" "$RUNNER_TEMP/lines" | cut -c 1-7 | sort -u | paste -s -d ' ' || true)"
+            [[ -n "$found" ]] || exit 0
+          done
+          echo "::error title=The merge would start no workflow::A line Signed-off-by or Co-authored-by of $found holds words in brackets at which GitHub starts no workflow, and the merge takes that line into the message of the commit on main: neither its checks nor the release would start. Write the message of the commit without them, and push it again."
+          exit 1
       # The labels are the work of a bot, not what the check is about: when GitHub keeps
       # failing, as in an outage, they stay as they are until the next push or edit of
       # the title, and the check passes for a title that is right. On 3 and 29 November
@@ -434,7 +486,7 @@ jobs:
         env:
           CHECK: "conventional title"
           FAILED: |
-            ${{ steps.title.outcome == 'failure' && 'conventional title' || '' }}
+            ${{ (steps.title.outcome == 'failure' || steps.commits.outcome == 'failure') && 'conventional title' || '' }}
             ${{ steps.labels.outcome == 'failure' && 'labels of the title' || '' }}
             ${{ (steps.entry.outcome == 'failure' || steps.fragments.outcome == 'failure') && 'changelog' || '' }}
         run: |

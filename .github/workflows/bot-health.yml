@@ -17,10 +17,14 @@ name: Bot health
 # their steps and their first errors, and the next run that passes closes it once every
 # job that failed ran again in it, in every leg of its matrix, and passed: a run that
 # skipped such a job, as a push that only plans the screenshots, leaves it open. A run
-# that passed at its first attempt and that a push or the end of another workflow
-# started takes no runner here: there are hundreds a day, and hardly one has an issue to
-# close, so the next run by a schedule or by hand closes it, a second attempt, or the
-# nightly look (decision 1456). Every night it also looks at the latest run of every
+# that passed at its first attempt and that a push, the end of another workflow or an
+# app started takes no runner here: there are hundreds a day, and hardly one has an
+# issue to close, so the next run by a schedule or that a person starts closes it, a
+# second attempt, or the nightly look (decision 1456). Neither does a run
+# of Findings or Update branches whose place a newer one took (decision 1480). GitHub
+# tells nobody of the end of a run that the token of a job started: a last job of its own
+# starts this bot once it failed, and every few hours the bot asks whether what follows
+# the last release ran at all (decision 1485). Every night it also looks at the latest run of every
 # workflow, those of the project and the checks of main too, in case GitHub lost an
 # event, and starts a workflow whose schedule GitHub missed or switched off. A failure
 # of Lint at a commit that the branch has left says nothing any more, because a pull
@@ -80,6 +84,10 @@ on:
         description: The run of a bot of events, of a workflow with an issue of its own or of Issue assistant for an issue, whose job failed at its first attempt, which runs once more if Harden-Runner stopped a job of it; empty for the nightly look
         type: string
         default: ""
+      ended:
+        description: The run of a watched workflow that the token of a job started and that failed, whose failed jobs run once more or which gets an issue; empty for the nightly look
+        type: string
+        default: ""
 
 permissions: {}
 
@@ -93,10 +101,16 @@ jobs:
     # The workflows with a last job left the list of workflow_run, and Issue
     # assistant was never in it, so their ends never reach this job; the names stay here
     # as a guard against a workflow of a fork or a later list that takes one of them
-    # (decision 0176). A pass at the first attempt after a push or the end of another
-    # workflow waits for the nightly look (decision 1456).
+    # (decision 0176). What comes by the hundred waits for the nightly look: a pass at
+    # the first attempt after a push, the end of another workflow or a start by an app
+    # (decision 1456). Nor does it start for a run of Findings or Update
+    # branches that a push or the end of another workflow started and that was
+    # cancelled: a newer one took its place, and a job that ran out of its time ends so in
+    # the next run of their schedule as well, which starts it (decision 1480).
+    # The last clause is a run that the token of a job started, of whose end GitHub tells
+    # nobody: its own last job starts this bot once it failed (decision 1485).
     if: >-
-      github.event_name == 'workflow_run' &&
+      (github.event_name == 'workflow_run' &&
       !github.event.repository.fork &&
       (github.event.workflow_run.head_branch == github.event.repository.default_branch ||
       (github.event.workflow_run.event == 'release' && github.event.workflow_run.name == 'Release verification')) &&
@@ -106,13 +120,20 @@ jobs:
       contains(fromJSON('["success", "failure", "timed_out", "cancelled", "startup_failure"]'), github.event.workflow_run.conclusion) &&
       (github.event.workflow_run.conclusion != 'success' ||
       github.event.workflow_run.run_attempt > 1 ||
-      !contains(fromJSON('["push", "workflow_run"]'), github.event.workflow_run.event))
+      !(contains(fromJSON('["push", "workflow_run"]'), github.event.workflow_run.event) ||
+      (github.event.workflow_run.event == 'workflow_dispatch' &&
+      endsWith(github.event.workflow_run.triggering_actor.login, '[bot]')))) &&
+      !(github.event.workflow_run.conclusion == 'cancelled' &&
+      contains(fromJSON('["push", "workflow_run"]'), github.event.workflow_run.event) &&
+      contains(fromJSON('["Findings", "Update branches"]'), github.event.workflow_run.name))) ||
+      (github.event_name == 'workflow_dispatch' && inputs.ended != '' && !github.event.repository.fork)
     # One run at a time for each workflow, so that two ends never open two issues.
     concurrency:
-      group: ${{ github.workflow }}-${{ github.event.workflow_run.workflow_id }}
+      group: ${{ github.workflow }}-${{ github.event.workflow_run.workflow_id || inputs.ended }}
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    # Up to four minutes of them wait for the end of a run whose own job started this one.
+    timeout-minutes: 10
     permissions:
       # Runs the failed jobs once more.
       actions: write
@@ -232,7 +253,7 @@ jobs:
       - name: Run the failed jobs once more, or keep the issue of the workflow current
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RUN: ${{ github.event.workflow_run.id }}
+          RUN: ${{ github.event.workflow_run.id || inputs.ended }}
         run: |
           set -o pipefail
           # Repositories have the copy that the blueprint keeps current; the blueprint
@@ -242,6 +263,23 @@ jobs:
             script=blueprint.py
           fi
           python3 "$script" --repo "$GITHUB_REPOSITORY" bot-health run "$RUN" | tee -a "$GITHUB_STEP_SUMMARY"
+      # A chain of workflows that breaks is silent: v1.36.0 and v1.37.0 were public and
+      # verified, and no Rollout ever started. So after the schedules that come every few
+      # hours, and in the nightly look, the bot asks whether what follows the last release
+      # ran, starts it when it didn't, and keeps an issue (decision 1485).
+      - name: Look whether what follows the last release ran
+        if: >-
+          github.event.workflow_run.event == 'schedule' &&
+          contains(fromJSON('["Update branches", "Issue assistant sync"]'), github.event.workflow_run.name)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          script=.github/blueprint.py
+          if [[ ! -f "$script" ]]; then
+            script=blueprint.py
+          fi
+          python3 "$script" --repo "$GITHUB_REPOSITORY" bot-health after-release | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Wait until Harden-Runner has removed Docker
         # Harden-Runner removes Docker with apt-get in the background; a job that ends
         # before it finishes hangs in "Cleaning up orphan processes" until its timeout.
@@ -413,7 +451,7 @@ jobs:
   sweep:
     name: look after every workflow
     # A start by hand that names a run is for the job stopped alone.
-    if: github.event_name != 'workflow_run' && !inputs.run && !github.event.repository.fork
+    if: github.event_name != 'workflow_run' && !inputs.run && !inputs.ended && !github.event.repository.fork
     concurrency:
       group: ${{ github.workflow }}-sweep
       cancel-in-progress: false

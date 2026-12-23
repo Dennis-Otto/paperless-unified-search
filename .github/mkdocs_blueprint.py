@@ -20,6 +20,8 @@ import sys
 import time
 import tomllib
 from collections import Counter
+from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, NamedTuple
@@ -731,9 +733,46 @@ class Built:
         self.preview: tuple[int, int] | None = None
         # Whether the website serves MERMAID: a page has a ```mermaid block.
         self.mermaid = False
+        # Each WebP that a page shows, by its path, with the path of its PNG: two PNGs
+        # with the same bytes have the same one.
+        self.copies: dict[Path, tuple[str, Future[None]]] = {}
 
 
 BUILT = Built()
+
+# The WebP that the pages show in place of a PNG, made beside the build, since it waits
+# for none of them before the end: homedarts has 346 pictures, which take a minute one
+# after the other. The cache keeps each by the digest of its PNG, so that a build makes
+# only those of new pictures.
+COPIES = Path(".cache/plugin/blueprint/pictures")
+WORKERS = ThreadPoolExecutor(max_workers=4, thread_name_prefix="webp")
+
+
+def copied(root: Path) -> Callable[[str], str | None] | None:
+    """What makes the WebP of a PNG, for the website whose repository is at root, or
+    None without Pillow, which the preview cards of Material need as well."""
+    if importlib.util.find_spec("PIL") is None:
+        return None
+
+    def copy(source: str) -> str | None:
+        made = website.copy_of(source, root / COPIES)
+        if made is None:
+            return None
+        if made not in BUILT.copies:
+            job = WORKERS.submit(website.make_copy, source, made)
+            BUILT.copies[made] = (source, job)
+        return str(made)
+
+    return copy
+
+
+def on_env(env: Any, config: Any, files: Any) -> None:
+    """Wait for the WebP of every PNG that the pages of this language show, which
+    MkDocs copies to the website next."""
+    for source, job in BUILT.copies.values():
+        error = job.exception()
+        if error is not None:
+            log.warning(f"Couldn't make the WebP of {source}: {error}")
 
 
 def untranslated(page: Any, config: Any) -> bool:
@@ -778,6 +817,10 @@ def on_page_markdown(markdown: str, page: Any, config: Any, files: Any) -> str:
         BUILT.unlisted.add(page.canonical_url)
         if untranslated(page, config):
             BUILT.untranslated.add(page.url)
+    elif (boost := website.worth(page.file.src_uri)) is not None:
+        # The front matter of the page wins, such as search: boost: 1 for a changelog
+        # that counts as any other page.
+        page.meta["search"] = {"boost": boost, **(page.meta.get("search") or {})}
     if config.plugins.get("material/social") and page.file.dest_uri in homes(config):
         # The preview card of a home page took its title from the menu: Home. The
         # social plugin draws it after this hook.
@@ -978,6 +1021,7 @@ def on_page_content(html_text: str, page: Any, config: Any, files: Any) -> str:
     glightbox, which then wraps each picture that is left in a link that opens it
     enlarged, among the pictures of the reader's scheme.
     """
+    root = configured_root(config)
     where = website.Where(
         posixpath.dirname(page.file.dest_uri),
         posixpath.dirname(page.file.src_uri),
@@ -986,8 +1030,9 @@ def on_page_content(html_text: str, page: Any, config: Any, files: Any) -> str:
         # A test of a project may pass a configuration without these: no picture
         # then comes from the checkout, as without git.
         website.repository_of(getattr(config, "repo_url", None) or ""),
-        configured_root(config),
+        root,
         page.file.src_uri,
+        lighter=copied(root) if root else None,
     )
     html_text, diagrams = website.fit_content(html_text, where)
     BUILT.mermaid = BUILT.mermaid or diagrams > 0
@@ -996,9 +1041,7 @@ def on_page_content(html_text: str, page: Any, config: Any, files: Any) -> str:
     if where.served:
         kind = type(next(iter(files)))
         for target, source in where.served.items():
-            file = kind(
-                target, str(where.root), config.site_dir, config.use_directory_urls
-            )
+            file = kind(target, str(root), config.site_dir, config.use_directory_urls)
             file.abs_src_path = source
             files.append(file)
     describe(page, html_text, config)
@@ -1032,13 +1075,24 @@ def homes(config: Any) -> set[str]:
     return {"index.html"} | ({f"{found.current}/index.html"} if found else set())
 
 
+def on_pre_page(page: Any, config: Any, files: Any) -> Any:
+    """Make the address of a folder the canonical address of its index.html, which the
+    sitemap, the previews of a shared link and the map of the website take from the
+    page that MkDocs has just made."""
+    if page.canonical_url:
+        page.canonical_url = website.at_folder(page.canonical_url)
+    return page
+
+
 def on_post_page(output: str, page: Any, config: Any) -> str:
     """Give the head of a page what search engines and the search need to know of
     its language: the full addresses of its versions in other languages, a page
     that a further language shows untranslated as a copy of the page of the default
-    language, which no search engine lists, and the search in its language; and
-    the link to the repository the version of the latest release, which the
-    browser of the reader no longer asks GitHub for.
+    language, which no search engine lists, and the search in its language, which
+    loads once the reader goes to it; and the link to the repository the version of
+    the latest release, which the browser of the reader no longer asks GitHub for.
+    The pictures that open enlarged hold up nothing, the picture that shows first
+    loads beside the stylesheets, and the search has a name.
 
     It runs after the hooks of a project, such as one that leads the home page to
     the root of the address, and after the privacy plugin.
@@ -1046,15 +1100,17 @@ def on_post_page(output: str, page: Any, config: Any) -> str:
     found = languages(config)
     if found is not None:
         output = versions(output, page, config, found)
-        if config.plugins.get("material/search"):
-            folder = posixpath.dirname(page.file.dest_uri)
-            output = website.search_in_language(output, folder, found.current)
+    if config.plugins.get("material/search"):
+        folder = posixpath.dirname(page.file.dest_uri)
+        language = found.current if found else ""
+        output = website.search_in_language(output, folder, language)
     if unlisted(page, config):
         output = output.replace("</head>", f"{website.UNLISTED}</head>", 1)
     if page.file.dest_uri in homes(config) and BUILT.preview and config.site_url:
         address = urljoin(config.site_url, website.SERVED_PREVIEW)
         output = website.previewed(output, address, BUILT.preview)
     kept(output, page)
+    output = website.ahead(website.named_search(website.light_lightbox(output)))
     return website.source_facts(output, BUILT.version)
 
 
@@ -1108,6 +1164,7 @@ def on_post_build(config: Any) -> None:
 
     The language switch of Material asks for sitemap.xml in the folder of the page in
     each language: decisions/ and de/decisions/ on decisions/0006-beta-channel.html.
+    SEARCH_SCRIPT keeps that request back on every page with a search.
     The i18n plugin writes a single sitemap with every language at the root, so every
     other folder that holds a page gets a copy.
 
@@ -1290,6 +1347,7 @@ def on_post_template(output_content: str, template_name: str, config: Any) -> st
         if further:
             return ""
         output_content = not_found(output_content, config)
+    output_content = website.named_search(output_content)
     return website.source_facts(output_content, BUILT.version)
 
 

@@ -6,8 +6,8 @@ name: Screenshots
 # change can change them, as the paths of a workflow; without the script, every run
 # ends after its plan. After a change of main that touches a file of the list and
 # every week, the plan starts a run that renders, as the branch bot and a person do by
-# hand, and so does the release bot after every release, whose version a picture may
-# show, once its run passed (decision 0173). That run renders the
+# hand, and so does Release verification after every release, whose version a picture may
+# show, once the release passed (decision 0173). That run renders the
 # newest main, one at a time, without secrets, with Docker, the whole history and the
 # tools of the website in .venv-docs as CONTRIBUTING.md sets them up; the script of a
 # new repository photographs the website and, by its kind, the integration in Home
@@ -25,7 +25,9 @@ name: Screenshots
 # (decisions 0131 and 0149). When pixels changed, the job collect
 # puts the shards together, and the bot keeps one pull request from the branch
 # bot/screenshots, as the release app, which merges itself once every check passes,
-# and closes it when main looks as rendered without it. When main changed a picture or
+# and closes it when main looks as rendered without it. It turns auto-merge on once: a
+# person who turns it off decides, and the branch bot lets it give way for a day to a
+# pull request that is about to merge (decision 1476). When main changed a picture or
 # a page of the pull request while it rendered, as when the pull request before
 # merged, it starts itself anew rather than open one that conflicts; the branch bot
 # starts it for one that conflicts later (decision 0118). The bot commits only
@@ -46,8 +48,8 @@ on:
 
 permissions: {}
 
-# One render at a time: a run by hand, which the plan of a due change, the release
-# bot, the branch bot and a person start, waits for the render before it, and a newer
+# One render at a time: a run by hand, which the plan of a due change, the verification
+# of a release, the branch bot and a person start, waits for the render before it, and a newer
 # one that waits replaces it, since it renders a newer main. Every other run only
 # plans, in a group of its own, so that a push that changes none of the listed files
 # never replaces a waiting render of one that did.
@@ -68,8 +70,8 @@ env:
 jobs:
   plan:
     name: plan the screenshots
-    # A run by hand renders without a plan: the release bot starts one after a
-    # release, as the plan of a due change, the branch bot and a person do.
+    # A run by hand renders without a plan: the verification of a release starts one, as
+    # the plan of a due change, the branch bot and a person do.
     if: >-
       !github.event.repository.fork && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
@@ -235,7 +237,8 @@ jobs:
 
   start:
     name: start the render
-    # A run by hand: started by the plan, the release bot, the branch bot or a person.
+    # A run by hand: started by the plan, the verification of a release, the branch bot
+    # or a person.
     if: >-
       !github.event.repository.fork && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
@@ -927,14 +930,23 @@ jobs:
           point "$BRANCH" "$head"
           gh api --header "$API_VERSION_HEADER" --method DELETE "repos/$GH_REPO/git/refs/heads/$scratch" > /dev/null
           python3 "$tool" --repo "$GH_REPO" screenshots report "$kept" --sha "$SHA" --run "$URL" > "$RUNNER_TEMP/body.md"
+          created=""
           if [[ -n "$open" ]]; then
             gh pr edit "$open" --title "$HEADLINE" --body-file "$RUNNER_TEMP/body.md"
           else
             created="$(gh pr create --base main --head "$BRANCH" --title "$HEADLINE" --body-file "$RUNNER_TEMP/body.md")"
             open="${created##*/}"
           fi
-          gh pr merge "$open" --auto --squash
-          echo "The pull request of the screenshots, #$open from $BRANCH, has the commit $head, and merges itself once every check passes." >> "$GITHUB_STEP_SUMMARY"
+          # Auto-merge once, and never again after a person turned it off (decision 1476).
+          merges="$(python3 "$tool" --repo "$GH_REPO" auto-merge "$open" --app "$APP_SLUG")"
+          echo "The pull request of the screenshots, #$open from $BRANCH, has the commit $head, and $merges." >> "$GITHUB_STEP_SUMMARY"
+          if [[ -z "$created" ]]; then
+            # The new head starts no event for the branch bot, which lets pictures give
+            # way to a pull request that is about to merge, and brings this one up to
+            # date again once main moved on (decision 1476).
+            GH_TOKEN="$ACTIONS_TOKEN" gh api --header "$API_VERSION_HEADER" --method POST \
+              "repos/$GH_REPO/actions/workflows/update-branches.yml/dispatches" -f ref=main
+          fi
       - name: Wait until Harden-Runner has removed Docker
         # Harden-Runner removes Docker with apt-get in the background; a job that ends
         # before it finishes hangs in "Cleaning up orphan processes" until its timeout.

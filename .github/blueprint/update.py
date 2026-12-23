@@ -836,6 +836,11 @@ VERSION_HEADING = re.compile(r" {0,3}#{1,3} \[?v?\d+\.\d+\.\d+")
 # repository here; a mention would notify someone of every update of every repository.
 REFERENCE = re.compile(r"(?<![\w/&#\[])#(\d+)(?![\w-])")
 MENTION = re.compile(r"(?<![\w/@])@(?=[A-Za-z0-9])")
+# The words at which GitHub starts no workflow for the push of a commit that holds them,
+# also as code. The description of an update becomes the message of its commit on main.
+STARTS_NO_RUN = re.compile(
+    r"\[(skip ci|ci skip|no ci|skip actions|actions skip)\]", re.IGNORECASE
+)
 
 
 def foreign(text: str, source: str) -> str:
@@ -860,8 +865,9 @@ def curated(notes: str, source: str) -> str:
     """The part of the notes of a release that people wrote, for the description: not
     the list of every pull request after it, nor the heading of the version, which the
     summary shows, and each heading a level below those of the description. Notes of
-    release-please alone stay whole."""
-    text = notes.replace("\r\n", "\n")
+    release-please alone stay whole, and no word of them keeps the workflows of a
+    repository from starting for the merge."""
+    text = STARTS_NO_RUN.sub(r"\1", notes.replace("\r\n", "\n"))
     written, cut, _ = text.partition(f"\n{PULL_REQUESTS}")
     if cut and written.strip():
         text = written

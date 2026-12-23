@@ -1,0 +1,105 @@
+name: Same files
+
+# Whether a check has to run on main at all. main takes only a pull request that is up
+# to date with it, so a merge brings exactly the files that the checks of the pull
+# request passed minutes before, and the push would repeat them. The checks that run on
+# main call this workflow after a push: it proves from GitHub's records that the pull
+# request of the commit passed the very same files, by the hash of the tree, and hands
+# on what the run would have kept for others, such as the report of the coverage. In
+# any doubt the check runs: a push without a pull request, a check that was skipped or
+# cancelled, a last run of main that failed, a change of a file that fills a cache
+# (decision 1472 of the blueprint).
+# https://github.com/Dennis-Otto/repo-blueprint
+
+on:
+  workflow_call:
+    inputs:
+      check:
+        description: The name of the check, such as check (python)
+        required: true
+        type: string
+      artifacts:
+        description: The artifacts of its run that others read, apart by blanks
+        type: string
+        default: ""
+    outputs:
+      passed:
+        description: Whether the pull request passed the check for the very same files
+        value: ${{ jobs.look.outputs.passed }}
+      psalm-taint:
+        description: Whether the report of the taint analysis came along
+        value: ${{ jobs.look.outputs.psalm-taint }}
+
+permissions: {}
+
+# The GitHub CLI of the jobs sends no telemetry to GitHub.
+env:
+  GH_TELEMETRY: "false"
+
+jobs:
+  look:
+    name: look at the pull request
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # A look that fails, such as in an outage, gives no answer: the check runs, and it
+    # alone says whether the run of main passed.
+    continue-on-error: true
+    permissions:
+      actions: read # the run of the check in the pull request, and its artifacts
+      contents: read # the commits and their trees
+      issues: read # the events of the pull request, such as another base before
+      pull-requests: read # the pull request of the commit
+    outputs:
+      # A report that GitHub's artifact service didn't take has the check run, which
+      # keeps it itself.
+      passed: ${{ steps.look.outputs.passed == 'true' && steps.coverage.outcome != 'failure' && steps.taint.outcome != 'failure' }}
+      psalm-taint: ${{ steps.taint.outcome == 'success' }}
+    steps:
+      - name: Record the network traffic of the job
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            blueprint
+      - name: Find whether the pull request passed the very same files
+        id: look
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHECK: ${{ inputs.check }}
+          ARTIFACTS: ${{ inputs.artifacts }}
+        run: |
+          set -o pipefail
+          script=.github/blueprint.py
+          [[ -f "$script" ]] || script=blueprint.py
+          python3 "$script" --repo "$GITHUB_REPOSITORY" same-files \
+            --sha "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" --workflow "$GITHUB_WORKFLOW_REF" \
+            --check "$CHECK" --artifacts "$ARTIFACTS" --folder "$RUNNER_TEMP/kept" \
+            --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+      # The PR coach and the dashboard read the coverage of main from here on.
+      - name: Keep the coverage report of the pull request for main
+        id: coverage
+        if: steps.look.outputs.coverage == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: ${{ runner.temp }}/kept/coverage/
+          if-no-files-found: error
+          retention-days: 14
+      # The job taint-report of ci.yml of a Nextcloud app uploads it to code scanning.
+      - name: Keep the report of the taint analysis for main
+        id: taint
+        if: steps.look.outputs.psalm-taint == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: psalm-taint
+          path: ${{ runner.temp }}/kept/psalm-taint/
+          if-no-files-found: error
+          retention-days: 3

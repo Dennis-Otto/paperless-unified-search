@@ -17,18 +17,21 @@ generator, such as Zensical, which runs no hooks of MkDocs (decision 0166):
 from __future__ import annotations
 
 import gzip
+import hashlib
 import html
 import json
+import os
 import posixpath
 import re
 import shutil
 import struct
 import subprocess
 import tomllib
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from itertools import islice
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, BinaryIO, NamedTuple
 from urllib.parse import quote, unquote, urljoin, urlparse, urlsplit
 
 # ---------------------------------------------------------- the page of the automation
@@ -154,6 +157,7 @@ WORDS: dict[str, dict[str, str]] = {
         "on merge_group": "the merge queue",
         "on workflow_dispatch": "by hand",
         "on workflow_call": "when another workflow calls it",
+        "on repository_dispatch": "an event that another workflow or an app sends",
         "on issues": "new and changed issues",
         "on issue_comment": "comments",
         "on release": "a release",
@@ -234,6 +238,9 @@ WORDS: dict[str, dict[str, str]] = {
         "on merge_group": "die Merge-Queue",
         "on workflow_dispatch": "von Hand",
         "on workflow_call": "wenn ein anderer Workflow ihn aufruft",
+        "on repository_dispatch": (
+            "ein Ereignis, das ein anderer Workflow oder eine App sendet"
+        ),
         "on issues": "neue und geänderte Issues",
         "on issue_comment": "Kommentare",
         "on release": "ein Release",
@@ -823,8 +830,19 @@ SVG_LENGTHS = tuple(
     re.compile(rb"\s" + name + rb"\s*=\s*([\"'])(?P<length>\d+(?:\.\d+)?)(?:px)?\1")
     for name in (b"width", b"height")
 )
+# The markers of the header of the frame of a JPEG, which holds its size: C0 to CF,
+# without those for its tables (C4, CC) and C8, which none has.
+JPEG_FRAMES = frozenset(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}
 # The pictures beside a video, NAME.webp or NAME.png, that show until it plays.
 POSTERS = (".webp", ".png")
+# A screenshot as a WebP without any loss is half as large as its PNG, which GitHub
+# shows and the screenshot bot renews. The website shows that WebP in place of a PNG
+# from HEAVY bytes on, as LIGHTER beside it, in the modes of Pillow that a WebP holds
+# without a loss, and up to the longest side that it can have.
+HEAVY = 10_000
+LIGHTER = ".webp"
+LOSSLESS_MODES = frozenset({"1", "L", "LA", "P", "RGB", "RGBA"})
+LONGEST_WEBP = 16_383
 # The width that an <img> names, as a browser reads it: a number, which with a % is a
 # part of the column, and nothing of what follows, such as the px of 396px.
 NAMED_WIDTH = re.compile(r"\s*(?P<number>\d+(?:\.\d+)?)(?P<percent>%?)")
@@ -888,18 +906,78 @@ HEAD_LINK = re.compile(rf"<link\b{TAG}>", re.I)
 # The search index of every language, which the search plugin writes, and beside it
 # that of each language, which the hooks write: search/search_index.de.json.
 SEARCH_INDEX = "search/search_index.json"
-# The script that gives the search of a page the index of its language. Material
-# asks for every, search/search_index.json from the folder of the website, before
-# the scripts of the website run; the script in the head of the page asks for own,
-# the index of the page's language, in its place, and leaves every other request as
-# it is.
+# The script in the head of a page that decides over two requests of Material, before
+# the scripts of the website run, and leaves every other request as it is (decision
+# 1475).
+#
+# Material asks for the search index of every language, every, as soon as its script
+# runs. That is the largest file of a page, up to 720 KB, and few readers search, so
+# the request waits until the reader goes to the search: with the keyboard, with a
+# finger or with the pointer, or at once on a page that a search led to, whose address
+# has the words to mark (h) or to search for (q). It then asks for own, the index of
+# the language of the page.
+#
+# Material also asks for the sitemap of each language, to lead its language switch to
+# the same page; the switch names that page already, so nobody needs the answer and
+# the request never leaves, except with navigation.instant, which reads the sitemap.
 SEARCH_SCRIPT = (
     "<script>(function(){{"
     "var a=new URL({every},location.href).href,b=new URL({own},location.href).href,"
-    "o=XMLHttpRequest.prototype.open;"
-    "XMLHttpRequest.prototype.open=function(m,u){{var r=[].slice.call(arguments);"
-    "if(new URL(String(u),location.href).href===a)r[1]=b;return o.apply(this,r)}}"
+    "p=XMLHttpRequest.prototype,o=p.open,s=p.send,"
+    "w=/[?&][hq]=/.test(location.search),q=[];"
+    "p.open=function(m,u){{"
+    "var r=[].slice.call(arguments),h=new URL(String(u),location.href).href,"
+    'c=document.getElementById("__config");'
+    "this.asks=h===a?1:/\\/sitemap\\.xml$/.test(h)&&c&&"
+    '!/"navigation\\.instant/.test(c.textContent)?2:0;'
+    "if(h===a)r[1]=b;return o.apply(this,r)}};"
+    "p.send=function(){{var t=this,r=arguments;"
+    "if(t.asks===1&&!w)q.push(function(){{s.apply(t,r)}});"
+    "else if(t.asks!==2)return s.apply(t,r)}};"
+    '["focusin","pointerdown","pointerover"].forEach(function(n){{'
+    "document.addEventListener(n,function(e){{"
+    'if(!w&&e.target.closest&&e.target.closest(".md-search,[for=__search]")){{'
+    "w=true;q.forEach(function(f){{f()}})}}}})}})"
     "}})()</script>"
+)
+# What a page is worth to the search follows from the last part of its path: the search
+# of Material counts a word of a title a thousand times that of a text, so that a search
+# for "install" found the titles of three decision records before the guide. The pages
+# that a reader needs first come before the others, and what is for the maintainers, the
+# decision records among them, comes after every other page, also with its titles.
+FIRST_PAGES = frozenset(
+    {"getting-started", "install", "installation", "setup", "guide", "help"}
+    | {"how-it-works", "shared-display", "usage", "faq", "troubleshooting"}
+)
+LAST_PAGES = frozenset({"automation", "changelog", "development", "roadmap"})
+FIRST, LAST = 2, 0.0003
+# The dialog of the search in the header of Material, which has no name of its own, so
+# that a screen reader announces a dialog and not which one (WCAG 4.1.2); the name of
+# its input is that of the search in the language of the page.
+SEARCH_DIALOG = re.compile(
+    r'(?P<dialog><div class="md-search" data-md-component="search" role="dialog")>'
+    r'(?=(?:(?!</form>).)*?<input\b[^>]*\baria-label="(?P<name>[^"]*)")',
+    re.S,
+)
+# The pictures and the videos of a page, and how many of them, from its top, may show
+# before a reader scrolls: a logo and the pair of pictures for the two schemes.
+MEDIA = re.compile(
+    rf"<picture\b{TAG}>.*?</picture>|<(?P<name>img|video)\b{TAG}>", re.S | re.I
+)
+AHEAD = 3
+# What the plugin glightbox writes into the head of every page, in which its script
+# holds up the first paint: its stylesheet, its script and its rules, and at the end of
+# the page the script that starts it. LIGHTBOX is a picture that it opens enlarged.
+LIGHTBOX_STYLESHEET = re.compile(
+    rf'<link\b(?={TAG}\bhref="[^"]*/glightbox\.min\.css"){TAG}>', re.I
+)
+LIGHTBOX_SCRIPT = re.compile(
+    rf'<script\b(?={TAG}\bsrc="[^"]*/glightbox\.min\.js"){TAG}></script>', re.I
+)
+LIGHTBOX_RULES = re.compile(r'<style id="glightbox-style">.*?</style>', re.S)
+LIGHTBOX_START = re.compile(r'<script id="init-glightbox">.*?</script>', re.S)
+LIGHTBOX = re.compile(
+    rf'<\w+\b(?={TAG}\bclass="(?:[^"]*\s)?glightbox[\s"]){TAG}>', re.I
 )
 # The link to the repository in the header of Material, whose attribute
 # data-md-component="source" has the script of Material ask the API of GitHub for the
@@ -959,6 +1037,9 @@ class Where:
     page: str = ""
     served: dict[str, str] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    # Makes the WebP of the PNG at a path and tells its path, or None for one that stays
+    # as it is; None where nothing can make one, such as without Pillow.
+    lighter: Callable[[str], str | None] | None = None
 
     def find(self, src: str) -> str | None:
         """The path on the website of the file that src names, when the website has
@@ -995,15 +1076,16 @@ def fit_content(html_text: str, where: Where) -> tuple[str, int]:
     """Fit the content of a page to the website: the diagrams of its ```mermaid
     blocks, which the search leaves out, no badges, the pictures that it shows from
     main of its own repository from the checkout, pictures that follow the scheme
-    the reader picks, such as those of its diagrams, videos in place of GIFs, and
-    pictures that load as the reader comes to them. The content, and the number of
-    the ```mermaid blocks that it draws live."""
+    the reader picks, such as those of its diagrams, videos in place of GIFs, a WebP
+    without a loss in place of a large PNG, and pictures that load as the reader comes
+    to them. The content, and the number of the ```mermaid blocks that it draws live."""
     html_text, diagrams = MERMAID_BLOCK.subn(r"\g<0> data-search-exclude", html_text)
     html_text = without_badges(html_text)
     html_text = from_checkout(html_text, where)
     html_text = PICTURE.sub(lambda m: themed(m, where), html_text)
     html_text = IMAGE.sub(lambda m: video(m[0], where), html_text)
-    return lazy(html_text, where), diagrams
+    html_text = lazy(html_text, where)
+    return IMAGE.sub(lambda m: lighter(m[0], where), html_text), diagrams
 
 
 def attributes(tag: str) -> dict[str, str | None]:
@@ -1224,11 +1306,13 @@ def themed(match: re.Match[str], where: Where) -> str:
 
 
 def size(path: str) -> tuple[int, int] | None:
-    """The width and the height of a PNG, a GIF or a WebP, from its first bytes, or
-    of an SVG that names them in pixels at the start of its root, as the pictures
-    of the diagrams do."""
+    """The width and the height of a PNG, a GIF, a WebP or a JPEG, from its first
+    bytes, or of an SVG that names them in pixels at the start of its root, as the
+    pictures of the diagrams do."""
     with open(path, "rb") as file:
         head = file.read(SVG_HEAD)
+        if head.startswith(b"\xff\xd8"):
+            return jpeg_size(file)
     root = SVG_ROOT.match(head)
     if root is not None:
         return svg_size(root[0])
@@ -1252,6 +1336,19 @@ def size(path: str) -> tuple[int, int] | None:
     if chunk == b"VP8X":
         width = int.from_bytes(head[24:27], "little") + 1
         return width, int.from_bytes(head[27:30], "little") + 1
+    return None
+
+
+def jpeg_size(file: BinaryIO) -> tuple[int, int] | None:
+    """The width and the height of an open JPEG, from the header of its frame, before
+    which it may hold others of any length, such as a small preview; None for one that
+    ends before it."""
+    file.seek(2)
+    while len(start := file.read(9)) == 9:
+        marker, length, height, width = struct.unpack(">2sHxHH", start)
+        if marker[0] == 0xFF and marker[1] in JPEG_FRAMES:
+            return width, height
+        file.seek(length + 2 - len(start), os.SEEK_CUR)
     return None
 
 
@@ -1301,7 +1398,8 @@ def video(tag: str, where: Where) -> str:
         shown["style"] = f"width:{named['number']}{named['percent'] or 'px'}"
     for flag in ("controls", "muted", "loop", "playsinline"):
         shown[flag] = None
-    shown["preload"] = "none"
+    # The poster waits as well, in a browser that knows it for a video.
+    shown["preload"], shown["loading"] = "none", "lazy"
     for name, shown_as in (("alt", "aria-label"), ("title", "title")):
         if attrs.get(name):
             shown[shown_as] = attrs[name]
@@ -1313,9 +1411,9 @@ def lazy(html_text: str, where: Where) -> str:
 
     The first picture loads first, as the largest part of the page that a reader
     sees at once; every other one waits until it comes near the screen, and one for
-    the other scheme never comes. A PNG or a GIF of the website gets its width and
-    height, so that the page doesn't shift while it loads. A picture that says how
-    it loads stays as it is.
+    the other scheme never comes. A picture of the website gets its width and height,
+    as shaped() names them, and so does each <source> of a <picture>, so that the page
+    doesn't shift while it loads. A picture that says how it loads stays as it is.
     """
     first = True
 
@@ -1329,10 +1427,7 @@ def lazy(html_text: str, where: Where) -> str:
         target = where.find(src)
         if target is not None:
             attrs["src"] = src = where.address(src)
-        if target is not None and "width" not in attrs and "height" not in attrs:
-            dimensions = size(where.found[target])
-            if dimensions is not None:
-                attrs["width"], attrs["height"] = map(str, dimensions)
+        shaped(attrs, target, where)
         if was_first and not src.endswith(SCHEMES):
             attrs["fetchpriority"] = "high"
         else:
@@ -1340,7 +1435,98 @@ def lazy(html_text: str, where: Where) -> str:
             attrs["decoding"] = "async"
         return element("img", attrs)
 
-    return IMAGE.sub(load, html_text)
+    def named(match: re.Match[str]) -> str:
+        # A browser takes the shape of the picture from the <source> that it picks,
+        # such as the tall one for a phone, before the picture is there.
+        attrs = attributes(match[0])
+        chosen = (attrs.get("srcset") or "").split(",")[0].split()
+        shaped(attrs, where.find(chosen[0]) if chosen else None, where)
+        return element("source", attrs)
+
+    html_text = IMAGE.sub(load, html_text)
+    return SOURCE.sub(named, html_text)
+
+
+def shaped(attrs: dict[str, str | None], target: str | None, where: Where) -> None:
+    """Give a picture whose file the website has at target the attributes width and
+    height, so that the page keeps its place while it loads: those of the file, or
+    with the width in pixels that the page names the height that belongs to it."""
+    if target is None or "height" in attrs:
+        return
+    dimensions = size(where.found[target])
+    if dimensions is None or 0 in dimensions:
+        return
+    width, height = dimensions
+    if "width" in attrs:
+        named = NAMED_WIDTH.match(attrs["width"] or "")
+        if named is None or named["percent"]:
+            return
+        attrs["height"] = str(round(float(named["number"]) * height / width))
+    else:
+        attrs["width"], attrs["height"] = str(width), str(height)
+
+
+def lighter(tag: str, where: Where) -> str:
+    """Show the WebP of a PNG of the website in its place, at NAME.png.webp beside it,
+    when where can make one; the PNG stays on the website for every link to it."""
+    attrs = attributes(tag)
+    src = attrs.get("src") or ""
+    target = where.find(src)
+    if where.lighter is None or target is None or not target.lower().endswith(".png"):
+        return tag
+    shown = f"{target}{LIGHTER}"
+    if shown not in where.found:
+        made = where.lighter(where.found[target])
+        if made is None:
+            return tag
+        where.served[shown] = where.found[shown] = made
+    address, mark, ending = where.address(src).partition("#")
+    return element("img", {**attrs, "src": f"{address}{LIGHTER}{mark}{ending}"})
+
+
+def copy_of(source: str, cache: Path) -> Path | None:
+    """Where the WebP of the PNG at source belongs in cache, by the digest of the PNG,
+    or None for one that stays a PNG: a small one, one that moves, and one whose colours
+    or size a WebP can't hold without a loss."""
+    from PIL import Image
+
+    data = Path(source).read_bytes()
+    if len(data) < HEAVY:
+        return None
+    with Image.open(source) as image:
+        if (
+            image.mode not in LOSSLESS_MODES
+            or max(image.size) > LONGEST_WEBP
+            or getattr(image, "is_animated", False)
+        ):
+            return None
+    return cache / f"{hashlib.sha256(data).hexdigest()}{LIGHTER}"
+
+
+def make_copy(source: str, copy: Path) -> None:
+    """Write the PNG at source as a WebP with the same pixels to copy, unless it is
+    there; under another name until it is whole, as an end in between would leave a part
+    of it in the cache for ever."""
+    from PIL import Image
+
+    if copy.is_file():
+        return
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    part = copy.with_suffix(f".{os.getpid()}.part")
+    with Image.open(source) as image:
+        # With the colours under what is transparent as well (exact), and with the
+        # profile of the colours. The method in the middle: a slower one takes three
+        # times as long for the last two percent.
+        image.save(
+            part,
+            "WEBP",
+            lossless=True,
+            exact=True,
+            method=4,
+            quality=60,
+            icc_profile=image.info.get("icc_profile"),
+        )
+    part.replace(copy)
 
 
 def without_badges(html_text: str) -> str:
@@ -1440,6 +1626,14 @@ def previewed(output: str, address: str, dimensions: tuple[int, int]) -> str:
     return PREVIEW_TAG.sub("", output).replace("</head>", f"{head}</head>", 1)
 
 
+def at_folder(address: str) -> str:
+    """The address of a page, and for the index.html of a folder that of the folder:
+    a web server answers at both, people link to the shorter one, and a search engine
+    shows the one that the page names as its canonical address."""
+    folder, slash, name = address.rpartition("/")
+    return f"{folder}{slash}" if slash and name == INDEX else address
+
+
 def versions(
     output: str,
     here: str,
@@ -1458,14 +1652,15 @@ def versions(
     the page of the default language, or "" when the website lacks it, for a page
     that only shows that one untranslated: such a page names no versions, even when
     another further language has translated the page, and names that address as its
-    canonical one.
+    canonical one. A page index.html is at the address of its folder, also as the
+    canonical one, which people share and link to.
     """
     named = {}
     for match in HEAD_LINK.finditer(output):
         attrs = attributes(match[0])
         language = attrs.get("hreflang")
         if attrs.get("rel") == "alternate" and language in translated:
-            named[str(language)] = urljoin(here, attrs.get("href") or "")
+            named[str(language)] = at_folder(urljoin(here, attrs.get("href") or ""))
     if default in named and len(named) > 1 and copy is None:
         named["x-default"] = named[default]
     else:
@@ -1484,28 +1679,122 @@ def versions(
             return written
         # A project may have named another page as canonical, such as the one that
         # replaced a page that moved; only the page itself becomes the original.
-        if (
-            attrs.get("rel") == "canonical"
-            and copy
-            and urljoin(here, attrs.get("href") or "") == here
-        ):
-            return element("link", {**attrs, "href": copy})
-        return match[0]
+        if attrs.get("rel") != "canonical":
+            return match[0]
+        address = at_folder(urljoin(here, attrs.get("href") or ""))
+        if copy and address == at_folder(here):
+            address = at_folder(copy)
+        if address == attrs.get("href"):
+            return match[0]
+        return element("link", {**attrs, "href": address})
 
     return HEAD_LINK.sub(replace, output)
 
 
-def search_in_language(output: str, folder: str, language: str) -> str:
-    """Let the search of a page in folder find the pages of its language: the script
-    of SEARCH_SCRIPT gives it the index of that language, which the hooks write.
+def search_in_language(output: str, folder: str, language: str = "") -> str:
+    """Let the search of a page in folder load once the reader goes to it, and find the
+    pages of its language: the script of SEARCH_SCRIPT gives it the index of that
+    language, which the hooks write, or the only one of a website in one language, "".
 
     One index held every language: an English search found the German pages too,
     often first, and the German one the English pages that have a German version.
     """
     every = relative(SEARCH_INDEX, folder)
-    own = relative(SEARCH_INDEX.replace(".json", f".{language}.json"), folder)
+    named = f".{language}.json" if language else ".json"
+    own = relative(SEARCH_INDEX.replace(".json", named), folder)
     script = SEARCH_SCRIPT.format(every=json.dumps(every), own=json.dumps(own))
     return output.replace("</head>", f"{script}</head>", 1)
+
+
+def worth(path: str) -> float | None:
+    """What the page at path, such as decisions/0001-names.md, is worth to the search, as
+    the boost of its entries in the index; None for a page that it ranks as it is."""
+    folder, _, name = path.rpartition("/")
+    if DECISIONS in folder.split("/"):
+        return LAST
+    name = name.split(".")[0]
+    return FIRST if name in FIRST_PAGES else LAST if name in LAST_PAGES else None
+
+
+def named_search(output: str) -> str:
+    """The page with a name for the dialog of its search, that of its input."""
+    return SEARCH_DIALOG.sub(
+        lambda match: f'{match["dialog"]} aria-label="{match["name"]}">', output, 1
+    )
+
+
+def seen_first(output: str) -> dict[str, str]:
+    """The pictures that a reader most likely sees first, by the scheme in which each
+    shows, or by "" for the first picture of a video in both: the first pair for the
+    two schemes, or the first video, among the first AHEAD pictures of the page, such
+    as below a logo. None without such a pair or a video with a picture, and none past
+    a <picture>, of which only the browser knows what it shows, such as on a phone."""
+    found: dict[str, str] = {}
+    for match in islice(MEDIA.finditer(article(output)), AHEAD):
+        if match["name"] is None:
+            return {}
+        attrs = attributes(match[0])
+        film = match["name"].lower() == "video"
+        address = attrs.get("poster" if film else "src") or ""
+        named = f"{attrs.get('src')} {attrs.get('class')}"
+        scheme = next(
+            (name for name in ("light", "dark") if f"only-{name}" in named), ""
+        )
+        if film and not address:
+            return {}
+        if film and not scheme:
+            return {"": address}
+        if scheme:
+            found.setdefault(scheme, address.partition("#")[0])
+        if len(found) == 2:
+            return found
+    return {}
+
+
+def ahead(output: str) -> str:
+    """The page whose head names what seen_first() finds, so that the picture comes
+    beside the stylesheets and not after them.
+
+    A picture of a pair waits until the browser knows which one shows, since the reader
+    may switch the scheme: on a slow phone, that was a second after the text. The head
+    names each for the scheme of the system, which most readers keep; one who switched
+    loads both. The very first picture of a page loads first already.
+    """
+    tags = ""
+    for scheme, address in seen_first(output).items():
+        attrs: dict[str, str | None] = {"rel": "preload", "as": "image"}
+        attrs["href"] = address
+        if scheme:
+            attrs["media"] = f"(prefers-color-scheme: {scheme})"
+        tags += element("link", attrs)
+    return output.replace("</head>", f"{tags}</head>", 1)
+
+
+def light_lightbox(output: str) -> str:
+    """The page without what holds up its first paint for the pictures that open
+    enlarged: a page without such a picture loads nothing of the plugin glightbox, and
+    any other its script right before the one that starts it, at the end of the page,
+    and its stylesheet while the page shows already, as nothing needs it before the
+    first click."""
+    start = LIGHTBOX_START.search(output)
+    if start is None:
+        return output
+    if LIGHTBOX.search(article(output)) is None:
+        for part in (LIGHTBOX_START, LIGHTBOX_SCRIPT, LIGHTBOX_STYLESHEET):
+            output = part.sub("", output)
+        return LIGHTBOX_RULES.sub("", output)
+    script = LIGHTBOX_SCRIPT.search(output)
+    if script is None or script.start() > start.start():
+        return output
+    output = output.replace(start[0], script[0] + start[0], 1)
+    output = output.replace(script[0], "", 1)
+    return LIGHTBOX_STYLESHEET.sub(
+        lambda match: element(
+            "link",
+            {**attributes(match[0]), "media": "print", "onload": "this.media='all'"},
+        ),
+        output,
+    )
 
 
 def source_facts(output: str, version: str) -> str:
@@ -1750,6 +2039,8 @@ def fit_page(name: str, fitting: Fitting) -> bool:
 # The sitemap that the website hands to search engines, with an entry for each page.
 SITEMAP_ENTRY = re.compile(r"\s*<url>\s*<loc>(?P<loc>[^<]*)</loc>.*?</url>", re.S)
 SITEMAP_LINK = re.compile(r'\s*<xhtml:link\b[^>]*?\bhref="(?P<href>[^"]*)"[^>]*/>')
+# The index.html of a folder in a sitemap, whose page names the address of its folder.
+SITEMAP_INDEX = re.compile(r'(?P<folder>(?:<loc>|\bhref=")[^<"]*/)index\.html(?=[<"])')
 # The map of the website for AI assistants (https://llmstxt.org/), at its root; the
 # section of the pages at the top of the menu; the folder of the decision records, at
 # any depth, which are for maintainers and stay out of it; and what a link of the map
@@ -1895,7 +2186,8 @@ def one_line(text: str) -> str:
 
 
 def unlist_pages(site: Path, addresses: set[str]) -> None:
-    """Take the pages at addresses out of both sitemaps of the website in site."""
+    """Take the pages at addresses out of both sitemaps of the website in site, which
+    name the index.html of a folder by the address of the folder, as at_folder()."""
     for name in SITEMAPS:
         unlist(site / name, addresses)
 
@@ -1913,6 +2205,7 @@ def unlist(path: Path, addresses: set[str]) -> None:
         return address in addresses or unquote(address) in addresses
 
     def keep(text: str) -> str:
+        text = SITEMAP_INDEX.sub(r"\g<folder>", text)
         text = SITEMAP_ENTRY.sub(lambda m: "" if listed(m["loc"]) else m[0], text)
         return SITEMAP_LINK.sub(lambda m: "" if listed(m["href"]) else m[0], text)
 

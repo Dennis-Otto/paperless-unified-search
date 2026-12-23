@@ -1,32 +1,35 @@
 name: Release
 
-# The release bot. release-please keeps a pull request for the next release, rebuilt
-# on main with every merge that changes its notes, and once more when auto-merge is
-# turned on for it or in the daily run, for the merges that change nothing that it
-# releases, such as docs and chore (decision 0175). Its version follows from the Conventional Commit titles merged
-# since the last release (fix: a patch, feat: a minor, ! or BREAKING CHANGE: a major
-# version) and is decided anew with every merge. What the pull requests wrote in the
-# fragments of changelog.d/ and under "## Unreleased" of CHANGELOG.md becomes the
-# section of the release, and the fragments leave with it; without such text, the
-# section lists the pull requests. Merging the pull request creates the release
-# as a draft, on a tag that this workflow signs first, and the build checks the tag
-# before anything else. The jobs below attach the package, its SBOMs (SPDX and
-# CycloneDX), the licenses of its third-party components, the advisories that don't
-# affect it (OpenVEX) and its signed provenance, write the notes, make the
-# release public, announce it in the discussions, and then deliver it where the
+# The release bot. release-please keeps a pull request for the next release, rebuilt on
+# main with every merge that changes its notes, and once more when auto-merge is turned
+# on for it or in the daily run, for the merges that change nothing that it releases,
+# such as docs and chore (decision 0175). Its checks run once, when it is about to
+# merge; until then the required ones are missing (decision 1472). Its version follows
+# from the Conventional Commit titles merged since the last release (fix: a patch, feat:
+# a minor, ! or BREAKING CHANGE: a major version) and is decided anew with every merge.
+# What the pull requests wrote in the fragments of changelog.d/ and under "##
+# Unreleased" of CHANGELOG.md becomes the section of the release, and the fragments
+# leave with it; without such text, the section lists the pull requests. Merging the
+# pull request creates the release as a draft, on a tag that this workflow signs first,
+# and the build checks the tag before anything else. The jobs below attach the package,
+# its SBOMs (SPDX and CycloneDX), the licenses of its third-party components, the
+# advisories that don't affect it (OpenVEX) and its signed provenance, write the notes,
+# make the release public, announce it in the discussions, and then deliver it where the
 # repository variable PUBLISH_TO says: pypi, npm, ghcr, hacs, nextcloud-appstore,
-# github-action, chrome-web-store, which publish-store.yml takes over once this
-# workflow has passed, cloudflare-workers, which Workers Builds deploys outside
-# GitHub, installers, the installers of an Electron app that the release itself
-# carries and from which an installed app updates, or none. Then verify-release.yml checks the release as its users can, and
-# once the run passed, it starts the bots that follow a release, Issue lifecycle and
-# Screenshots. A release that only updates dependencies merges itself once its checks
-# pass, once a day, or at once with a fix of a vulnerability; where the variable
-# RELEASE_MERGE is daily, as in the blueprint, every release does, at most one a day,
-# and at once when the workflow is started by hand (decision 0180). Beside the release bot, the
-# Dependabot alert bot closes each Dependabot alert that an osv-scanner.toml accepts,
-# with its reason and its end, opens again each one that it closed once the acceptance
-# is gone, and warns of each acceptance that ends within two weeks.
+# github-action, chrome-web-store, which publish-store.yml takes over once this workflow
+# has passed, cloudflare-workers, which Workers Builds deploys outside GitHub,
+# installers, the installers of an Electron app that the release itself carries and from
+# which an installed app updates, or none. Then the run hands the release over to
+# verify-release.yml, whose run checks it as its users can and starts the bots that
+# follow a release, Issue lifecycle and Screenshots; this one ends, and the next
+# release has its turn (decision 1480). A release that only updates dependencies merges
+# itself once its checks pass, once a day, or at once with a fix of a vulnerability;
+# where the variable RELEASE_MERGE is daily, as in the blueprint, every release does, at
+# most one a day, and at once when the workflow is started by hand (decision 0180).
+# Beside the release bot, the Dependabot alert bot closes each Dependabot alert that an
+# osv-scanner.toml accepts, with its reason and its end, opens again each one that it
+# closed once the acceptance is gone, and warns of each acceptance that ends within two
+# weeks.
 # https://github.com/Dennis-Otto/repo-blueprint
 
 on:
@@ -46,6 +49,15 @@ on:
     - cron: "57 2 * * *"
   # By hand, it releases at once: the way for a fix that can't wait for the daily run.
   workflow_dispatch:
+    inputs:
+      # For an app, such as the pager, that asks for somebody who wants the release and
+      # can't turn auto-merge on without the right to write pull requests. The run then
+      # starts the checks and turns no auto-merge on, whoever started it: without the
+      # input, a run by hand merges the release (decision 1472).
+      wanted:
+        description: Only run the checks of the release pull request that waits; this run doesn't merge it
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -87,6 +99,8 @@ jobs:
       id-token: write
       issues: write
       pull-requests: write
+      # Why the checks of the release pull request wait, on its head.
+      statuses: write
     # A release, or a beta of the next one; the jobs below handle both alike.
     outputs:
       created: ${{ steps.release.outputs.release_created == 'true' || steps.beta.outputs.tag != '' || steps.resume.outputs.tag != '' }}
@@ -97,6 +111,11 @@ jobs:
       major: ${{ steps.release.outputs.major || steps.resume.outputs.major }}
       # Whether it is a beta of the next release, after which no picture renders.
       beta: ${{ steps.beta.outputs.tag != '' }}
+      # Whether the commit of the release has scripts/release-assets.sh, and whether
+      # the push changed what an osv-scanner.toml accepts: a job that neither gives work
+      # takes no runner. Empty where GitHub didn't say, and the job runs then.
+      project-assets: ${{ steps.work.outputs.project-assets }}
+      acceptances: ${{ steps.work.outputs.acceptances }}
     steps:
       - name: Block every host that the job doesn't need
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -426,6 +445,89 @@ jobs:
           script=.github/blueprint.py
           [[ -f "$script" ]] || script=blueprint.py
           python3 "$script" --repo "$GITHUB_REPOSITORY" release version | tee -a "$GITHUB_STEP_SUMMARY"
+      # A release of nothing but dependency updates merges itself, bundled: the daily
+      # run of the schedule, or a run started by hand, sets its auto-merge, so that the
+      # updates of a day make one release and not one each, which the Rollout of the
+      # blueprint would bring to every repository (decision 0087). A release with the
+      # fix of a vulnerability, which Renovate marks with [security], merges at once. A
+      # commit of a bot that release-please makes nothing of, such as new pictures,
+      # doesn't hold it back; a change of a person waits for the maintainer. Where the
+      # variable RELEASE_MERGE is daily, as in the blueprint, every release merges in
+      # the daily run, at most one a day, and at once in a run started by hand or with
+      # the fix of a vulnerability; the pull request says so in a comment (decision 0180).
+      # A run that only asks for the checks merges nothing: whoever wants the release, or
+      # holds it back again, decides that.
+      - name: Decide whether the release merges itself
+        id: merge
+        if: steps.app.outputs.token != '' && steps.release.outputs.release_created != 'true' && !inputs.wanted
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          # The comment comes from the job's token, whose events start no workflow.
+          COMMENT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ steps.release.outputs.pr }}
+          RELEASE_MERGE: ${{ vars.RELEASE_MERGE }}
+        run: |
+          set -euo pipefail
+          # The pull request that release-please has just updated, or else the open one,
+          # which a run of the schedule finds unchanged.
+          number="$(jq -r '.number // empty' <<<"${PR:-null}")"
+          if [[ -z "$number" ]]; then
+            number="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --label "autorelease: pending" \
+              --json number,headRefName,isCrossRepository --jq "$RELEASE_PULLS"' | .[0].number // ""')"
+          fi
+          if [[ -z "$number" ]]; then
+            echo "No release pull request is open."
+            exit 0
+          fi
+          # blueprint.py decides by the commits since the last release: every one that
+          # release-please puts into the release is a dependency update, and every other
+          # one a bot made, such as `docs: renew the pictures`; the first release waits.
+          # With RELEASE_MERGE daily, by the event of the run, who started it and the
+          # day of the last release: a run that a bot started by hand, such as bot
+          # health, keeps to the day as the daily run does; one of a person goes at once.
+          script=.github/blueprint.py
+          [[ -f "$script" ]] || script=blueprint.py
+          python3 "$script" --repo "$GITHUB_REPOSITORY" release dependency-only \
+            --event "$GITHUB_EVENT_NAME" --actor "$GITHUB_TRIGGERING_ACTOR" \
+            --merge "$RELEASE_MERGE" --output "$RUNNER_TEMP/dependency-only" \
+            --notice "$RUNNER_TEMP/notice.md" | tee -a "$GITHUB_STEP_SUMMARY"
+          # The comment that says when the release goes, once in each pull request. The
+          # comments are read first, so that a failure to read them fails the step
+          # rather than posting the comment a second time.
+          if [[ -s "$RUNNER_TEMP/notice.md" ]]; then
+            marker="$(head -n 1 "$RUNNER_TEMP/notice.md")"
+            bodies="$(GH_TOKEN="$COMMENT_TOKEN" gh api --header "$API_VERSION_HEADER" --paginate \
+              "repos/$GITHUB_REPOSITORY/issues/$number/comments" --jq '.[].body')"
+            if ! grep -qF "$marker" <<<"$bodies"; then
+              GH_TOKEN="$COMMENT_TOKEN" gh pr comment --repo "$GITHUB_REPOSITORY" "$number" --body-file "$RUNNER_TEMP/notice.md"
+            fi
+          fi
+          {
+            cat "$RUNNER_TEMP/dependency-only"
+            echo "number=$number"
+          } >> "$GITHUB_OUTPUT"
+      # The checks of the release pull request run once, when it is about to merge: in the
+      # run that merges it, once auto-merge is on for it, in the daily run and in one that
+      # a person starts. Until then, its last commit starts none, so that the required
+      # checks are missing and nothing merges it without them; where no rule of main asks
+      # for them, they run at once (decision 1472).
+      - name: Decide whether the checks of the release pull request run
+        id: checks
+        if: steps.app.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          MERGES: ${{ steps.merge.outputs.merge }}
+          RELEASE_MERGE: ${{ vars.RELEASE_MERGE }}
+          WANTED: ${{ inputs.wanted }}
+        run: |
+          set -o pipefail
+          script=.github/blueprint.py
+          [[ -f "$script" ]] || script=blueprint.py
+          python3 "$script" --repo "$GITHUB_REPOSITORY" release checks \
+            --event "$GITHUB_EVENT_NAME" --actor "$GITHUB_TRIGGERING_ACTOR" \
+            --merge "$RELEASE_MERGE" --merges "$MERGES" --wanted "$WANTED" \
+            --output "$GITHUB_OUTPUT" |
+            tee -a "$GITHUB_STEP_SUMMARY"
       - name: Write the text of Unreleased and of the fragments into the release pull request
         if: steps.app.outputs.token != ''
         env:
@@ -434,6 +536,7 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           GH_REPO: ${{ github.repository }}
           PR: ${{ steps.release.outputs.pr }}
+          CHECKS: ${{ steps.checks.outputs.run }}
         run: |
           set -euo pipefail
           script=.github/blueprint.py
@@ -480,7 +583,7 @@ jobs:
                 listed='[]'
               fi
               # Without a line end (-j), which the jq.exe of Git Bash writes as CRLF.
-              deletions="$(jq -R . "$RUNNER_TEMP/taken" | jq -scj --argjson listed "$listed" 'map(select(IN($listed[])) | {path: .})')"
+              deletions="$(jq -R . "$RUNNER_TEMP/taken" | jq -scj --argjson listed "$listed" 'map(select(IN($listed[])))')"
               # The index of the branch, as release-please left it from main. Where it
               # can't be read, the commit writes it: the same text again does no harm.
               indexed=false
@@ -492,100 +595,45 @@ jobs:
                   indexed=true
                 fi
               fi
-              if cmp -s "$RUNNER_TEMP/release.md" "$RUNNER_TEMP/branch.md" && [[ "$deletions" == '[]' && "$indexed" == false ]]; then
+              files=()
+              if cmp -s "$RUNNER_TEMP/release.md" "$RUNNER_TEMP/branch.md"; then
                 echo "The changelog of $version is up to date."
-                continue
+              else
+                echo "Writing the changelog of $version into $branch."
+                files+=(--file "CHANGELOG.md=$RUNNER_TEMP/release.md")
               fi
-              echo "Writing the changelog of $version into $branch."
-              # The contents of the files go from file to file and never through an
-              # argument of a command: Linux takes none longer than 128 KiB, which a
-              # long changelog in Base64 exceeds. Files, not process substitutions,
-              # which the jq.exe of Git Bash can't open.
-              base64 --wrap=0 "$RUNNER_TEMP/release.md" > "$RUNNER_TEMP/release.b64"
-              jq --null-input -c --rawfile contents "$RUNNER_TEMP/release.b64" \
-                '[{path: "CHANGELOG.md", contents: $contents}]' > "$RUNNER_TEMP/additions.json"
               if [[ "$indexed" == true ]]; then
                 echo "The same commit writes the rows of the records of decisions into $index."
-                base64 --wrap=0 "$RUNNER_TEMP/index.md" > "$RUNNER_TEMP/index.b64"
-                jq -c --arg path "$index" --rawfile contents "$RUNNER_TEMP/index.b64" \
-                  '. + [{path: $path, contents: $contents}]' "$RUNNER_TEMP/additions.json" > "$RUNNER_TEMP/both.json"
-                mv "$RUNNER_TEMP/both.json" "$RUNNER_TEMP/additions.json"
+                files+=(--file "$index=$RUNNER_TEMP/index.md")
               fi
-              jq --null-input --arg repo "$GH_REPO" --arg branch "$branch" --arg head "$head" \
-                --arg headline "chore: write the changelog of $version" \
-                --slurpfile additions "$RUNNER_TEMP/additions.json" \
-                --argjson deletions "$deletions" \
-                '{query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
-                  variables: {input: {
-                    branch: {repositoryNameWithOwner: $repo, branchName: $branch},
-                    expectedHeadOid: $head,
-                    message: {headline: $headline},
-                    fileChanges: ({additions: $additions[0]}
-                      + if $deletions == [] then {} else {deletions: $deletions} end)}}}' |
-                gh api --header "$API_VERSION_HEADER" graphql --input - --jq .data.createCommitOnBranch.commit.oid
+              # The branch becomes one commit of the bot, in the place of the one of
+              # release-please, whose sign-off holds the words at which GitHub starts no
+              # run: the squash of the merge would take that line to main, and no workflow
+              # would start for the release (decision 1482).
+              python3 "$script" --repo "$GH_REPO" release write --branch "$branch" --head "$head" \
+                --version "$version" --checks "$CHECKS" --deletions "$deletions" "${files[@]}"
             done
-      # A release of nothing but dependency updates merges itself, bundled: the daily
-      # run of the schedule, or a run started by hand, sets its auto-merge, so that the
-      # updates of a day make one release and not one each, which the Rollout of the
-      # blueprint would bring to every repository (decision 0087). A release with the
-      # fix of a vulnerability, which Renovate marks with [security], merges at once. A
-      # commit of a bot that release-please makes nothing of, such as new pictures,
-      # doesn't hold it back; a change of a person waits for the maintainer. Where the
-      # variable RELEASE_MERGE is daily, as in the blueprint, every release merges in
-      # the daily run, at most one a day, and at once in a run started by hand or with
-      # the fix of a vulnerability; the pull request says so in a comment (decision 0180).
+      # The token of the job sets the status, whose events start no workflow.
+      - name: Say on the release pull request why its checks wait
+        if: steps.checks.outputs.run == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          script=.github/blueprint.py
+          [[ -f "$script" ]] || script=blueprint.py
+          python3 "$script" --repo "$GITHUB_REPOSITORY" release waiting | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Merge a release of dependency updates once its checks pass
-        if: steps.app.outputs.token != '' && steps.release.outputs.release_created != 'true'
+        if: steps.app.outputs.token != '' && steps.merge.outputs.merge == 'true'
         env:
           # Merged by the app, the release starts this workflow again and is created.
           GH_TOKEN: ${{ steps.app.outputs.token }}
-          # The comment comes from the job's token, whose events start no workflow.
-          COMMENT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR: ${{ steps.release.outputs.pr }}
-          RELEASE_MERGE: ${{ vars.RELEASE_MERGE }}
+          NUMBER: ${{ steps.merge.outputs.number }}
         run: |
-          set -euo pipefail
-          # The pull request that release-please has just updated, or else the open one,
-          # which a run of the schedule finds unchanged.
-          number="$(jq -r '.number // empty' <<<"${PR:-null}")"
-          if [[ -z "$number" ]]; then
-            number="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --label "autorelease: pending" \
-              --json number,headRefName,isCrossRepository --jq "$RELEASE_PULLS"' | .[0].number // ""')"
-          fi
-          if [[ -z "$number" ]]; then
-            echo "No release pull request is open."
-            exit 0
-          fi
-          # blueprint.py decides by the commits since the last release: every one that
-          # release-please puts into the release is a dependency update, and every other
-          # one a bot made, such as `docs: renew the pictures`; the first release waits.
-          # With RELEASE_MERGE daily, by the event of the run, who started it and the
-          # day of the last release: a run that a bot started by hand, such as bot
-          # health, keeps to the day as the daily run does; one of a person goes at once.
-          script=.github/blueprint.py
-          [[ -f "$script" ]] || script=blueprint.py
-          python3 "$script" --repo "$GITHUB_REPOSITORY" release dependency-only \
-            --event "$GITHUB_EVENT_NAME" --actor "$GITHUB_TRIGGERING_ACTOR" \
-            --merge "$RELEASE_MERGE" --output "$RUNNER_TEMP/dependency-only" \
-            --notice "$RUNNER_TEMP/notice.md" | tee -a "$GITHUB_STEP_SUMMARY"
-          # The comment that says when the release goes, once in each pull request. The
-          # comments are read first, so that a failure to read them fails the step
-          # rather than posting the comment a second time.
-          if [[ -s "$RUNNER_TEMP/notice.md" ]]; then
-            marker="$(head -n 1 "$RUNNER_TEMP/notice.md")"
-            bodies="$(GH_TOKEN="$COMMENT_TOKEN" gh api --header "$API_VERSION_HEADER" --paginate \
-              "repos/$GITHUB_REPOSITORY/issues/$number/comments" --jq '.[].body')"
-            if ! grep -qF "$marker" <<<"$bodies"; then
-              GH_TOKEN="$COMMENT_TOKEN" gh pr comment --repo "$GITHUB_REPOSITORY" "$number" --body-file "$RUNNER_TEMP/notice.md"
-            fi
-          fi
-          if [[ "$(cat "$RUNNER_TEMP/dependency-only")" != merge=true ]]; then
-            exit 0
-          fi
           # GitHub sets no auto-merge on a pull request whose checks have all passed
           # already; that one merges now. The rules of main still hold for the merge.
-          gh pr merge --repo "$GITHUB_REPOSITORY" --auto --squash "$number" ||
-            gh pr merge --repo "$GITHUB_REPOSITORY" --squash "$number"
+          gh pr merge --repo "$GITHUB_REPOSITORY" --auto --squash "$NUMBER" ||
+            gh pr merge --repo "$GITHUB_REPOSITORY" --squash "$NUMBER"
       - name: Publish a beta of the next release
         id: beta
         # Where the repository variable BETA_CHANNEL is true, every change for users
@@ -640,6 +688,34 @@ jobs:
             echo "version=$version"
           } >> "$GITHUB_OUTPUT"
           echo "The beta v$version of $next is on its way." >> "$GITHUB_STEP_SUMMARY"
+      # A job can't ask for a file before it has a runner, for which it may wait twenty
+      # minutes on a busy day, so this one, which has its runner, looks for the others
+      # (decision 1480). A look that GitHub fails leaves its answer out, and the job runs.
+      - name: Look which jobs have work
+        id: work
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ steps.release.outputs.sha || steps.beta.outputs.sha || steps.resume.outputs.sha }}
+        run: |
+          look() {
+            gh api --header "$API_VERSION_HEADER" "repos/$GITHUB_REPOSITORY/$1" "${@:2}" 2> "$RUNNER_TEMP/error"
+          }
+          # The tag stands at this commit, which the build checks before anything else.
+          if [[ -n "$SHA" ]]; then
+            if look "contents/scripts/release-assets.sh?ref=$SHA" --silent; then
+              echo "project-assets=true" >> "$GITHUB_OUTPUT"
+            elif grep -qF 'HTTP 404' "$RUNNER_TEMP/error"; then
+              echo "project-assets=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+          # GitHub names the first 300 files of a comparison; a push of so many counts
+          # as one that changed an acceptance.
+          if [[ "$GITHUB_EVENT_NAME" == push ]] &&
+            acceptances="$(look "compare/$BEFORE...$GITHUB_SHA" \
+              --jq '(.files | length) >= 300 or any(.files[] | .filename, (.previous_filename // ""); test("(^|/)osv-scanner[.]toml$"))')"; then
+            echo "acceptances=$acceptances" >> "$GITHUB_OUTPUT"
+          fi
       - name: Wait until Harden-Runner has removed Docker
         # Harden-Runner removes Docker with apt-get in the background; a job that ends
         # before it finishes hangs in "Cleaning up orphan processes" until its timeout.
@@ -672,6 +748,7 @@ jobs:
       tag: ${{ needs.release-please.outputs.tag }}
       sha: ${{ needs.release-please.outputs.sha }}
       version: ${{ needs.release-please.outputs.version }}
+      project-assets: ${{ needs.release-please.outputs.project-assets != 'false' }}
 
   publish:
     name: publish the release
@@ -928,6 +1005,34 @@ jobs:
             echo "The release is announced in the discussions." >> "$GITHUB_STEP_SUMMARY"
           fi
           three_times publish --draft=false --latest "${announce[@]}" || unpublished
+      # Nothing after a public release concerns the next one, which waits in the group
+      # of this workflow until the last job here ends. So the verification, and the bots
+      # that follow a release, have a run of their own, which this event starts: the one
+      # event beside a start by hand for which the token of a job starts a workflow, and
+      # the contents that this job writes anyway are the only right that it takes
+      # (decision 1480). Where a job below delivers the release, the verification asks
+      # for it there as well, so the job after the delivery starts it. A failure here
+      # turns the run red, and the second try of the job makes nothing public twice.
+      - name: Hand the public release over to its verification
+        if: >-
+          !contains(fromJSON('["pypi", "npm", "ghcr", "nextcloud-appstore", "github-action"]'), vars.PUBLISH_TO)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release-please.outputs.tag }}
+          BETA: ${{ needs.release-please.outputs.beta }}
+        run: |
+          for wait in 10 20 0; do
+            if gh api --header "$API_VERSION_HEADER" --method POST "repos/$GITHUB_REPOSITORY/dispatches" \
+              -f event_type=release-published -f "client_payload[tag]=$TAG" -f "client_payload[beta]=$BETA"; then
+              echo "*Release verification* checks $TAG in a run of its own, and then starts the bots that follow a release." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            ((wait)) || break
+            echo "GitHub didn't take the event, so the job tries again in $wait seconds."
+            sleep "$wait"
+          done
+          echo "::error title=The release isn't verified::GitHub failed three times to start the verification of $TAG, which is public. Run this job again, or start Release verification by hand."
+          exit 1
       - name: Wait until Harden-Runner has removed Docker
         # Harden-Runner removes Docker with apt-get in the background; a job that ends
         # before it finishes hangs in "Cleaning up orphan processes" until its timeout.
@@ -983,6 +1088,7 @@ jobs:
         with:
           egress-policy: audit
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        timeout-minutes: 5
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
@@ -992,6 +1098,16 @@ jobs:
           TAG: ${{ needs.release-please.outputs.tag }}
         run: |
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.tgz'
+          # npm takes no version twice, so a second try of the job, after an error of npm
+          # for a version that it took all the same, would fail for good.
+          tarballs=(./*.tgz)
+          package="$(tar --extract --gzip --to-stdout --file - package/package.json < "${tarballs[0]}" |
+            node -p 'const read = JSON.parse(require("fs").readFileSync(0, "utf8")); read.name + "@" + read.version' || true)"
+          integrity="sha512-$(openssl dgst -sha512 -binary "${tarballs[0]}" | openssl base64 -A)"
+          if [[ -n "$package" && "$(npm view "$package" dist.integrity 2>/dev/null || true)" == "$integrity" ]]; then
+            echo "npm has $package already, the very same file." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           # A prerelease goes to the tag next, so that npm install keeps the release.
           channel=latest
           [[ "$TAG" == *-* ]] && channel=next
@@ -1396,40 +1512,22 @@ jobs:
           done
           echo "::warning::Harden-Runner still removes Docker after two minutes; the job may hang until its timeout."
 
-  verify:
-    name: verify
+  # After the delivery, whichever of them ran: the verification looks for the release
+  # where the job above delivered it, so it starts only now. It has a run of its own, as
+  # for a release without a delivery, which the job publish the release hands over; a
+  # delivery alone has no right to start one, so this job has it (decision 1480).
+  hand-over:
+    name: hand the delivered release over
     needs: [release-please, publish, pypi, npm, ghcr, nextcloud-appstore, github-action]
-    # After the delivery, whichever of them ran: the release as its users check it.
-    if: always() && needs.publish.result == 'success'
-    permissions:
-      attestations: read
-      contents: read
-    uses: ./.github/workflows/verify-release.yml
-    with:
-      tag: ${{ needs.release-please.outputs.tag }}
-
-  # A release that the job publish the release makes public with the token of its job
-  # starts no workflow by release: published, so the bots that follow a release start
-  # here, by hand, as GitHub starts a workflow that the token of a job dispatches: only
-  # once a run published a release, also one that it took up from a draft, and only
-  # once the whole run passed, the verification and the Dependabot alerts included.
-  # The push of every other merge and the daily run only keep the release pull request
-  # current, and start neither (decision 0173). Should GitHub not start one, the
-  # morning sweep of Issue lifecycle and the weekly run of Screenshots catch up.
-  followers:
-    name: start the bots after the release
-    needs: [release-please, publish, pypi, npm, ghcr, nextcloud-appstore, github-action, verify, dependabot]
     if: >-
-      !cancelled() && needs.release-please.outputs.created == 'true' &&
-      needs.verify.result == 'success' &&
+      !cancelled() && needs.publish.result == 'success' &&
+      contains(fromJSON('["pypi", "npm", "ghcr", "nextcloud-appstore", "github-action"]'), vars.PUBLISH_TO) &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    # Actions for the token of the job, which starts the bots, and the contents, to see
-    # whether the repository has the script of the screenshot bot.
+    # Actions for the token of the job, which starts the verification.
     permissions:
       actions: write
-      contents: read
     steps:
       - name: Block every host that the job doesn't need
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -1531,48 +1629,25 @@ jobs:
               sleep 3
             done
           done
-      - name: Start the bots that follow a release
+      - name: Start the verification of the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.release-please.outputs.tag }}
-          VERSION: ${{ needs.release-please.outputs.version }}
-          BETA: ${{ needs.release-please.outputs.beta }}
-        # A call that GitHub fails, as in an outage, tries again twice; one that still
-        # fails warns, and the safety net of the bot catches up.
+          RELEASED: ${{ needs.release-please.outputs.beta == 'true' && 'beta' || 'release' }}
         run: |
-          start() {
-            local workflow="$1" name="$2" later="$3"
-            shift 3
-            for wait in 10 20 0; do
-              if gh api --header "$API_VERSION_HEADER" --method POST "repos/$GH_REPO/actions/workflows/$workflow/dispatches" -f ref=main "$@"; then
-                echo "$name started after $TAG." >> "$GITHUB_STEP_SUMMARY"
-                return 0
-              fi
-              ((wait)) || break
-              echo "GitHub didn't start $name, so the job tries again in $wait seconds."
-              sleep "$wait"
-            done
-            echo "::warning title=$name didn't start::GitHub didn't start $name after $TAG; $later."
-          }
-          # The issue assistant closes the issues that a release fixes, with its link,
-          # only with a final release: a prerelease, such as a beta, closes none.
-          if [[ "$VERSION" == *-* ]]; then
-            echo "$TAG is a prerelease, which closes no issue, so Issue lifecycle waits for its morning sweep." >> "$GITHUB_STEP_SUMMARY"
-          else
-            start issue-lifecycle.yml "Issue lifecycle" "its morning sweep closes the issues that the release fixes" -f 'inputs[dry_run]=false'
-          fi
-          # A picture may show the version of a release, not that of a beta. Without
-          # scripts/screenshots.sh, the run would only end after its first job; when
-          # GitHub can't tell, the bot starts all the same and decides itself.
-          if [[ "$BETA" == true ]]; then
-            echo "$TAG is a beta of the next release, so the pictures stay as they are." >> "$GITHUB_STEP_SUMMARY"
-          elif ! gh api --header "$API_VERSION_HEADER" --silent "repos/$GH_REPO/contents/scripts/screenshots.sh?ref=main" 2> "$RUNNER_TEMP/script.txt" &&
-            grep -q 'HTTP 404' "$RUNNER_TEMP/script.txt"; then
-            echo "The repository has no \`scripts/screenshots.sh\`, so the screenshot bot renders no pictures." >> "$GITHUB_STEP_SUMMARY"
-          else
-            start screenshot-bot.yml Screenshots "its weekly run renders the pictures"
-          fi
+          for wait in 10 20 0; do
+            if gh api --header "$API_VERSION_HEADER" --method POST "repos/$GH_REPO/actions/workflows/verify-release.yml/dispatches" \
+              -f ref=main -f "inputs[tag]=$TAG" -f "inputs[released]=$RELEASED"; then
+              echo "*Release verification* checks $TAG in a run of its own, and then starts the bots that follow a release." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            ((wait)) || break
+            echo "GitHub didn't start the verification, so the job tries again in $wait seconds."
+            sleep "$wait"
+          done
+          echo "::error title=The release isn't verified::GitHub failed three times to start the verification of $TAG, which is public and delivered. Run this job again, or start Release verification by hand."
+          exit 1
       - name: Wait until Harden-Runner has removed Docker
         # Harden-Runner removes Docker with apt-get in the background; a job that ends
         # before it finishes hangs in "Cleaning up orphan processes" until its timeout.
@@ -1587,16 +1662,22 @@ jobs:
   # Dependabot doesn't read osv-scanner.toml, so it keeps an alert open for every
   # advisory that the project accepts, such as each of the Pillow that Home Assistant
   # pins for the tests. GitHub opens such an alert whenever an advisory is published,
-  # not when main changes, so the job runs every day as well as after every push to
-  # main, and closes it within a day; the daily run of this workflow is there anyway,
-  # so the job costs no schedule of its own. The token of a workflow can't read the
+  # not when main changes, so the job runs every day, and closes it within a day, and
+  # after a push that changes an acceptance; the daily run of this workflow is there
+  # anyway, so the job costs no schedule of its own. The token of a workflow can't read the
   # Dependabot alerts: an app of the owner closes them, with the permission Dependabot
   # alerts (read and write) alone, for this repository alone (decision 0086). Its last
   # step, with the token of the job, warns of each acceptance that ends within two
   # weeks and keeps the one issue that names them.
   dependabot:
     name: dependabot alerts
-    if: ${{ !github.event.repository.fork }}
+    needs: release-please
+    # Every day and by hand, and after a push that changed an osv-scanner.toml or of
+    # which GitHub didn't say what it changed: no other merge changes what is accepted,
+    # and an alert that it opens closes with the next daily run (decision 1480).
+    if: >-
+      !cancelled() && !github.event.repository.fork &&
+      (github.event_name != 'push' || needs.release-please.outputs.acceptances != 'false')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # The environment holds the private keys of the release app and of the settings

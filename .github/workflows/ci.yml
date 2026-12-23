@@ -30,8 +30,24 @@ env:
   GH_TELEMETRY: "false"
 
 jobs:
+  # After a merge, whether its pull request passed the check for the very same files: then
+  # nothing repeats it on main (decision 1472). In any doubt the check runs.
+  same-files:
+    name: same files
+    if: github.event_name == 'push'
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: read
+    uses: ./.github/workflows/same-files.yml
+    with:
+      check: "check (php)"
+      artifacts: coverage psalm-taint
   check:
     name: check (php)
+    needs: same-files
+    if: ${{ !cancelled() && needs.same-files.outputs.passed != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
@@ -326,9 +342,9 @@ jobs:
   # a pull request from a fork, whose token can't write them.
   taint-report:
     name: taint report (php)
-    needs: check
+    needs: [same-files, check]
     if: >-
-      !cancelled() && needs.check.outputs.taint == 'success' &&
+      !cancelled() && (needs.check.outputs.taint == 'success' || needs.same-files.outputs.psalm-taint == 'true') &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 5

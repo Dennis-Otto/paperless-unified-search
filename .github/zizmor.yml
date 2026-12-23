@@ -34,21 +34,12 @@ rules:
       # of an artifact, and commits them onto the branch of a pull request of this
       # repository.
       - after-checks.yml
-      # The rollout starts after a run of the Release workflow on main; it reads the
-      # jobs of that run, the latest release, the repositories of the release app and
-      # the checks of their update pull requests, and checks out nothing.
-      - rollout.yml
       # The picture bot of the blueprint starts after a run of the Release workflow
       # that the merge of a release pull request on main made, never for a pull
       # request: it checks out main, runs its script with a token that only reads and
       # without secrets, and the job with the release app runs nothing of it, but
       # takes only pictures of its artifact with blueprint.py of main.
       - docs-pictures.yml
-      # The workflow Chrome Web Store of a Chrome extension starts after a run of the
-      # Release workflow on main and delivers its latest release: it checks out main
-      # alone, never for a pull request, and uploads only the zip that the isolated
-      # build attached to the release, after it checked its provenance.
-      - publish-store.yml
       # The bot-health bot starts after the runs of the bots and acts only on those of
       # the default branch and on the verification of a published release: it runs their
       # failed jobs again, reads their jobs and
@@ -88,8 +79,17 @@ rules:
     ignore:
       # The test run of the action uses it the way its documentation shows, ./
       - action-test.yml
-      # The release workflow calls the release verification, and the Next runner
-      # workflow the Variants, with ./, because actionlint doesn't know the
-      # self-repository syntax $/ yet.
+      # The release workflow calls the release verification, the Next runner workflow
+      # the Variants, and the checks that run on main the look whether they have to,
+      # with ./, because actionlint doesn't know the self-repository syntax $/ yet.
       - release.yml
       - next-runner.yml
+      - ci.yml
+      - ci-container.yml
+      - ci-generic.yml
+      - ci-github-action.yml
+      - ci-home-assistant.yml
+      - ci-node.yml
+      - ci-php.yml
+      - ci-python.yml
+      - windows.yml

@@ -39,11 +39,23 @@ jobs:
   close:
     name: close the issues whose fix makes no release
     # After a run of Issue lifecycle that passed, and not after one started by hand,
-    # which may be a dry run: a start of this workflow by hand passes its own.
+    # which may be a dry run: a start of this workflow by hand passes its own. The run of
+    # a merged pull request has its title and its branch: one of a type that makes a
+    # release closes nothing here, and neither does one of a bot, which fixes no issue.
+    # What such a look would have found all the same, as when the override of a
+    # description has another type, waits for the run of the morning (decision 1480).
     if: >-
       !github.event.repository.fork && (github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event != 'workflow_dispatch'))
+      github.event.workflow_run.event != 'workflow_dispatch' &&
+      (github.event.workflow_run.event != 'pull_request_target' ||
+      !(startsWith(github.event.workflow_run.display_title, 'feat') ||
+      startsWith(github.event.workflow_run.display_title, 'fix') ||
+      startsWith(github.event.workflow_run.display_title, 'perf') ||
+      startsWith(github.event.workflow_run.head_branch, 'renovate/') ||
+      startsWith(github.event.workflow_run.head_branch, 'release-please--') ||
+      startsWith(github.event.workflow_run.head_branch, 'blueprint/') ||
+      startsWith(github.event.workflow_run.head_branch, 'bot/')))))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
