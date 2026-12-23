@@ -30,6 +30,7 @@ use OCA\PaperlessUnifiedSearch\Tests\Unit\MemoryAppConfig;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\MemoryCache;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Owners;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\SettingsStates;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\TabServices;
 use OCP\App\IAppManager;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -42,6 +43,8 @@ use OCP\Http\Client\LocalServerException;
 use OCP\IAppConfig;
 use OCP\ICacheFactory;
 use OCP\IConfig;
+use OCP\IGroup;
+use OCP\IGroupManager;
 use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IUser;
@@ -60,6 +63,7 @@ final class SettingsControllerTest extends TestCase {
 	use SettingsStates;
 	use JsonErrors;
 	use Owners;
+	use TabServices;
 
 	private const NO_DOCUMENTS = '{"count":0,"next":null,"results":[]}';
 	private const STORED_URL = 'https://paperless.example.com';
@@ -111,6 +115,10 @@ final class SettingsControllerTest extends TestCase {
 			'tokenWarnings' => [],
 			'newDocumentAlerts' => false,
 			'perUserArchives' => false,
+			'documentTab' => true,
+			'documentTabComplete' => false,
+			'publicUrl' => '',
+			'linkGroup' => '',
 		], json_decode($response->render(), true, 512, JSON_THROW_ON_ERROR));
 		self::assertStringNotContainsString('TEST_VALUE', $response->render());
 		self::assertNotContains(AppConstants::APP_ID . '.diagnostics', $deleted);
@@ -154,6 +162,34 @@ final class SettingsControllerTest extends TestCase {
 	}
 
 	/**
+	 * Once the tab in the sidebar of Files shows the custom fields, the save that chose so says
+	 * that the account may not view them, and stores the choice.
+	 */
+	public function testSaveStoresTheTabAndSaysWhichPermissionItNeeds(): void {
+		$requests = [];
+		$client = $this->paperless($requests, $this->response(200, (string)json_encode([
+			'user' => ['id' => 3, 'username' => 'nextcloud', 'is_staff' => false, 'is_superuser' => false, 'groups' => []],
+			'settings' => [],
+			'permissions' => ['view_document', 'view_correspondent', 'view_documenttype', 'view_tag', 'view_note', 'view_user'],
+		])));
+		$config = new MemoryAppConfig();
+		$controller = $this->controller($config, $this->createStub(ICredentialsManager::class), $client);
+
+		$answer = json_decode($controller->save('https://paperless.example.com', 'TEST_VALUE', documentTabComplete: true, publicUrl: 'https://dms.example.com/', linkGroup: 'office')->render(), true, 512, JSON_THROW_ON_ERROR);
+
+		self::assertSame(['hides_custom_fields'], $answer['tokenWarnings']);
+		self::assertSame([true, true, 'https://dms.example.com', 'office'], [$answer['documentTab'], $answer['documentTabComplete'], $answer['publicUrl'], $answer['linkGroup']]);
+		self::assertTrue($config->stored(AppConstants::APP_ID, 'document_tab_complete'));
+
+		$refusal = $controller->save('https://paperless.example.com', 'TEST_VALUE', linkGroup: 'nobody');
+		self::assertSame(Http::STATUS_BAD_REQUEST, $refusal->getStatus());
+		self::assertSame(['message' => 'DE:There is no group with this ID.', 'code' => 'unknown_link_group'], json_decode($refusal->render(), true, 512, JSON_THROW_ON_ERROR));
+		$refusal = $controller->save('https://paperless.example.com', 'TEST_VALUE', publicUrl: 'dms.example.com');
+		self::assertSame('invalid_public_url', json_decode($refusal->render(), true, 512, JSON_THROW_ON_ERROR)['code']);
+		self::assertSame('office', $config->stored(AppConstants::APP_ID, 'paperless_link_group'));
+	}
+
+	/**
 	 * Paperless refused the users and the tags of Paperless to the account a moment ago,
 	 * before the administrator gave it View for Users and View for Tag: once the settings
 	 * are saved, with the same token, the search asks for them anew rather than resting for
@@ -165,6 +201,7 @@ final class SettingsControllerTest extends TestCase {
 		$server = hash('sha256', 'https://paperless.example.com TEST_VALUE');
 		$cache->set('users-resting-' . $server, true, 600);
 		$cache->set('names-resting-tags-' . $server, true, 600);
+		$cache->set('objects-resting-custom_fields-' . $server, true, 600);
 		$cacheFactory = $this->createStub(ICacheFactory::class);
 		$cacheFactory->method('createDistributed')->willReturn($cache);
 
@@ -716,6 +753,10 @@ final class SettingsControllerTest extends TestCase {
 			'tokenWarnings' => ['superuser'],
 			'newDocumentAlerts' => false,
 			'perUserArchives' => false,
+			'documentTab' => true,
+			'documentTabComplete' => false,
+			'publicUrl' => '',
+			'linkGroup' => '',
 		], array_diff_key($answer, ['connectionFailure' => true]));
 		self::assertSame([
 			'paperless_url' => self::STORED_URL,
@@ -861,6 +902,10 @@ final class SettingsControllerTest extends TestCase {
 			'tokenWarnings' => [],
 			'newDocumentAlerts' => false,
 			'perUserArchives' => false,
+			'documentTab' => true,
+			'documentTabComplete' => false,
+			'publicUrl' => '',
+			'linkGroup' => '',
 		], json_decode($response->render(), true, 512, JSON_THROW_ON_ERROR));
 		self::assertContains(AppConstants::APP_ID . '.diagnostics', $deleted);
 	}
@@ -919,11 +964,24 @@ final class SettingsControllerTest extends TestCase {
 		self::assertSame('{"users":[]}', $controller->users('  ')->render());
 	}
 
+	/** And the groups, for the field of the group that gets the link to Paperless. */
+	public function testSuggestsTheGroupsWithTheName(): void {
+		$groups = $this->createMock(IGroupManager::class);
+		$found = $this->createStub(IGroup::class);
+		$found->method('getGID')->willReturn('office');
+		$found->method('getDisplayName')->willReturn('The office');
+		$groups->expects(self::once())->method('search')->with('off', 10)->willReturn([$found]);
+		$controller = $this->controller(new MemoryAppConfig(), $this->createStub(ICredentialsManager::class), $this->createStub(IClient::class), groups: $groups);
+
+		self::assertSame('{"groups":[{"id":"office","name":"The office"}]}', $controller->groups(' off ')->render());
+		self::assertSame('{"groups":[]}', $controller->groups('  ')->render());
+	}
+
 	/**
 	 * The controller, in a Nextcloud with the account archive, which translates every
 	 * text into "DE:" and the text with its parameters.
 	 */
-	private function controller(IAppConfig $config, ICredentialsManager $credentials, IClient $client, ?LoggerInterface $logger = null, ?ICacheFactory $cacheFactory = null, ?IUserManager $accounts = null): SettingsController {
+	private function controller(IAppConfig $config, ICredentialsManager $credentials, IClient $client, ?LoggerInterface $logger = null, ?ICacheFactory $cacheFactory = null, ?IUserManager $accounts = null, ?IGroupManager $groups = null): SettingsController {
 		$clientService = $this->createStub(IClientService::class);
 		$clientService->method('newClient')->willReturn($client);
 		$accounts ??= $this->accounts('archive');
@@ -958,6 +1016,9 @@ final class SettingsControllerTest extends TestCase {
 			new SearchAccountSetup($this->createStub(IClientService::class), $this->createStub(ISecureRandom::class), $this->createStub(IAppManager::class)),
 			$owners,
 			$this->settingsState($configService, $api, $diagnostics, new SettingsMessages($l10n), $l10n),
+			$this->documentTabs($configService),
+			$this->paperlessObjects($api, $configService, $cacheFactory),
+			$groups ?? $this->createStub(IGroupManager::class),
 		);
 	}
 

@@ -4,7 +4,7 @@ description: "Search Paperless documents in Nextcloud: in the browser, on a phon
 
 # Search
 
-Paperless documents show in the global search of Nextcloud for every user who can open their files: under **Paperless documents**, after the files, each with its title, its date and the words around the term. Selecting one opens its file in Nextcloud. When Paperless Sync lets you see only the documents with some tags, as [Tags that a user may see](configure.md#tags-that-a-user-may-see) explains, you find only those that carry one of them, in the search, the smart picker, on the dashboard and in the notifications.
+Paperless documents show in the global search of Nextcloud for every user who can open their files: under **Paperless documents**, after the files, each with its title, its date and the words around the term. Selecting one opens its file in Nextcloud. When Paperless Sync lets you see only the documents with some tags, as [Tags that a user may see](configure.md#tags-that-a-user-may-see) explains, you find only those that carry one of them, in the search, the smart picker, the sidebar of Files, on the dashboard and in the notifications.
 
 <figure markdown="span">
   ![Paperless results in Nextcloud's global search](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/01-unified-search.png#only-light)
@@ -82,6 +82,20 @@ The picker searches through the same provider as Nextcloud's search, so it lists
   ![The note of Text after picking the electricity invoice: the inserted link shows the PDF of the invoice](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/08-smart-picker-link-dark.png#only-dark)
   <figcaption>The link that it inserts shows the file</figcaption>
 </figure>
+
+### In the sidebar of Files
+
+Open the details of a document's file in Files, with **Details** in its menu, and select the tab **Paperless**: it shows what Paperless knows about the document, its title, its date, its correspondent and its type, as a result of the search does. **Find similar documents** leads to [the documents most similar to it](#find-similar-documents).
+
+<figure markdown="span">
+  ![The tab Paperless in the sidebar of Files](images/files-sidebar.png#only-light)
+  ![The tab Paperless in the sidebar of Files](images/files-sidebar-dark.png#only-dark)
+  <figcaption>The electricity invoice in Files, and what Paperless knows about it</figcaption>
+</figure>
+
+- **More, where your administrator lets it:** the tab can also show every tag of the document in its color, its archive serial number and its custom fields, such as an amount or a due date, and a link that opens the document in Paperless, for people with an account there. [The tab in the sidebar of Files](configure.md#the-tab-in-the-sidebar-of-files) says how.
+- **For the files of the archive:** the tab comes with every file whose name has a number such as `[P412]`, but only a file that the search counts shows its document. For any other one, such as a file that somebody only gave such a name, the tab says that it stands for no document that you can see, whether Paperless has one with that number or not.
+- **Paperless isn't asked before you open the tab.** While it can't be reached, the tab says so and offers another try.
 
 ### On the dashboard
 
@@ -201,7 +215,7 @@ A field or a quote that is still being typed, such as `tag:` alone, can find not
 
 `like:` finds the other letters of a case from one of them, as **More like this** does in the web interface of Paperless: the documents most similar to the one whose ID follows, alone or in the marker of its file, such as `like:412`, `like:P412` or `like:[P412]`. It works wherever the search does, with the date filter and every page of the results.
 
-- **From Files:** **Find similar documents in Paperless**, in the menu of a file whose name carries the marker of a document, finds the same without typing. A dialog shows the documents, ten at a time with **Show more**, also while **Search connected services** is off, and a click opens the file. While the search in Paperless fails, the dialog says so and offers another try.
+- **From Files:** **Find similar documents in Paperless**, in the menu of a file whose name carries the marker of a document, finds the same without typing. A dialog shows the documents, ten at a time with **Show more**, also while **Search connected services** is off, and a click opens the file. The tab [**Paperless** in the sidebar](#in-the-sidebar-of-files) of the file opens the same dialog. While the search in Paperless fails, the dialog says so and offers another try.
 - **Only from a document that you may see:** you need a file of that document that you can open, and one of your tags when Paperless Sync lets you see only the documents with some tags. Documents similar to one tell something about it, so from any other document the search finds nothing, as from an ID that Paperless doesn't have.
 - **The term stands alone:** with a further word or anything else after the colon, such as `like:abc` or `like:[P012]`, it is a search like any other.
 - **No excerpt:** Paperless 3 sends none for a similar document, so its result names its file instead.

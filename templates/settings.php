@@ -6,7 +6,7 @@ declare(strict_types=1);
  * SPDX-FileCopyrightText: 2026 Dennis Otto
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * @var array{state: array{connection: array{level: string, text: string}, archive: array{level: string, text: string}, searches: ?array{level: string, text: string}}, stateUrl: string, usersUrl: string, connectedServices: string, config: \OCA\PaperlessUnifiedSearch\Model\PublicConfig, tokenWarnings: list<string>, perUserArchives: string, perUserArchivesHelp: string, saveUrl: string, resetUrl: string, clearDiagnosticsUrl: string, tryUrl: string, accountUrl: string, syncUrl: string, syncAllowLocal: bool, history: ?array{since: string, failed: int, retried: int, lastFailure: string, recovery: string, events: list<array{time: string, kind: string, step: string, error: string, advice: string, durationMs: int}>}, shares: ?array{summary: string, warnings: list<string>}, trustedMounts: ?string, userTags: array<string, list<string>>} $_
+ * @var array{state: array{connection: array{level: string, text: string}, archive: array{level: string, text: string}, searches: ?array{level: string, text: string}}, stateUrl: string, usersUrl: string, groupsUrl: string, connectedServices: string, config: \OCA\PaperlessUnifiedSearch\Model\PublicConfig, tokenWarnings: list<string>, perUserArchives: string, perUserArchivesHelp: string, saveUrl: string, resetUrl: string, clearDiagnosticsUrl: string, tryUrl: string, accountUrl: string, syncUrl: string, syncAllowLocal: bool, history: ?array{since: string, failed: int, retried: int, lastFailure: string, recovery: string, events: list<array{time: string, kind: string, step: string, error: string, advice: string, durationMs: int}>}, shares: ?array{summary: string, warnings: list<string>}, trustedMounts: ?string, userTags: array<string, list<string>>} $_
  */
 
 script('paperless_unified_search', 'settings');
@@ -35,6 +35,7 @@ $stateLinks = ['connection' => 'connection-heading', 'archive' => 'archive-headi
 	data-try-url="<?php p($_['tryUrl']); ?>"
 	data-state-url="<?php p($_['stateUrl']); ?>"
 	data-users-url="<?php p($_['usersUrl']); ?>"
+	data-groups-url="<?php p($_['groupsUrl']); ?>"
 	data-account-url="<?php p($_['accountUrl']); ?>"
 	data-sync-url="<?php p($_['syncUrl']); ?>"
 	data-sync-allow-local="<?php p($_['syncAllowLocal'] ? 'true' : 'false'); ?>"
@@ -296,6 +297,81 @@ $stateLinks = ['connection' => 'connection-heading', 'archive' => 'archive-headi
 					<?php p($l->t('Every search term of every user then goes to Paperless by itself, without “%s”, also when they look for a file or a contact. Turn it on for a Paperless server that you trust. Users reload Nextcloud once after a change.', [$_['connectedServices']])); ?>
 				</p>
 			</div>
+		</section>
+
+		<section aria-labelledby="paperless-unified-search-document-tab-heading" class="paperless-unified-search-group">
+			<h3 id="paperless-unified-search-document-tab-heading" tabindex="-1"><?php p($l->t('Tab in the sidebar of Files')); ?></h3>
+			<p class="settings-hint">
+				<?php p($l->t('Whoever opens the details of a file that stands for a Paperless document sees there what Paperless knows about it, by the same rules as in the search. A file that only has a number such as [P123] in its name shows nothing.')); ?>
+			</p>
+
+			<div class="paperless-unified-search-option">
+				<input
+					id="paperless-unified-search-document-tab"
+					name="documentTab"
+					type="checkbox"
+					aria-describedby="paperless-unified-search-document-tab-hint"
+					<?php if ($config->documentTab->shown) {
+						print_unescaped('checked');
+					} ?>>
+				<label for="paperless-unified-search-document-tab">
+					<?php p($l->t('Show the tab Paperless in the sidebar of Files')); ?>
+				</label>
+				<p id="paperless-unified-search-document-tab-hint" class="settings-hint">
+					<?php p($l->t('It shows what a result of the search shows: the title, the date, the correspondent and the type of the document. From there, users also find similar documents.')); ?>
+				</p>
+			</div>
+
+			<div class="paperless-unified-search-option">
+				<input
+					id="paperless-unified-search-document-tab-complete"
+					name="documentTabComplete"
+					type="checkbox"
+					aria-describedby="paperless-unified-search-document-tab-complete-hint"
+					<?php if ($config->documentTab->complete) {
+						print_unescaped('checked');
+					} ?>>
+				<label for="paperless-unified-search-document-tab-complete">
+					<?php p($l->t('Also show the tags, the archive serial number and the custom fields there')); ?>
+				</label>
+				<p id="paperless-unified-search-document-tab-complete-hint" class="settings-hint">
+					<?php p($l->t('Everybody who can open the file then sees them, also someone with whom only this one file is shared.')); ?>
+					<?php p($l->t('For the custom fields, the account of the API token needs the permission View for Custom Fields in Paperless. The test of the connection says when it lacks it, and a search account that you create while this is selected gets it.')); ?>
+				</p>
+			</div>
+
+			<p>
+				<label for="paperless-unified-search-public-url"><?php p($l->t('Address of Paperless in the browser')); ?></label>
+				<input
+					id="paperless-unified-search-public-url"
+					name="publicUrl"
+					type="url"
+					value="<?php p($config->documentTab->publicUrl); ?>"
+					placeholder="https://paperless.example.com"
+					aria-describedby="paperless-unified-search-public-url-error paperless-unified-search-public-url-hint">
+			</p>
+			<p id="paperless-unified-search-public-url-error" class="paperless-unified-search-warning paperless-unified-search-field-error"></p>
+			<p id="paperless-unified-search-public-url-hint" class="settings-hint">
+				<?php p($l->t('With this address, the tab has a link that opens the document in Paperless. Leave it blank for no link.')); ?>
+			</p>
+
+			<p>
+				<label for="paperless-unified-search-link-group"><?php p($l->t('Group that gets the link')); ?></label>
+				<input
+					id="paperless-unified-search-link-group"
+					name="linkGroup"
+					type="text"
+					list="paperless-unified-search-link-group-groups"
+					autocomplete="off"
+					value="<?php p($config->documentTab->linkGroup); ?>"
+					placeholder="<?php p($l->t('Every user')); ?>"
+					aria-describedby="paperless-unified-search-link-group-error paperless-unified-search-link-group-hint">
+			</p>
+			<datalist id="paperless-unified-search-link-group-groups"></datalist>
+			<p id="paperless-unified-search-link-group-error" class="paperless-unified-search-warning paperless-unified-search-field-error"></p>
+			<p id="paperless-unified-search-link-group-hint" class="settings-hint">
+				<?php p($l->t('The ID of a group whose members have an account in Paperless: everyone else would only reach its login page. Leave it blank to give every user the link.')); ?>
+			</p>
 		</section>
 
 		<div class="paperless-unified-search-actions">

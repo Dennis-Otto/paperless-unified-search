@@ -17,8 +17,10 @@ use OCA\PaperlessUnifiedSearch\Model\PublicConfig;
 use OCA\PaperlessUnifiedSearch\Model\SearchAccount;
 use OCA\PaperlessUnifiedSearch\Service\ConfigService;
 use OCA\PaperlessUnifiedSearch\Service\DocumentOwners;
+use OCA\PaperlessUnifiedSearch\Service\DocumentTabs;
 use OCA\PaperlessUnifiedSearch\Service\PaperlessApiService;
 use OCA\PaperlessUnifiedSearch\Service\PaperlessNames;
+use OCA\PaperlessUnifiedSearch\Service\PaperlessObjects;
 use OCA\PaperlessUnifiedSearch\Service\SearchAccountSetup;
 use OCA\PaperlessUnifiedSearch\Service\SettingsMessages;
 use SensitiveParameter;
@@ -51,6 +53,8 @@ final class Setup extends Command {
 		private SearchAccountSetup $accountSetup,
 		private DocumentOwners $documentOwners,
 		private PaperlessNames $names,
+		private DocumentTabs $tabs,
+		private PaperlessObjects $objects,
 	) {
 		parent::__construct();
 	}
@@ -82,9 +86,15 @@ final class Setup extends Command {
 
 				While a connection is stored, a failed test of the connection still saves the
 				options that don't depend on Paperless, --archive-account, --always-search,
-				--personal-always-search and --new-document-alerts, and keeps the stored URL,
-				token and --allow-local, so that they can be changed while Paperless is down.
-				With --create-account, nothing is saved then.
+				--personal-always-search, --new-document-alerts, --document-tab,
+				--document-tab-complete, --public-url and --link-group, and keeps the stored
+				URL, token and --allow-local, so that they can be changed while Paperless is
+				down. With --create-account, nothing is saved then.
+
+				--document-tab-complete shows everybody who can open a file also every tag, the
+				archive serial number and the custom fields of its document, which the search
+				doesn't show. The custom fields need the permission View for Custom Fields in
+				Paperless, which --create-account gives the new user while this is on.
 
 				Exits with 0 once the settings are saved, with 1 when Paperless doesn't answer
 				or a setting is wrong, and with 2 for a wrong call, such as a missing --url or
@@ -97,6 +107,10 @@ final class Setup extends Command {
 			->addOption('always-search', null, InputOption::VALUE_NEGATABLE, 'Include Paperless in every global search as a trusted service, or not')
 			->addOption('personal-always-search', null, InputOption::VALUE_NEGATABLE, 'Let users include Paperless in all their searches in their personal settings, or not')
 			->addOption('new-document-alerts', null, InputOption::VALUE_NEGATABLE, 'Let users ask for a notification about new documents in their personal settings, or not')
+			->addOption('document-tab', null, InputOption::VALUE_NEGATABLE, 'Show the document of a file in a tab of the sidebar of Files, or not')
+			->addOption('document-tab-complete', null, InputOption::VALUE_NEGATABLE, 'Show everybody who can open the file also the tags, the archive serial number and the custom fields there, or not')
+			->addOption('public-url', null, InputOption::VALUE_REQUIRED, 'The address of Paperless in the browser, for a link in the tab; empty for no link')
+			->addOption('link-group', null, InputOption::VALUE_REQUIRED, 'The ID of the group whose members get the link to Paperless; empty for every user')
 			->addOption('allow-local', null, InputOption::VALUE_NEGATABLE, 'Allow this Paperless, and only this one, at an address of the local network, or not')
 			->addOption('create-account', null, InputOption::VALUE_NONE, 'Create the search account ' . SearchAccountSetup::USERNAME . ' in Paperless with the token of a superuser, which is not stored, and save the settings with its token')
 			->addOption('view-new-documents', null, InputOption::VALUE_NEGATABLE, 'With --create-account: add a workflow that lets the account view each new document (the default), or not')
@@ -132,6 +146,7 @@ final class Setup extends Command {
 		/** @psalm-suppress MixedAssignment An option of the console, checked before use. */
 		$archiveAccount = $input->getOption('archive-account');
 		$archiveOwner = is_string($archiveAccount) ? $archiveAccount : $this->configService->getArchiveOwnerSetting();
+		$stored = $this->configService->getDocumentTab();
 
 		// With --create-account, the token of the superuser, which no message may show either.
 		$effectiveToken = $token;
@@ -140,18 +155,25 @@ final class Setup extends Command {
 			$normalizedUrl = $this->configService->normalizeUrl($url);
 			$effectiveToken = $createAccount ? $token : $this->configService->resolveToken($token, $normalizedUrl);
 			$owner = $this->configService->resolveArchiveOwner($archiveOwner);
-			$save = function (#[SensitiveParameter] string $tokenToSave) use ($normalizedUrl, $alwaysSearch, $owner, $allowLocal, $personalAlwaysSearch, $newDocumentAlerts): PublicConfig {
+			$tab = $this->tabs->choose(
+				self::switchOf($input, 'document-tab', $stored->shown),
+				self::switchOf($input, 'document-tab-complete', $stored->complete),
+				self::textOf($input, 'public-url'),
+				self::textOf($input, 'link-group'),
+			);
+			$save = function (#[SensitiveParameter] string $tokenToSave) use ($normalizedUrl, $alwaysSearch, $owner, $allowLocal, $personalAlwaysSearch, $newDocumentAlerts, $tab): PublicConfig {
 				$status = $this->paperlessApi->probe($normalizedUrl, $tokenToSave, $allowLocal);
-				$config = $this->configService->save($normalizedUrl, $tokenToSave, $alwaysSearch, $owner, $allowLocal, $status->version, $personalAlwaysSearch, $status->tokenWarnings, $newDocumentAlerts);
+				$config = $this->configService->save($normalizedUrl, $tokenToSave, $alwaysSearch, $owner, $allowLocal, $status->version, $personalAlwaysSearch, $status->tokenWarnings, $newDocumentAlerts, $tab);
 				// The search asks Paperless anew for its users and for the lists of names that it
 				// refused, as after a save of the page.
 				$this->documentOwners->forget();
 				$this->names->forget();
+				$this->objects->forget();
 
 				return $config;
 			};
 			if ($createAccount) {
-				$account = $this->accountSetup->create($normalizedUrl, $token, $allowLocal, self::switchOf($input, 'view-new-documents', true), self::switchOf($input, 'view-existing', true), $save);
+				$account = $this->accountSetup->create($normalizedUrl, $token, $allowLocal, self::switchOf($input, 'view-new-documents', true), self::switchOf($input, 'view-existing', true), $save, $tab->needsCustomFields());
 				$config = $account->config;
 			} else {
 				try {
@@ -164,7 +186,7 @@ final class Setup extends Command {
 					// saved, and the stored connection stays.
 					self::requestFailed($output, $this->messages, $exception, [$effectiveToken]);
 					self::errors($output)->writeln(OutputFormatter::escape($this->messages->forOptionsWithoutConnection()));
-					$this->describe($output, $this->configService->saveOptions($alwaysSearch, $owner, $personalAlwaysSearch, $newDocumentAlerts));
+					$this->describe($output, $this->configService->saveOptions($alwaysSearch, $owner, $personalAlwaysSearch, $newDocumentAlerts, $tab));
 
 					return self::FAILURE;
 				}
@@ -249,10 +271,20 @@ final class Setup extends Command {
 	}
 
 	/**
+	 * The text of an option such as --link-group, or null when it isn't given.
+	 */
+	private static function textOf(InputInterface $input, string $name): ?string {
+		/** @psalm-suppress MixedAssignment An option of the console, checked before use. */
+		$value = $input->getOption($name);
+
+		return is_string($value) ? $value : null;
+	}
+
+	/**
 	 * What the set-up of the search account did in Paperless.
 	 */
 	private static function describeAccount(OutputInterface $output, SearchAccount $account): void {
-		$output->writeln(sprintf('Created the user %s in Paperless, which may only view documents, correspondents, document types, tags, notes, users and its UI settings.', $account->username));
+		$output->writeln(sprintf('Created the user %s in Paperless, which may only view documents, correspondents, document types, tags, notes, users%s and its UI settings.', $account->username, $account->config->documentTab->needsCustomFields() ? ', custom fields' : ''));
 		if ($account->workflow) {
 			$output->writeln(sprintf('The workflow "%s" lets it view each new document.', SearchAccountSetup::WORKFLOW));
 		}
@@ -277,6 +309,17 @@ final class Setup extends Command {
 		$output->writeln('Always include Paperless in global search: ' . ($config->alwaysSearch ? 'yes' : 'no'));
 		$output->writeln('Users may include Paperless in all their searches: ' . ($config->personalAlwaysSearch ? 'yes' : 'no'));
 		$output->writeln('Users may ask for a notification about new documents: ' . ($config->newDocumentAlerts ? 'yes' : 'no'));
+		$tab = $config->documentTab;
+		$output->writeln('The sidebar of Files shows the document of a file: ' . match (true) {
+			!$tab->shown => 'no',
+			$tab->complete => 'yes, with its tags, its archive serial number and its custom fields',
+			default => 'yes, as the search does',
+		});
+		$output->writeln('It links to Paperless: ' . OutputFormatter::escape(match (true) {
+			$tab->publicUrl === '' => 'no',
+			$tab->linkGroup === '' => sprintf('yes, at %s', $tab->publicUrl),
+			default => sprintf('yes, at %s, for the group %s', $tab->publicUrl, $tab->linkGroup),
+		}));
 		$output->writeln('Paperless runs in the local network: ' . ($config->allowLocal ? 'yes' : 'no'));
 	}
 }

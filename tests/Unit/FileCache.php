@@ -47,6 +47,7 @@ trait FileCache {
 				fn (Node $node): bool => $this->finds($query->getSearchOperation(), $namesInTheCache === [] ? $node->getName() : ($namesInTheCache[$node->getId()] ?? $node->getName())),
 			));
 		});
+		$folder->method('getById')->willReturnCallback(static fn (int $id): array => array_values(array_filter($nodes, static fn (Node $node): bool => $node->getId() === $id)));
 		$home = '/' . $uid . '/files';
 		$folder->method('getRelativePath')->willReturnCallback(
 			static fn (string $path): ?string => str_starts_with($path, $home . '/') ? substr($path, strlen($home)) : null,

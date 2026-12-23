@@ -29,6 +29,9 @@ final class PaperlessNames {
 	/** The field of a document that names its correspondent. */
 	public const CORRESPONDENT = 'correspondent';
 
+	/** The field of a document that names its type. */
+	public const DOCUMENT_TYPE = 'document_type';
+
 	/** The field of a document that names its tags, with the path of their list in the API. */
 	public const TAGS = ['tags' => 'tags'];
 
@@ -38,7 +41,7 @@ final class PaperlessNames {
 	 */
 	public const FIELDS = [
 		self::CORRESPONDENT => 'correspondents',
-		'document_type' => 'document_types',
+		self::DOCUMENT_TYPE => 'document_types',
 		...self::TAGS,
 	];
 

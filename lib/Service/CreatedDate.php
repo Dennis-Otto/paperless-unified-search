@@ -36,8 +36,17 @@ final class CreatedDate {
 	public static function of(array $document, IDateTimeFormatter $formatter): string {
 		/** @psalm-suppress MixedAssignment The date is checked before use. */
 		$created = $document['created'] ?? null;
-		if (!is_string($created) || preg_match(self::PATTERN, $created, $match) !== 1) {
-			return is_string($created) ? $created : '';
+
+		return is_string($created) ? self::format($created, $formatter) : '';
+	}
+
+	/**
+	 * A date as Paperless sends it, in the language of the user, as of() says: also the one of
+	 * a custom field.
+	 */
+	public static function format(string $created, IDateTimeFormatter $formatter): string {
+		if (preg_match(self::PATTERN, $created, $match) !== 1) {
+			return $created;
 		}
 
 		$utc = new DateTimeZone('UTC');

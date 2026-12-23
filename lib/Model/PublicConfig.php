@@ -32,6 +32,7 @@ final class PublicConfig implements JsonSerializable {
 	 * @param bool $perUserArchives Paperless Sync also gives each user copies of the
 	 *                              documents that they may view, while the archive account
 	 *                              is its target user, which the search doesn't show
+	 * @param DocumentTab $documentTab the tab Paperless in the sidebar of Files
 	 */
 	public function __construct(
 		public readonly string $url,
@@ -47,11 +48,12 @@ final class PublicConfig implements JsonSerializable {
 		public readonly array $tokenWarnings = [],
 		public readonly bool $newDocumentAlerts = false,
 		public readonly bool $perUserArchives = false,
+		public readonly DocumentTab $documentTab = new DocumentTab(),
 	) {
 	}
 
 	/**
-	 * @return array{url: string, tokenConfigured: bool, alwaysSearch: bool, archiveOwner: string, syncAccount: string, tokenUnreadable: bool, archiveOwnerMissing: bool, allowLocal: bool, paperlessVersion: string, paperlessApiVersion: string, personalAlwaysSearch: bool, tokenWarnings: list<string>, newDocumentAlerts: bool, perUserArchives: bool}
+	 * @return array{url: string, tokenConfigured: bool, alwaysSearch: bool, archiveOwner: string, syncAccount: string, tokenUnreadable: bool, archiveOwnerMissing: bool, allowLocal: bool, paperlessVersion: string, paperlessApiVersion: string, personalAlwaysSearch: bool, tokenWarnings: list<string>, newDocumentAlerts: bool, perUserArchives: bool, documentTab: bool, documentTabComplete: bool, publicUrl: string, linkGroup: string}
 	 */
 	public function jsonSerialize(): array {
 		return [
@@ -71,6 +73,10 @@ final class PublicConfig implements JsonSerializable {
 			'tokenWarnings' => array_map(static fn (TokenWarning $warning): string => $warning->value, $this->tokenWarnings),
 			'newDocumentAlerts' => $this->newDocumentAlerts,
 			'perUserArchives' => $this->perUserArchives,
+			'documentTab' => $this->documentTab->shown,
+			'documentTabComplete' => $this->documentTab->complete,
+			'publicUrl' => $this->documentTab->publicUrl,
+			'linkGroup' => $this->documentTab->linkGroup,
 		];
 	}
 }

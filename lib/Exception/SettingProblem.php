@@ -28,6 +28,10 @@ enum SettingProblem: string {
 	case TokenForOtherServer = 'token_for_other_server';
 	/** No account has the ID entered as the archive account. */
 	case UnknownArchiveAccount = 'unknown_archive_account';
+	/** The address of Paperless in the browser is none of the web, or carries more. */
+	case InvalidPublicUrl = 'invalid_public_url';
+	/** No group has the ID entered for the link to Paperless. */
+	case UnknownLinkGroup = 'unknown_link_group';
 	/** No token of a superuser was entered to create the search account with. */
 	case SuperuserTokenRequired = 'superuser_token_required';
 	/** The token entered to create the search account belongs to no superuser of Paperless. */

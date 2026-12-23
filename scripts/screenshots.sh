@@ -221,6 +221,9 @@ bash scripts/screenshot-media.sh "${TMP_DIR}"
 # The animations of the README and of the website, light and dark, are files of the
 # website, so that the website plays their videos: the website loads the screenshots
 # from main, and no video of main.
+# So are the pictures of the tab in the sidebar of Files, which only its pages show: they show
+# there from the change on that adds them.
+mv "${TMP_DIR}"/files-sidebar*.png docs/images/
 cp "${TMP_DIR}"/*.png screenshots/
 cp "${TMP_DIR}"/*.gif "${TMP_DIR}"/*.mp4 "${TMP_DIR}"/*.webp docs/images/
 ls -l screenshots/ docs/images/

@@ -35,6 +35,11 @@ final class PublicConfigTest extends TestCase {
 			'tokenWarnings' => [],
 			'newDocumentAlerts' => false,
 			'perUserArchives' => false,
+			// The tab in the sidebar of Files shows what the search shows, and links nowhere.
+			'documentTab' => true,
+			'documentTabComplete' => false,
+			'publicUrl' => '',
+			'linkGroup' => '',
 		], (new PublicConfig('https://paperless.example.com', true, false))->jsonSerialize());
 	}
 

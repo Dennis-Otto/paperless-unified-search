@@ -54,6 +54,8 @@ final class SettingsMessages {
 			SettingProblem::TokenRequired => $this->l10n->t('A Paperless API token is required.'),
 			SettingProblem::TokenForOtherServer => $this->l10n->t('Enter the API token again: a stored token is only sent to the Paperless server it was saved for.'),
 			SettingProblem::UnknownArchiveAccount => $this->l10n->t('The archive account %s does not exist.', [$archiveOwner]),
+			SettingProblem::InvalidPublicUrl => $this->l10n->t('Enter the address of Paperless as you open it in the browser, such as https://paperless.example.com, or leave it blank.'),
+			SettingProblem::UnknownLinkGroup => $this->l10n->t('There is no group with this ID.'),
 			SettingProblem::SuperuserTokenRequired => $this->l10n->t('Enter the API token of a superuser of Paperless. It sets up the search account and is not stored.'),
 			SettingProblem::NotSuperuser => $this->l10n->t('This API token belongs to no superuser of Paperless, so it can\'t set up the search account. Enter the token of a superuser; it is not stored.'),
 			SettingProblem::SearchAccountExists => $this->l10n->t('The user %s exists in Paperless already, and stays as it is. Save the settings with its API token, or delete the user in Paperless and try again.', [SearchAccountSetup::USERNAME]),
@@ -140,6 +142,7 @@ final class SettingsMessages {
 			TokenWarning::HidesTagsOfUsers => $this->l10n->t('The account of the API token may not view tags in Paperless, so the users whom Paperless Sync lets see only the documents with some tags find no document at all, and results show without their tags. Give the account the permission View for Tags.'),
 			TokenWarning::HidesNamesOfOthers => $this->l10n->t('The account of the API token may not view some correspondents, document types or tags in Paperless, which another user owns, so results show without them. Select them in their lists in Paperless and add the account under Permissions, View.'),
 			TokenWarning::HidesUsers => $this->l10n->t('The account of the API token may not view users in Paperless, so the search shows only the files of the archive account, not the documents that Paperless Sync puts into the files of each user. Give the account the permission View for Users.'),
+			TokenWarning::HidesCustomFields => $this->l10n->t('The account of the API token may not view custom fields in Paperless, so the tab in the sidebar of Files shows documents without them. Give the account the permission View for Custom Fields.'),
 			TokenWarning::HidesNotes => $this->l10n->t('The account of the API token may not view notes in Paperless, so from Paperless-ngx 3.6.2 on, a result that only its note matched shows without the words of the note. Give the account the permission View for Notes.'),
 		};
 	}

@@ -93,6 +93,10 @@ EXPECTED_WARNINGS = (
         "the search for e2e-error, which the mock answers with HTTP 500",
     ),
     Expected(
+        re.compile(r"Paperless did not answer for the tab in the sidebar of Files \("),
+        "the tab in the sidebar of Files while run.sh pauses the mock",
+    ),
+    Expected(
         re.compile(r"Value type is set to zero \(0\) in database\. "),
         "the saves of the settings in run.sh right after occ paperless_unified_search:setup, as Apache "
         "still caches the configuration of the app for 3 seconds",

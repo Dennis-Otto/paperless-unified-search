@@ -9,7 +9,8 @@
 // header. A user who chose in the personal settings to include Paperless in every
 // search of their own finds its results after a reload without the switch (#220). In Files,
 // the menu of a file finds the documents similar to its document (#411), in a dialog that
-// axe-core checks. An error that a script of the app throws on the way fails the check.
+// axe-core checks, and the tab Paperless in the sidebar of the file shows its document, which it
+// asks for once it is open, and leads to the same dialog. An error that a script of the app throws on the way fails the check.
 // run.sh starts it in the image of Playwright after accessibility.mjs, inside the
 // network of the Compose project.
 
@@ -52,6 +53,36 @@ const START = '/index.php/settings/user'
 const SIMILAR_SEARCH = '/ocs/v2.php/search/providers/paperless_unified_search_documents/search?'
 const NO_SIMILAR = 'Paperless found no similar document with a file that you can open.'
 const SIMILAR_DIALOG = '#paperless-unified-search-similar'
+// What the tab in the sidebar asks, and its element.
+const DOCUMENT_ROUTE = /\/apps\/paperless_unified_search\/files\/\d+\/document$/
+const TAB = 'paperless-unified-search-document'
+// What the tab shows of the document of the file, as the search does.
+const FACTS = [['Date', 'Aug 26, 2026'], ['Correspondent', 'Example Mobile'], ['Document type', 'Letter']]
+// And of one with everything, once the administrators let it: run.sh checks that the server
+// answers so, and this what the browser makes of it.
+const COMPLETE = {
+	id: 123,
+	title: TITLE,
+	created: 'Aug 26, 2026',
+	correspondent: 'Example Mobile',
+	documentType: 'Letter',
+	link: 'https://paperless.example.com/documents/123/details',
+	archiveNumber: 4711,
+	tags: [{ name: 'unpaid', color: '#e31a1c' }, { name: 'tax 2026', color: '#1f78b4' }, { name: 'house', color: '#fdbf6f' }, { name: 'without a color', color: '' }],
+	fields: [
+		{ name: 'Amount', kind: 'money', value: '1234.50', currency: 'EUR' },
+		{ name: 'Paid', kind: 'flag', value: false },
+		{ name: 'Portal', kind: 'link', value: 'https://portal.example.com/invoices/a-very-long-address-without-any-break' },
+	],
+}
+const ALL_FACTS = [
+	...FACTS,
+	['Tags', 'unpaid, tax 2026, house, without a color'],
+	['Archive serial number', '4711'],
+	['Amount', '€1,234.50'],
+	['Paid', 'No'],
+	['Portal', COMPLETE.fields[2].value],
+]
 // A file in the same folder whose document has similar ones with a file of the user, in the
 // order in which the mock ranks them: those that run.sh put into the folder Pages.
 const PAGE_FILE = 'Page test [P610].pdf'
@@ -228,12 +259,121 @@ async function findSimilar(browser, session, size) {
 		if (failing > 0) {
 			throw new Error(`axe-core found ${failing} serious or critical violation(s) of WCAG 2.1 AA in the dialog.`)
 		}
-		await page.keyboard.press('Escape')
-		await dialog.waitFor({ state: 'detached' })
+		// With the keyboard: Enter opens the file of the result, not the one that Files marks as
+		// the active one, which its shortcut for the same key opened before.
+		const [, id] = found[0].address.match(/\/f\/(\d+)$/)
+		await links.first().press('Enter')
+		await page.waitForURL((address) => address.pathname.endsWith(`/files/files/${id}`))
 		expectNoErrors()
 		console.log(`Files on a ${size.name}: Find similar documents in Paperless lists ${found.length} documents similar to ${PAGE_FILE}, and says that none is similar to ${FILE}.`)
 	} catch (error) {
 		throw new Error(`On a ${size.name}, in Files, at ${page.url()}: ${error.message}`, { cause: error })
+	} finally {
+		await context.close()
+	}
+}
+
+// The names and the values that the tab shows, as text; a list with commas.
+const factsOf = (tab) => tab.evaluate((element) => [...element.querySelectorAll('dl > div')].map((fact) => {
+	const items = [...fact.querySelectorAll('li')]
+	return [fact.querySelector('dt').textContent, items.length > 0 ? items.map((item) => item.textContent).join(', ') : fact.querySelector('dd').textContent]
+}))
+
+// The user opens the details of the file of a document and reads in the tab Paperless what
+// Paperless knows about it: nothing is asked before the tab is open, and the similar documents
+// open with Enter in the dialog of findSimilar(), which gives the focus back. Then the tab with everything
+// and the one of a Paperless that is away, whose answers the page gets from here, each in both
+// themes and without anything that sticks out of the sidebar.
+async function readInSidebar(browser, session, size) {
+	const context = await browser.newContext({ storageState: session, locale: 'en-US', ...size.options })
+	context.setDefaultTimeout(TIMEOUT)
+	const expectNoErrors = watchAppScripts(context)
+	const page = await context.newPage()
+	const asked = []
+	page.on('request', (request) => {
+		if (DOCUMENT_ROUTE.test(request.url())) {
+			asked.push(request.url())
+		}
+	})
+	// The tab, as the light DOM has it: some tabs of Nextcloud name themselves as their own
+	// shadow root, in which the selectors of Playwright and axe-core would go round forever.
+	const tab = page.locator(`css:light=${TAB}`)
+	const openTab = async () => {
+		await page.goto(filesFolder('/Documents'), { waitUntil: 'domcontentloaded' })
+		const row = page.locator(`[data-cy-files-list-row-name=${JSON.stringify(FILE)}]`)
+		await row.locator('[data-cy-files-list-row-actions] button[aria-haspopup="menu"]').click()
+		await page.locator('[data-cy-files-list-row-action="details"] button').filter({ visible: true }).click()
+		const button = page.locator('css:light=[data-cy-sidebar] [role="tab"]').filter({ hasText: 'Paperless' })
+		await button.waitFor()
+		return button
+	}
+	// Takes the other tabs out of the page, for the reason above, then checks this one.
+	const violations = async (what) => {
+		await page.evaluate(() => [...document.querySelectorAll('*')].filter((element) => element.shadowRoot === element).forEach((element) => element.remove()))
+		const wide = await tab.evaluate((element) => element.scrollWidth - element.clientWidth)
+		if (wide > 0) {
+			throw new Error(`${what} is ${wide} pixels wider than the sidebar.`)
+		}
+		let failing = 0
+		for (const theme of THEMES) {
+			await page.emulateMedia({ colorScheme: theme })
+			failing += await seriousViolations(page, TAB, theme, `${what} in the sidebar on a ${size.name}`)
+		}
+		return failing
+	}
+	const expectFacts = async (expected) => {
+		await tab.locator('css:light=dl').waitFor()
+		const facts = await factsOf(tab)
+		if (JSON.stringify(facts) !== JSON.stringify(expected)) {
+			throw new Error(`The tab should show ${JSON.stringify(expected)}, but shows ${JSON.stringify(facts)}.`)
+		}
+	}
+	try {
+		const button = await openTab()
+		if (asked.length > 0) {
+			throw new Error(`The sidebar asked for the document before anyone opened the tab: ${asked.join(', ')}`)
+		}
+		await button.click()
+		await expectFacts(FACTS)
+		const title = await tab.locator('css:light=h3').textContent()
+		if (title !== TITLE || asked.length !== 1) {
+			throw new Error(`The tab shows the title ${JSON.stringify(title)} after ${asked.length} request(s).`)
+		}
+		let failing = await violations('the document of a file')
+		const similar = tab.getByRole('button', { name: 'Find similar documents', exact: true })
+		await similar.press('Enter')
+		const dialog = page.getByRole('dialog', { name: `Documents similar to ${FILE}`, exact: true })
+		await dialog.getByRole('status').filter({ hasText: NO_SIMILAR }).waitFor()
+		await page.keyboard.press('Escape')
+		await dialog.waitFor({ state: 'detached' })
+		if (!await similar.evaluate((element) => element === document.activeElement)) {
+			throw new Error('The dialog of the similar documents doesn\'t give the focus back to the tab.')
+		}
+
+		let answer = { state: 'document', document: COMPLETE }
+		await page.route(DOCUMENT_ROUTE, (route) => route.fulfill({ json: answer }))
+		await (await openTab()).click()
+		await expectFacts(ALL_FACTS)
+		failing += await violations('everything about the document')
+		const link = await tab.getByRole('link', { name: 'Open in Paperless', exact: true }).getAttribute('href')
+		if (link !== COMPLETE.link) {
+			throw new Error(`The tab links ${link}.`)
+		}
+
+		answer = { state: 'away' }
+		await (await openTab()).click()
+		await tab.locator('css:light=[role="status"]').filter({ hasText: 'Paperless can\'t be reached right now.' }).waitFor()
+		failing += await violations('a Paperless that is away')
+		answer = { state: 'none' }
+		await tab.getByRole('button', { name: 'Try again', exact: true }).click()
+		await tab.locator('css:light=[role="status"]').filter({ hasText: 'This file stands for no Paperless document that you can see.' }).waitFor()
+		if (failing > 0) {
+			throw new Error(`axe-core found ${failing} serious or critical violation(s) of WCAG 2.1 AA in the tab.`)
+		}
+		expectNoErrors()
+		console.log(`Sidebar of Files on a ${size.name}: the tab Paperless asks once it is open and shows ${TITLE}, everything with the choice for it, and a Paperless that is away.`)
+	} catch (error) {
+		throw new Error(`On a ${size.name}, in the sidebar of Files, at ${page.url()}: ${error.message}`, { cause: error })
 	} finally {
 		await context.close()
 	}
@@ -282,6 +422,9 @@ try {
 	await searchAlways(browser, session, RUN[0])
 	await saveSearchesInSettings(browser, session, RUN[0])
 	await findSimilar(browser, session, RUN[0])
+	for (const size of RUN) {
+		await readInSidebar(browser, session, size)
+	}
 } finally {
 	await browser.close()
 }

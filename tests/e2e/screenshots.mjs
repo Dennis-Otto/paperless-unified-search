@@ -2,24 +2,23 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Takes the screenshots and the animations, which the README, the website and the App
-// Store show. scripts/screenshots.sh starts it in the image of
-// Playwright, inside the network of its Compose project, once Nextcloud and the mock
-// of Paperless run. It writes the synthetic documents of the demo as PDF files into
-// the folder Paperless of the archive account, shares the folder read-only with
-// jamie, and goes through the app in Chromium as a person does: the search, its field
-// and panel alone for the social preview, the
-// opened file, the search narrowed by the date filter of Nextcloud, the smart picker in
-// a note of Text with the link that it inserts, the settings and the share of the
-// archive, light and dark, Try a search of the settings, the dashboard, the personal
-// settings with the choice to always search Paperless, the notification about new
-// documents, the search and the settings on
-// a phone, the search as an animation, light and dark, which starts on its Paperless
-// results, and the set-up as an animation, light and dark, from the empty settings to
-// the first search. Last, in the real Paperless-ngx of compose.paperless.yaml, it sets
-// up the account of the search as docs/configure.md does and takes its dialogs, light
-// and dark. The images go to the folder of SCREENSHOTS_OUT, where
-// scripts/screenshot-media.sh makes the videos of the animations. A step fails when the app doesn't show what its picture is meant to
-// show, such as a Paperless result that the date filter should have left out.
+// Store show. scripts/screenshots.sh starts it in the image of Playwright, inside the
+// network of its Compose project, once Nextcloud and the mock of Paperless run. It writes
+// the synthetic documents of the demo as PDF files into the folder Paperless of the
+// archive account, shares the folder read-only with jamie, and goes through the app in
+// Chromium as a person does: the search, its field and panel alone for the social
+// preview, the opened file, the search narrowed by the date filter of Nextcloud, the
+// smart picker in a note of Text with the link that it inserts, the settings and the
+// share of the archive, light and dark, Try a search of the settings, the tab in the
+// sidebar of Files, the dashboard, the personal settings with the choice to always search
+// Paperless, the notification about new documents, the search and the settings on a
+// phone, the search as an animation, light and dark, which starts on its Paperless
+// results, and the set-up as an animation, light and dark, from the empty settings to the
+// first search. Last, in the real Paperless-ngx of compose.paperless.yaml, it sets up the
+// account of the search as docs/configure.md does and takes its dialogs, light and dark.
+// The images go to the folder of SCREENSHOTS_OUT, where scripts/screenshot-media.sh makes
+// the videos of the animations. A step fails when the app doesn't show what its picture
+// is meant to show, such as a Paperless result that the date filter should have left out.
 //
 // With SCREENSHOTS_PERSONAL=1, which scripts/screenshots.sh sets while Paperless Sync lets
 // jamie see only the documents with some tags, it takes only the personal settings.
@@ -857,6 +856,45 @@ async function settings(browser, session, theme) {
 	await page.context().close()
 }
 
+// What the tab Paperless in the sidebar of Files shows: what the search shows, as at first, or
+// with $complete everything, with the token of an account that may view custom fields, and a
+// link to Paperless.
+async function chooseTab(complete) {
+	await request(ADMIN, 'POST', '/apps/paperless_unified_search/settings', new URLSearchParams({
+		url: 'http://paperless-mock:8080',
+		allowLocal: '1',
+		archiveOwner: ARCHIVE,
+		token: complete ? 'e2e-details-token' : 'e2e-only-token',
+		documentTabComplete: complete ? '1' : '0',
+		publicUrl: complete ? 'https://paperless.example.com' : '',
+	}))
+}
+
+// The tab Paperless in the sidebar of Files, which the reader opens from the menu of the file of
+// the electricity invoice: with the list of the files beside it, or the sidebar alone with
+// everything, as the administrators can let it.
+async function documentTab(browser, session, theme, complete) {
+	const suffix = theme === 'dark' ? '-dark' : ''
+	const page = await newPage(browser, session, { viewport: { width: 1280, height: complete ? 960 : 720 }, colorScheme: theme })
+	await page.goto(filesFolder(`/Paperless/${electricity.folder}`))
+	const row = page.locator(`[data-cy-files-list-row-name=${JSON.stringify(fileName(electricity))}]`)
+	await row.locator('[data-cy-files-list-row-actions] button[aria-haspopup="menu"]').click()
+	await page.locator('[data-cy-files-list-row-action="details"] button').filter({ visible: true }).click()
+	// In the light DOM, as flow.mjs says.
+	await page.locator('css:light=[data-cy-sidebar] [role="tab"]').filter({ hasText: 'Paperless' }).click()
+	await page.locator('css:light=paperless-unified-search-document dl').waitFor()
+	// Away from the list of files, whose rows light up under the pointer.
+	await page.mouse.move(0, 0)
+	if (complete) {
+		await settle(page)
+		await page.locator('css:light=[data-cy-sidebar]').first().screenshot({ path: join(OUT, `files-sidebar-everything${suffix}.png`), animations: 'disabled' })
+		console.log(`Took files-sidebar-everything${suffix}.png.`)
+	} else {
+		await save(page, `files-sidebar${suffix}.png`)
+	}
+	await page.context().close()
+}
+
 // Try a search of the settings, as the administrator searches for "invoice" as
 // themselves: the archive account has shared only the file of the electricity invoice
 // with them, so the other two documents are not shared with them.
@@ -1446,6 +1484,12 @@ async function everyPicture(browser) {
 		await trySearch(browser, admin, theme)
 		await dashboard(browser, reader, theme)
 	}
+	for (const complete of [false, true]) {
+		await chooseTab(complete)
+		await documentTab(browser, reader, 'light', complete)
+		await documentTab(browser, reader, 'dark', complete)
+	}
+	await chooseTab(false)
 	await phone(browser, reader)
 	await phoneSettings(browser, admin)
 	await animation(browser, reader)

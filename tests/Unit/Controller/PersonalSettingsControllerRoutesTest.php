@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\PaperlessUnifiedSearch\Tests\Unit\Controller;
 
+use OCA\PaperlessUnifiedSearch\Controller\FileDocumentController;
 use OCA\PaperlessUnifiedSearch\Controller\PersonalSettingsController;
 use OCA\PaperlessUnifiedSearch\Controller\SearchStateController;
 use OCP\AppFramework\Http\Attribute\AnonRateLimit;
@@ -94,12 +95,28 @@ final class PersonalSettingsControllerRoutesTest extends TestCase {
 	}
 
 	/**
+	 * The tab in the sidebar of Files asks this route (js/sidebar.js), which tells a user about
+	 * the document of a file by the rules of DocumentDetails.
+	 */
+	public function testTheRouteOfTheDocumentOfAFileOnlyReads(): void {
+		$method = new ReflectionMethod(FileDocumentController::class, 'show');
+		$attributes = $method->getAttributes(FrontpageRoute::class);
+
+		self::assertCount(1, $attributes);
+		$route = $attributes[0]->newInstance();
+		self::assertSame('GET', $route->getVerb());
+		self::assertSame('/files/{fileId}/document', $route->getUrl());
+		self::assertCount(1, $method->getAttributes(NoAdminRequired::class));
+	}
+
+	/**
 	 * @return array<string, array{class-string, list<string>}>
 	 */
 	public static function controllers(): array {
 		return [
 			'the personal settings' => [PersonalSettingsController::class, ['save', 'saveAlerts', 'saveDashboardSearch']],
 			'the state of the search' => [SearchStateController::class, ['show']],
+			'the document of a file' => [FileDocumentController::class, ['show']],
 		];
 	}
 
@@ -120,6 +137,7 @@ final class PersonalSettingsControllerRoutesTest extends TestCase {
 	 */
 	#[TestWith([PersonalSettingsController::class])]
 	#[TestWith([SearchStateController::class])]
+	#[TestWith([FileDocumentController::class])]
 	public function testTheRouteOptsOutOfNoOtherCheckOfNextcloud(string $controller): void {
 		$class = new ReflectionClass($controller);
 		$annotation = '/@(' . implode('|', array_map(

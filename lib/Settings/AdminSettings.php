@@ -46,6 +46,7 @@ final class AdminSettings implements ISettings {
 			'state' => $this->state->get(false),
 			'stateUrl' => $this->urlGenerator->linkToRoute(AppConstants::APP_ID . '.settings.state'),
 			'usersUrl' => $this->urlGenerator->linkToRoute(AppConstants::APP_ID . '.settings.users'),
+			'groupsUrl' => $this->urlGenerator->linkToRoute(AppConstants::APP_ID . '.settings.groups'),
 			// What users select in the search of this Nextcloud to find Paperless documents.
 			'connectedServices' => $this->connectedServices->label(),
 			// What the account of the API token may do, as the last test found it.
