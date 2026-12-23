@@ -891,6 +891,40 @@ final class NextcloudFileLocatorTest extends TestCase {
 	}
 
 	/**
+	 * One file stands for its documents by the rule of the search, itself and not another file
+	 * with the same marker, in the order of the markers in its name.
+	 */
+	public function testOneFileStandsForItsDocumentsByTheRuleOfTheSearch(): void {
+		$archived = $this->file('Both [P7] [P123].pdf', '/dennis/files/Paperless/Both [P7] [P123].pdf');
+		$renamed = $this->file('Mine [P123].pdf', '/dennis/files/Mine [P123].pdf', 'dennis');
+		$locator = $this->locator([$archived, $renamed]);
+
+		self::assertSame([7 => $archived, 123 => $archived], $locator->findByFileId($this->user(), $archived->getId(), self::ARCHIVE, [])->files);
+		self::assertSame([], $locator->findByFileId($this->user(), $renamed->getId(), self::ARCHIVE, [])->files);
+		// Until Paperless has named the owner of the document, the file may stand for it.
+		self::assertSame([123 => $renamed], $locator->findByFileId($this->user(), $renamed->getId(), self::ARCHIVE, null)->files);
+		self::assertSame([123 => $renamed], $locator->findByFileId($this->user(), $renamed->getId(), self::ARCHIVE, [123 => 'dennis'])->files);
+		self::assertSame([], $locator->findByFileId($this->user(), $renamed->getId(), self::ARCHIVE, [123 => 'sam'])->files);
+		self::assertSame([], $locator->findByFileId($this->user(), $archived->getId(), '', null)->files);
+		self::assertSame([], $locator->findByFileId($this->user(), 5, self::ARCHIVE, null)->files);
+		self::assertSame([], $this->searches);
+	}
+
+	/**
+	 * A file that the user reaches twice, read-only and through a share with write permission,
+	 * is one that the user could have named, whichever of its paths the tab is about.
+	 */
+	public function testAFileThatTheUserMayWriteThroughAnotherShareStandsForNothing(): void {
+		$readOnly = $this->file('Letter [P7].pdf', '/dennis/files/Base/Letter [P7].pdf', id: 70);
+		$writable = $this->file('Letter [P7].pdf', '/dennis/files/Inbox/Letter [P7].pdf', updateable: true, id: 70);
+
+		$found = $this->locator([$readOnly, $writable])->findByFileId($this->user(), 70, self::ARCHIVE, []);
+
+		self::assertSame([], $found->files);
+		self::assertSame([7], array_keys($found->writable));
+	}
+
+	/**
 	 * The mount of the Team folder with this ID.
 	 */
 	private function teamFolder(int $folderId): IMountPoint {

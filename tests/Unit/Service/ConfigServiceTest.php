@@ -23,6 +23,7 @@ use OCP\IUserManager;
 use OCP\Security\ICredentialsManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresFunction;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
@@ -73,6 +74,10 @@ final class ConfigServiceTest extends TestCase {
 			'tokenWarnings' => [],
 			'newDocumentAlerts' => false,
 			'perUserArchives' => false,
+			'documentTab' => true,
+			'documentTabComplete' => false,
+			'publicUrl' => '',
+			'linkGroup' => '',
 		], $serialized);
 		self::assertStringNotContainsString('TEST_VALUE', json_encode($serialized, JSON_THROW_ON_ERROR));
 	}
@@ -286,6 +291,22 @@ final class ConfigServiceTest extends TestCase {
 		$service = $this->service($config, $this->createStub(ICredentialsManager::class));
 
 		self::assertSame($shown, $service->shownTokenWarnings([TokenWarning::HidesUsers, TokenWarning::Superuser, TokenWarning::HidesTags]));
+	}
+
+	/**
+	 * That the account may not view custom fields matters only while the tab in the sidebar of
+	 * Files shows them.
+	 *
+	 * @param array<string, bool> $settings
+	 */
+	#[TestWith([[], false])]
+	#[TestWith([['document_tab_complete' => true], true])]
+	#[TestWith([['document_tab_complete' => true, 'document_tab' => false], false])]
+	public function testWarnsAboutTheCustomFieldsOnlyWhileTheTabShowsThem(array $settings, bool $warns): void {
+		$config = $this->settings(array_combine(array_map(static fn (string $key): string => AppConstants::APP_ID . '.' . $key, array_keys($settings)), $settings));
+		$service = $this->service($config, $this->createStub(ICredentialsManager::class));
+
+		self::assertSame($warns ? [TokenWarning::HidesCustomFields] : [], $service->shownTokenWarnings([TokenWarning::HidesCustomFields]));
 	}
 
 	/**
@@ -821,7 +842,7 @@ final class ConfigServiceTest extends TestCase {
 	public function testResetDeletesTheUrlTheSwitchesTheArchiveAccountAndTheToken(): void {
 		$deletedKeys = [];
 		$config = $this->createMock(IAppConfig::class);
-		$config->expects(self::exactly(10))
+		$config->expects(self::exactly(14))
 			->method('deleteKey')
 			->willReturnCallback(static function (string $app, string $key) use (&$deletedKeys): void {
 				$deletedKeys[] = $app . '.' . $key;
@@ -843,6 +864,10 @@ final class ConfigServiceTest extends TestCase {
 			AppConstants::APP_ID . '.allow_local',
 			AppConstants::APP_ID . '.personal_always_search',
 			AppConstants::APP_ID . '.new_document_alerts',
+			AppConstants::APP_ID . '.document_tab',
+			AppConstants::APP_ID . '.document_tab_complete',
+			AppConstants::APP_ID . '.paperless_public_url',
+			AppConstants::APP_ID . '.paperless_link_group',
 			AppConstants::APP_ID . '.new_document_alerts_progress',
 			AppConstants::APP_ID . '.paperless_version',
 			AppConstants::APP_ID . '.paperless_api_version',
@@ -863,6 +888,10 @@ final class ConfigServiceTest extends TestCase {
 			'tokenWarnings' => [],
 			'newDocumentAlerts' => false,
 			'perUserArchives' => false,
+			'documentTab' => true,
+			'documentTabComplete' => false,
+			'publicUrl' => '',
+			'linkGroup' => '',
 		], $result->jsonSerialize());
 		self::assertSame('', $service->getToken());
 	}

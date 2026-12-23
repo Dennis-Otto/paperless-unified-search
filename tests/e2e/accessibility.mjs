@@ -101,7 +101,7 @@ async function expectFormLayout(page, size) {
 	const widths = await page.locator(SETTINGS_SCOPE).evaluate((root) => [
 		...root.querySelectorAll('input[type="url"], input[type="password"], input[type="text"], input[type="search"]'),
 	].map((input) => Math.round(input.getBoundingClientRect().width)))
-	expectEqual(widths.length, 6, `Fields of text on a ${size}`)
+	expectEqual(widths.length, 8, `Fields of text on a ${size}`)
 	expectEqual(
 		widths.every((width) => width === widths[0]),
 		true,

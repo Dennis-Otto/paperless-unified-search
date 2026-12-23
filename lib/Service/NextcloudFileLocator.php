@@ -145,10 +145,29 @@ final class NextcloudFileLocator {
 	}
 
 	/**
-	 * The files with the markers of the documents among those that the user can see, of the
-	 * archive account or of the user of each document, and of another account only those
-	 * that the user may only read, with the others apart, as for the files in a trusted
-	 * mount; or of any owner, and all of them, for null.
+	 * The documents that one file of the user stands for, by the rule of findAllForUser(): the
+	 * file itself, not another one with the same marker, so that a file which only has the
+	 * marker of a document in its name stands for none, whatever else the user can open. For
+	 * the tab in the sidebar of Files, which shows the document of the file that it is about.
+	 *
+	 * @param ?array<int, string> $documentUsers as findAllForUser() takes them, or null while
+	 *                                           Paperless hasn't named the owner of the
+	 *                                           document yet: then a file of any owner may
+	 *                                           still turn out to stand for it
+	 * @return FoundFiles the file by the ID of each document that it stands for, in the order
+	 *                    of the markers in its name
+	 */
+	public function findByFileId(IUser $user, int $fileId, string $archiveOwner, ?array $documentUsers): FoundFiles {
+		if ($archiveOwner === '') {
+			return new FoundFiles([]);
+		}
+
+		return $this->choose($user, $this->rootFolder->getUserFolder($user->getUID())->getById($fileId), null, $archiveOwner, $documentUsers);
+	}
+
+	/**
+	 * The files with the markers of the documents among those that the user can see, as
+	 * choose() takes them.
 	 *
 	 * @param list<int> $documentIds
 	 * @param array<int, string> $documentUsers by the ID of the document
@@ -169,8 +188,25 @@ final class NextcloudFileLocator {
 		$nodes = $this->canQueryTheFileCache()
 			? $this->searchAll($userFolder, $user, array_values($markers))
 			: $this->searchEach($userFolder, array_values($markers));
+
+		return $this->choose($user, $nodes, array_keys($markers), $archiveOwner, $documentUsers);
+	}
+
+	/**
+	 * Of these files of the user, those that stand for the documents: of the archive account
+	 * or of the user of each document, and of another account only those that the user may
+	 * only read, with the others apart, as for the files in a trusted mount; or of any owner,
+	 * and all of them, for a null archive account.
+	 *
+	 * @param array<array-key, Node> $nodes every path of each file that the user can reach it by
+	 * @param ?list<int> $documentIds the documents, null for those that the names of the files carry
+	 * @param ?array<int, string> $documentUsers by the ID of the document, null while they are unknown
+	 */
+	private function choose(IUser $user, array $nodes, ?array $documentIds, ?string $archiveOwner, ?array $documentUsers): FoundFiles {
+		$wanted = $documentIds === null ? null : array_fill_keys($documentIds, true);
+		$anyOwner = $archiveOwner === null || $documentUsers === null;
 		// The accounts whose files may stand for a document.
-		$owners = $archiveOwner === null ? [] : [$archiveOwner => true] + array_fill_keys($documentUsers, true);
+		$owners = $archiveOwner === null ? [] : [$archiveOwner => true] + array_fill_keys($documentUsers ?? [], true);
 		// The mounts whose files may stand for any document, by their names.
 		$trustedMounts = $archiveOwner === null || $this->trustedMounts === null ? [] : array_fill_keys($this->trustedMounts->names(), true);
 
@@ -194,7 +230,7 @@ final class NextcloudFileLocator {
 				// the file as its owner, so the mount decides there, unless the archive
 				// account owns the file anyway.
 				$inATrustedMount = $trustedMounts !== [] && $owner !== $archiveOwner && isset($trustedMounts[TrustedMounts::nameOf($node->getMountPoint()) ?? '']);
-				if ($archiveOwner !== null && !$inATrustedMount && !isset($owners[$owner])) {
+				if (!$anyOwner && !$inATrustedMount && !isset($owners[$owner])) {
 					continue;
 				}
 				$readOnly = $archiveOwner !== null && ($inATrustedMount || $owner !== $user->getUID());
@@ -219,7 +255,7 @@ final class NextcloudFileLocator {
 					// A file of the user of a document counts for that document alone, not for
 					// one of another owner that its name may carry; a file of the archive
 					// account, or one in a trusted mount, for any document.
-					if (isset($markers[$documentId]) && ($archiveOwner === null || $inATrustedMount || $owner === $archiveOwner || ($documentUsers[$documentId] ?? null) === $owner)) {
+					if (($wanted === null ? $documentId > 0 : isset($wanted[$documentId])) && ($anyOwner || $inATrustedMount || $owner === $archiveOwner || ($documentUsers[$documentId] ?? null) === $owner)) {
 						$candidates[$documentId][] = [$path, $node];
 					}
 				}
@@ -232,7 +268,7 @@ final class NextcloudFileLocator {
 
 		$files = [];
 		$writableFiles = [];
-		foreach (array_keys($markers) as $documentId) {
+		foreach ($documentIds ?? array_keys($candidates) as $documentId) {
 			$found = null;
 			$writable = null;
 			foreach ($candidates[$documentId] ?? [] as $candidate) {

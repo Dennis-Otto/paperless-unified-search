@@ -96,7 +96,7 @@ Setze `KEEP_E2E=1`, um die Container zur Untersuchung laufen zu lassen. Die [Mat
 
 Jedes Bild dieser Seite kommt aus einem Skript, damit es zeigt, was Benutzer sehen, und ein Bot erneuert die Bilder nach jeder Änderung der App.
 
-Die Screenshots in `screenshots/`, die Animationen der Suche und der Einrichtung in `images/`, hell und dunkel, und die Social Preview `.github/social-preview.png`, die GitHub und Chats zu einem Link auf das Repository zeigen, kommen aus einem Skript, damit sie zeigen, was Benutzer sehen:
+Die Screenshots in `screenshots/`, die Animationen der Suche und der Einrichtung und der Tab in der Seitenleiste von Dateien in `images/`, hell und dunkel, und die Social Preview `.github/social-preview.png`, die GitHub und Chats zu einem Link auf das Repository zeigen, kommen aus einem Skript, damit sie zeigen, was Benutzer sehen:
 
 ```bash
 bash scripts/screenshots.sh
@@ -104,7 +104,7 @@ bash scripts/screenshots.sh
 
 Es startet die Docker-Suite unter einem eigenen Projekt mit einer Demo: dem Archiv-Konto `paperless`, dessen synthetische Dokumente nur lesend mit `jamie` geteilt sind, und einem Mock von Paperless, der drei davon für „invoice“ findet. Chromium macht dann Folgendes:
 
-- Es sucht, öffnet einen Treffer, grenzt die Suche mit dem Datumsfilter auf Juli 2026 ein, verlinkt ein Dokument aus dem Smart Picker und probiert in den Einstellungen eine Suche aus, hell und dunkel, auf einem Laptop und einem Smartphone.
+- Es sucht, öffnet einen Treffer, grenzt die Suche mit dem Datumsfilter auf Juli 2026 ein, verlinkt ein Dokument aus dem Smart Picker, öffnet den Tab in der Seitenleiste von Dateien und probiert in den Einstellungen eine Suche aus, hell und dunkel, auf einem Laptop und einem Smartphone.
 - Es nimmt die Suche und die Einrichtung als Animationen auf, von denen jede mit ihrem Ergebnis in einem Rahmen beginnt. `scripts/screenshot-media.sh` macht neben jeder das Video, das die Website an ihrer Stelle abspielt, und verkleinert jedes PNG, ohne ein Pixel zu ändern.
 - Es prüft, was jedes Bild zeigt: Die nach Datum eingegrenzte Suche schlägt etwa fehl, wenn ein Paperless-Treffer außerhalb des Juli erscheint.
 

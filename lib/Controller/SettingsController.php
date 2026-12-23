@@ -18,8 +18,10 @@ use OCA\PaperlessUnifiedSearch\Model\Explanation;
 use OCA\PaperlessUnifiedSearch\Model\PublicConfig;
 use OCA\PaperlessUnifiedSearch\Service\ConfigService;
 use OCA\PaperlessUnifiedSearch\Service\DocumentOwners;
+use OCA\PaperlessUnifiedSearch\Service\DocumentTabs;
 use OCA\PaperlessUnifiedSearch\Service\PaperlessApiService;
 use OCA\PaperlessUnifiedSearch\Service\PaperlessNames;
+use OCA\PaperlessUnifiedSearch\Service\PaperlessObjects;
 use OCA\PaperlessUnifiedSearch\Service\SearchAccountSetup;
 use OCA\PaperlessUnifiedSearch\Service\SearchDiagnostics;
 use OCA\PaperlessUnifiedSearch\Service\SearchTrial;
@@ -31,6 +33,8 @@ use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\PasswordConfirmationRequired;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\EventDispatcher\IEventDispatcher;
+use OCP\IGroup;
+use OCP\IGroupManager;
 use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IUser;
@@ -85,6 +89,9 @@ final class SettingsController extends Controller {
 		private SearchAccountSetup $accountSetup,
 		private DocumentOwners $documentOwners,
 		private SettingsState $state,
+		private DocumentTabs $tabs,
+		private PaperlessObjects $objects,
+		private IGroupManager $groupManager,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -97,8 +104,11 @@ final class SettingsController extends Controller {
 	 * in the last 30 minutes. $allowLocal lets Nextcloud reach this Paperless, and only
 	 * this one, at an address of the local network, $personalAlwaysSearch lets users
 	 * include Paperless in all their searches, in their personal settings, and
-	 * $newDocumentAlerts lets them ask for a notification about new documents there; a save
-	 * without one of these keeps its stored choice, so that no script turns it back on.
+	 * $newDocumentAlerts lets them ask for a notification about new documents there. The tab
+	 * in the sidebar of Files shows with $documentTab, with $documentTabComplete also what no
+	 * result of the search shows, and with $publicUrl a link to Paperless, for the members of
+	 * $linkGroup or for everyone. A save without one of these keeps its stored choice, so that
+	 * no script turns it back on.
 	 * After a save, the search asks Paperless anew for its users and for its lists of
 	 * correspondents, types and tags, also when it refused them a moment ago, as before the
 	 * account got View for Users or View for Tag.
@@ -109,21 +119,22 @@ final class SettingsController extends Controller {
 	 * token and the query of a URL.
 	 *
 	 * While a connection is stored, a failed test of the connection still saves the options
-	 * that don't depend on Paperless, the archive account and the three switches, and keeps
-	 * the stored URL, token and choice of the local network: so an administrator can turn
-	 * off Always include Paperless in global search exactly while Paperless is down, slow
-	 * or being moved. The answer is then the settings as stored, with connectionFailure,
+	 * that don't depend on Paperless, the archive account, the three switches and the tab in
+	 * the sidebar of Files, and keeps the stored URL, token and choice of the local network:
+	 * so an administrator can turn off Always include Paperless in global search exactly while
+	 * Paperless is down, slow or being moved. The answer is then the settings as stored, with connectionFailure,
 	 * the message and the code of the failure, as a refusal has them.
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings')]
 	#[PasswordConfirmationRequired]
-	public function save(string $url, #[SensitiveParameter] string $token = '', bool $alwaysSearch = false, string $archiveOwner = '', bool $allowLocal = false, ?bool $personalAlwaysSearch = null, ?bool $newDocumentAlerts = null): JSONResponse {
+	public function save(string $url, #[SensitiveParameter] string $token = '', bool $alwaysSearch = false, string $archiveOwner = '', bool $allowLocal = false, ?bool $personalAlwaysSearch = null, ?bool $newDocumentAlerts = null, ?bool $documentTab = null, ?bool $documentTabComplete = null, ?string $publicUrl = null, ?string $linkGroup = null): JSONResponse {
 		$effectiveToken = '';
 		try {
 			$normalizedUrl = $this->configService->normalizeUrl($url);
 			$effectiveToken = $this->configService->resolveToken($token, $normalizedUrl);
 			$owner = $this->configService->resolveArchiveOwner($archiveOwner);
 			$personal = $personalAlwaysSearch ?? $this->configService->isPersonalAlwaysSearchAllowed();
+			$tab = $this->tabs->choose($documentTab, $documentTabComplete, $publicUrl, $linkGroup);
 			try {
 				$status = $this->paperlessApi->probe($normalizedUrl, $effectiveToken, $allowLocal);
 			} catch (PaperlessRequestException $exception) {
@@ -139,16 +150,17 @@ final class SettingsController extends Controller {
 				}
 
 				return new JSONResponse([
-					...$this->configService->saveOptions($alwaysSearch, $owner, $personal, $newDocumentAlerts)->jsonSerialize(),
+					...$this->configService->saveOptions($alwaysSearch, $owner, $personal, $newDocumentAlerts, $tab)->jsonSerialize(),
 					'connectionFailure' => [
 						'message' => $this->messages->forFailure($exception) . ' ' . $this->messages->forOptionsWithoutConnection(),
 						'code' => $exception->reason->value,
 					],
 				]);
 			}
-			$config = $this->configService->save($normalizedUrl, $effectiveToken, $alwaysSearch, $owner, $allowLocal, $status->version, $personal, $status->tokenWarnings, $newDocumentAlerts);
+			$config = $this->configService->save($normalizedUrl, $effectiveToken, $alwaysSearch, $owner, $allowLocal, $status->version, $personal, $status->tokenWarnings, $newDocumentAlerts, $tab);
 			$this->documentOwners->forget();
 			$this->names->forget();
+			$this->objects->forget();
 
 			return new JSONResponse($config);
 		} catch (InvalidSettingException $exception) {
@@ -183,22 +195,24 @@ final class SettingsController extends Controller {
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings/account')]
 	#[PasswordConfirmationRequired]
-	public function createAccount(string $url, #[SensitiveParameter] string $superuserToken = '', bool $viewNew = true, bool $viewExisting = true, bool $alwaysSearch = false, string $archiveOwner = '', bool $allowLocal = false, ?bool $personalAlwaysSearch = null, ?bool $newDocumentAlerts = null): JSONResponse {
+	public function createAccount(string $url, #[SensitiveParameter] string $superuserToken = '', bool $viewNew = true, bool $viewExisting = true, bool $alwaysSearch = false, string $archiveOwner = '', bool $allowLocal = false, ?bool $personalAlwaysSearch = null, ?bool $newDocumentAlerts = null, ?bool $documentTab = null, ?bool $documentTabComplete = null, ?string $publicUrl = null, ?string $linkGroup = null): JSONResponse {
 		try {
 			$normalizedUrl = $this->configService->normalizeUrl($url);
 			$owner = $this->configService->resolveArchiveOwner($archiveOwner);
 			$personal = $personalAlwaysSearch ?? $this->configService->isPersonalAlwaysSearchAllowed();
+			$tab = $this->tabs->choose($documentTab, $documentTabComplete, $publicUrl, $linkGroup);
 			$account = $this->accountSetup->create(
 				$normalizedUrl,
 				$superuserToken,
 				$allowLocal,
 				$viewNew,
 				$viewExisting,
-				function (#[SensitiveParameter] string $token) use ($normalizedUrl, $alwaysSearch, $owner, $allowLocal, $personal, $newDocumentAlerts): PublicConfig {
+				function (#[SensitiveParameter] string $token) use ($normalizedUrl, $alwaysSearch, $owner, $allowLocal, $personal, $newDocumentAlerts, $tab): PublicConfig {
 					$status = $this->paperlessApi->probe($normalizedUrl, $token, $allowLocal);
 
-					return $this->configService->save($normalizedUrl, $token, $alwaysSearch, $owner, $allowLocal, $status->version, $personal, $status->tokenWarnings, $newDocumentAlerts);
+					return $this->configService->save($normalizedUrl, $token, $alwaysSearch, $owner, $allowLocal, $status->version, $personal, $status->tokenWarnings, $newDocumentAlerts, $tab);
 				},
+				$tab->needsCustomFields(),
 			);
 		} catch (InvalidSettingException $exception) {
 			return $this->refusal($this->messages->forSetting($exception->problem, trim($archiveOwner)), $exception->problem->value);
@@ -273,6 +287,20 @@ final class SettingsController extends Controller {
 		return new JSONResponse(['users' => $search === '' ? [] : array_map(
 			static fn (IUser $user): array => ['id' => $user->getUID(), 'name' => $user->getDisplayName()],
 			$this->userManager->searchDisplayName($search, self::SUGGESTED_USERS),
+		)]);
+	}
+
+	/**
+	 * The groups of Nextcloud whose ID or name holds the text, for the field of the settings that
+	 * takes the ID of one, as users().
+	 */
+	#[FrontpageRoute(verb: 'GET', url: '/settings/groups')]
+	public function groups(string $search = ''): JSONResponse {
+		$search = trim($search);
+
+		return new JSONResponse(['groups' => $search === '' ? [] : array_map(
+			static fn (IGroup $group): array => ['id' => $group->getGID(), 'name' => $group->getDisplayName()],
+			$this->groupManager->search($search, self::SUGGESTED_USERS),
 		)]);
 	}
 

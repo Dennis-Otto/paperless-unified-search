@@ -48,7 +48,7 @@ Yes. The apps show Paperless documents in their search, and a result opens the f
 
 ## Why does a result open in Nextcloud, and not in Paperless?
 
-Because there, everyone who finds the document can open it: Nextcloud's shares decide who sees the file, and nobody needs an account in Paperless. The file opens in Nextcloud's viewer and the mobile apps, ready to share, download or comment on, and the link of the smart picker shows the file to every reader who can open it.
+Because there, everyone who finds the document can open it: Nextcloud's shares decide who sees the file, and nobody needs an account in Paperless. Who has one gets there as well, once an administrator enters the address of Paperless for [the tab in the sidebar of Files](configure.md#the-tab-in-the-sidebar-of-files). The file opens in Nextcloud's viewer and the mobile apps, ready to share, download or comment on, and the link of the smart picker shows the file to every reader who can open it.
 
 ## Why does the switch Search connected services turn itself off?
 
@@ -65,6 +65,10 @@ Yes, and the documents of any other search: enter the search, such as `tag:unpai
 ## Why did I get no notification about a new document?
 
 A notification goes out only once the file of the document has reached the archive account and you can open it, so it comes with your synchronization. Each saved search looks at a document once, as its file arrives: a tag that it gets later brings none. Background jobs must run, as *Administration settings → Basic settings* shows, and the app Notifications of Nextcloud must be enabled. The first run after someone first asks only learns how far the IDs go, so a document of before then brings none either, and neither does what a new Paperless at the same address holds until the job notices it, within minutes of its next document. A saved search that Paperless can't read finds nothing: the personal settings refuse a new one with the number of its line, and the log of Nextcloud names the users of one that Paperless refuses later.
+
+## Can I see in Files what Paperless knows about a document?
+
+Yes: open the details of its file and select the tab **Paperless**. It shows the title, the date, the correspondent and the type of the document, and your administrator can let it show its tags, its archive serial number and its custom fields as well. When the tab says that the file stands for no document that you can see, the file is none of the archive, or one that you may also change: [Usage](usage.md#in-the-sidebar-of-files) explains it, and [Share the archive read-only](configure.md#share-the-archive-read-only) how the archive should be shared.
 
 ## Can I find the documents similar to one?
 

@@ -12,6 +12,7 @@ namespace OCA\PaperlessUnifiedSearch\Service;
 use OCA\PaperlessUnifiedSearch\AppInfo\AppConstants;
 use OCA\PaperlessUnifiedSearch\Exception\InvalidSettingException;
 use OCA\PaperlessUnifiedSearch\Exception\SettingProblem;
+use OCA\PaperlessUnifiedSearch\Model\DocumentTab;
 use OCA\PaperlessUnifiedSearch\Model\PaperlessVersion;
 use OCA\PaperlessUnifiedSearch\Model\PublicConfig;
 use OCA\PaperlessUnifiedSearch\Model\TokenWarning;
@@ -36,6 +37,16 @@ final class ConfigService {
 	 * where Nextcloud has a memory cache, unless an administrator chose otherwise.
 	 */
 	private const NEW_DOCUMENT_ALERTS_KEY = 'new_document_alerts';
+	/**
+	 * The tab Paperless in the sidebar of Files: whether it shows, yes unless an administrator
+	 * turned it off, whether it shows more of a document than the search does, no unless an
+	 * administrator turned it on, the address of its link to Paperless and the group whose
+	 * members get the link (DocumentTab).
+	 */
+	private const DOCUMENT_TAB_KEY = 'document_tab';
+	private const DOCUMENT_TAB_COMPLETE_KEY = 'document_tab_complete';
+	private const PUBLIC_URL_KEY = 'paperless_public_url';
+	private const LINK_GROUP_KEY = 'paperless_link_group';
 	private const ARCHIVE_OWNER_KEY = 'archive_owner';
 	private const ALLOW_LOCAL_KEY = 'allow_local';
 	/**
@@ -131,6 +142,7 @@ final class ConfigService {
 			$this->getTokenWarnings(),
 			$this->isNewDocumentAlertsAllowed(),
 			$this->perUserArchives($archiveOwner, $syncAccount),
+			$this->getDocumentTab(),
 		);
 	}
 
@@ -250,18 +262,22 @@ final class ConfigService {
 	 * of each owner, the search reads no users of Paperless, so that the account may not
 	 * view them says nothing; and an account that may not view tags costs the users whom
 	 * Paperless Sync lets see only the documents with some tags every document, not just
-	 * the results their tags, so the warning says that.
+	 * the results their tags, so the warning says that. That it may not view custom
+	 * fields matters only once the tab in the sidebar of Files shows them.
 	 *
 	 * @param list<TokenWarning> $warnings
 	 * @return list<TokenWarning>
 	 */
 	public function shownTokenWarnings(array $warnings): array {
-		$eachOwner = $this->hasArchivesOfEachOwner();
+		$needless = [
+			...($this->hasArchivesOfEachOwner() ? [] : [TokenWarning::HidesUsers]),
+			...($this->getDocumentTab()->needsCustomFields() ? [] : [TokenWarning::HidesCustomFields]),
+		];
 		$shown = [];
 		foreach ($warnings as $warning) {
 			if ($warning === TokenWarning::HidesTags && UserTags::parse($this->getSyncUserTags()) !== []) {
 				$shown[] = TokenWarning::HidesTagsOfUsers;
-			} elseif ($warning !== TokenWarning::HidesUsers || $eachOwner) {
+			} elseif (!in_array($warning, $needless, true)) {
 				$shown[] = $warning;
 			}
 		}
@@ -344,6 +360,18 @@ final class ConfigService {
 	 */
 	public function isNewDocumentAlertsAllowed(): bool {
 		return $this->config->getValueBool(AppConstants::APP_ID, self::NEW_DOCUMENT_ALERTS_KEY, $this->hasMemoryCache());
+	}
+
+	/**
+	 * What the administrators chose for the tab Paperless in the sidebar of Files.
+	 */
+	public function getDocumentTab(): DocumentTab {
+		return new DocumentTab(
+			$this->config->getValueBool(AppConstants::APP_ID, self::DOCUMENT_TAB_KEY, true),
+			$this->config->getValueBool(AppConstants::APP_ID, self::DOCUMENT_TAB_COMPLETE_KEY, false),
+			$this->config->getValueString(AppConstants::APP_ID, self::PUBLIC_URL_KEY, ''),
+			$this->config->getValueString(AppConstants::APP_ID, self::LINK_GROUP_KEY, ''),
+		);
 	}
 
 	private function hasMemoryCache(): bool {
@@ -470,9 +498,11 @@ final class ConfigService {
 	 *                                           when Paperless didn't say
 	 * @param ?bool $newDocumentAlerts whether users may ask for a notification about new
 	 *                                 documents, null to leave it as it is
+	 * @param ?DocumentTab $documentTab the tab in the sidebar of Files, as DocumentTabs::choose()
+	 *                                  returns it, null to leave it as it is
 	 * @throws InvalidSettingException when the URL is invalid or the token blank
 	 */
-	public function save(string $url, #[SensitiveParameter] string $token, bool $alwaysSearch = false, string $archiveOwner = '', bool $allowLocal = false, ?PaperlessVersion $paperlessVersion = null, bool $personalAlwaysSearch = true, ?array $tokenWarnings = null, ?bool $newDocumentAlerts = null): PublicConfig {
+	public function save(string $url, #[SensitiveParameter] string $token, bool $alwaysSearch = false, string $archiveOwner = '', bool $allowLocal = false, ?PaperlessVersion $paperlessVersion = null, bool $personalAlwaysSearch = true, ?array $tokenWarnings = null, ?bool $newDocumentAlerts = null, ?DocumentTab $documentTab = null): PublicConfig {
 		$normalizedUrl = $this->normalizeUrl($url);
 		$normalizedToken = trim($token);
 		if ($normalizedToken === '') {
@@ -488,7 +518,7 @@ final class ConfigService {
 			$this->token = '';
 		}
 		$this->config->setValueString(AppConstants::APP_ID, self::URL_KEY, $normalizedUrl);
-		$this->storeOptions($alwaysSearch, $allowLocal, $normalizedOwner, $personalAlwaysSearch, $newDocumentAlerts);
+		$this->storeOptions($alwaysSearch, $allowLocal, $normalizedOwner, $personalAlwaysSearch, $newDocumentAlerts, $documentTab);
 		$this->credentialsManager->store('', self::TOKEN_IDENTIFIER, $normalizedToken);
 		$this->token = $normalizedToken;
 		$this->tokenUnreadable = false;
@@ -513,22 +543,24 @@ final class ConfigService {
 			$this->shownTokenWarnings($tokenWarnings ?? []),
 			$this->isNewDocumentAlertsAllowed(),
 			$this->perUserArchives($normalizedOwner, $syncAccount),
+			$this->getDocumentTab(),
 		);
 	}
 
 	/**
-	 * Saves the options that don't depend on Paperless, the archive account and the three
-	 * switches, and keeps the connection as it is stored: its URL, its token, whether it
-	 * runs in the local network, and the version and the warnings that its last test found.
+	 * Saves the options that don't depend on Paperless, the archive account, the three
+	 * switches of the search and the tab in the sidebar of Files, and keeps the connection as
+	 * it is stored: its URL, its token, whether it runs in the local network, and the version and the warnings that its last test found.
 	 * The settings save them so while Paperless doesn't answer the test of the connection,
 	 * so that an administrator can still turn off a search that every user sends to it.
 	 *
 	 * @param string $archiveOwner the archive account as resolveArchiveOwner() returns it
 	 * @param ?bool $newDocumentAlerts whether users may ask for a notification about new
 	 *                                 documents, null to leave it as it is
+	 * @param ?DocumentTab $documentTab the tab in the sidebar of Files, null to leave it as it is
 	 */
-	public function saveOptions(bool $alwaysSearch, string $archiveOwner, bool $personalAlwaysSearch, ?bool $newDocumentAlerts = null): PublicConfig {
-		$this->storeOptions($alwaysSearch, null, $archiveOwner, $personalAlwaysSearch, $newDocumentAlerts);
+	public function saveOptions(bool $alwaysSearch, string $archiveOwner, bool $personalAlwaysSearch, ?bool $newDocumentAlerts = null, ?DocumentTab $documentTab = null): PublicConfig {
+		$this->storeOptions($alwaysSearch, null, $archiveOwner, $personalAlwaysSearch, $newDocumentAlerts, $documentTab);
 
 		return $this->getPublicConfig();
 	}
@@ -536,10 +568,10 @@ final class ConfigService {
 	/**
 	 * Stores the options that don't depend on Paperless, and with $allowLocal the choice of
 	 * the local network, which belongs to the connection, null to keep it. An empty archive
-	 * account stands for the account of Paperless Sync, and a null $newDocumentAlerts keeps
-	 * its choice.
+	 * account stands for the account of Paperless Sync, and a null $newDocumentAlerts or
+	 * $documentTab keeps its choice.
 	 */
-	private function storeOptions(bool $alwaysSearch, ?bool $allowLocal, string $archiveOwner, bool $personalAlwaysSearch, ?bool $newDocumentAlerts): void {
+	private function storeOptions(bool $alwaysSearch, ?bool $allowLocal, string $archiveOwner, bool $personalAlwaysSearch, ?bool $newDocumentAlerts, ?DocumentTab $documentTab): void {
 		$this->config->setValueBool(AppConstants::APP_ID, self::ALWAYS_SEARCH_KEY, $alwaysSearch);
 		if ($allowLocal !== null) {
 			$this->config->setValueBool(AppConstants::APP_ID, self::ALLOW_LOCAL_KEY, $allowLocal);
@@ -547,6 +579,18 @@ final class ConfigService {
 		$this->config->setValueBool(AppConstants::APP_ID, self::PERSONAL_ALWAYS_SEARCH_KEY, $personalAlwaysSearch);
 		if ($newDocumentAlerts !== null) {
 			$this->config->setValueBool(AppConstants::APP_ID, self::NEW_DOCUMENT_ALERTS_KEY, $newDocumentAlerts);
+		}
+		// The default is stored only once an administrator changes something about the tab.
+		if ($documentTab !== null && !$documentTab->equals($this->getDocumentTab())) {
+			$this->config->setValueBool(AppConstants::APP_ID, self::DOCUMENT_TAB_KEY, $documentTab->shown);
+			$this->config->setValueBool(AppConstants::APP_ID, self::DOCUMENT_TAB_COMPLETE_KEY, $documentTab->complete);
+			foreach ([self::PUBLIC_URL_KEY => $documentTab->publicUrl, self::LINK_GROUP_KEY => $documentTab->linkGroup] as $key => $value) {
+				if ($value === '') {
+					$this->config->deleteKey(AppConstants::APP_ID, $key);
+				} else {
+					$this->config->setValueString(AppConstants::APP_ID, $key, $value);
+				}
+			}
 		}
 		if ($archiveOwner === '') {
 			$this->config->deleteKey(AppConstants::APP_ID, self::ARCHIVE_OWNER_KEY);
@@ -562,6 +606,10 @@ final class ConfigService {
 		$this->config->deleteKey(AppConstants::APP_ID, self::ALLOW_LOCAL_KEY);
 		$this->config->deleteKey(AppConstants::APP_ID, self::PERSONAL_ALWAYS_SEARCH_KEY);
 		$this->config->deleteKey(AppConstants::APP_ID, self::NEW_DOCUMENT_ALERTS_KEY);
+		$this->config->deleteKey(AppConstants::APP_ID, self::DOCUMENT_TAB_KEY);
+		$this->config->deleteKey(AppConstants::APP_ID, self::DOCUMENT_TAB_COMPLETE_KEY);
+		$this->config->deleteKey(AppConstants::APP_ID, self::PUBLIC_URL_KEY);
+		$this->config->deleteKey(AppConstants::APP_ID, self::LINK_GROUP_KEY);
 		// It holds the titles of the waiting documents, also of those that nobody may open.
 		$this->config->deleteKey(AppConstants::APP_ID, NewDocumentAlerts::PROGRESS);
 		$this->storePaperlessVersion(null);

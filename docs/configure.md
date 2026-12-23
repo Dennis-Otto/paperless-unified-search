@@ -124,6 +124,7 @@ Sign in to Paperless as the account, open **My Profile** in the menu of the acco
 | **View** for **User** | Tells whose files stand for a document while Paperless Sync gives each user the documents that they own ([decision 0013](decisions/0013-trust-the-files-of-each-owner.md)) | The search shows only the files of the archive account, and the settings warn while Paperless Sync gives each owner an archive |
 | **View** for **UISettings** | Lets the test of the connection ask Paperless what the account may do, for the warnings about the token | No warnings at all, and `occ paperless_unified_search:check` says that Paperless doesn't tell |
 | **View** for **Note** | Shows the words of a note for a result that only its note matched, such as for `notes:transfer`: Paperless-ngx 3.6.2 and newer send them only with it | From Paperless-ngx 3.6.2 on, such a result shows without the words of its note, and the settings warn |
+| **View** for **CustomField** | Names the custom fields of a document in [the tab in the sidebar of Files](#the-tab-in-the-sidebar-of-files), once you let the tab show everything; the search itself needs it for nothing | No custom fields in the tab, and the settings warn while the tab shows everything |
 | **Add**, **Change** or **Delete** | Nothing: the search only reads | Nothing is missing. The settings warn about each for documents, and about adding or changing users and changing groups, with which an account can give itself the others |
 
 The contract tests check this table against real Paperless-ngx 2.20 and 3.x every week and in every pull request that changes the app, together with the workflow and the permissions of the steps above.
@@ -132,7 +133,7 @@ To see what the search can find at most, sign in to Paperless as the account and
 
 ## Configuration
 
-The settings can create the Paperless account of steps 1 and 2 themselves: below the token, open **No token yet? Create the search account in Paperless**, enter the API token of a superuser of Paperless, which serves this alone and is never stored, and select **Create the search account and save** in place of step 10. [With one click](configure.md#with-one-click) says what it changes in Paperless.
+The settings can create the Paperless account of steps 1 and 2 themselves: below the token, open **No token yet? Create the search account in Paperless**, enter the API token of a superuser of Paperless, which serves this alone and is never stored, and select **Create the search account and save** in place of step 11. [With one click](configure.md#with-one-click) says what it changes in Paperless.
 
 1. Create a dedicated Paperless account, neither **Superuser** nor **Admin**, that may only view: give it **View** for **Document**, **Correspondent**, **DocumentType**, **Tag**, **Note** and **UISettings**, and for **User** as well when Paperless Sync gives each user the documents that they own. [What each permission gives the search](configure.md#what-each-permission-gives-the-search) explains each. Let it also view the documents, correspondents, types and tags that another user owns, such as an administrator who adds them; [A Paperless account for the search](configure.md#a-paperless-account-for-the-search) shows each step in Paperless, with a workflow that does it for every new document.
 
@@ -148,8 +149,9 @@ The settings can create the Paperless account of steps 1 and 2 themselves: below
 6. Under **Archive account**, enter the Nextcloud account that owns the synchronized files, by its ID: the field suggests the accounts as you type a part of their ID or name, or leave it blank to use the account that Paperless Sync writes the archive with. The settings store the ID as Nextcloud spells it, whatever its case, and warn when the account doesn't exist, and when Paperless Sync also gives each user copies of the documents that they may view, which the search doesn't show.
 7. Leave **Let users include Paperless in all their searches** on to let each user include Paperless in every search of their own, and list the documents of a search on their dashboard, in their personal settings, or turn it off.
 8. Choose with **Let users ask for notifications about new documents** whether each user can save searches for notifications about new documents in their personal settings. Until you choose, it is on only where Nextcloud has a memory cache.
-9. Optionally enable **Always include Paperless in global search** to treat the configured Paperless server as trusted.
-10. Select **Test connection and save**. Nextcloud asks for your password when you haven't confirmed it in the last 30 minutes, as for its own settings of this kind; so does **Disconnect**.
+9. Choose what [the tab in the sidebar of Files](#the-tab-in-the-sidebar-of-files) shows of a document. At first, it shows what the search shows.
+10. Optionally enable **Always include Paperless in global search** to treat the configured Paperless server as trusted.
+11. Select **Test connection and save**. Nextcloud asks for your password when you haven't confirmed it in the last 30 minutes, as for its own settings of this kind; so does **Disconnect**.
 
 When the test fails, the page marks the field to correct, with the message below it, and leads you there. At an address of the local network, **Allow it and test again** selects the switch of step 5 and tests once more.
 
@@ -160,7 +162,7 @@ When the test fails, the page marks the field to correct, with the message below
 **What its account may do.** The test of the connection also asks Paperless what the account of the token may do. A warning never stops the save; the settings, `occ paperless_unified_search:check` and the overview of the administration settings show it until the next test:
 
 - when the account is a superuser or an admin of Paperless, or may add, change or delete documents, since whoever gets hold of such a token may do the same;
-- when it may not view correspondents, document types, tags or notes, or those of the newest documents that another user owns, which the results then lack.
+- when it may not view correspondents, document types, tags or notes, or those of the newest documents that another user owns, which the results then lack, and custom fields while the tab in the sidebar of Files shows them.
 
 Paperless says this only to an account that may view its UI settings; for any other, the settings warn about nothing. [Troubleshooting](troubleshooting.md#warnings-about-the-api-token) says what to do about each warning.
 
@@ -174,6 +176,21 @@ Paperless says this only to an account that may view its UI settings; for any ot
 After a request that gets no answer at all, the searches of the next 30 seconds show no Paperless documents without asking Paperless, so that one that is down doesn't slow down all of Nextcloud. A test of the connection that Paperless answers ends that at once.
 
 **When Paperless is asked.** By default, Nextcloud's search in the browser asks Paperless only after the user enables **Search connected services**, and the smart picker only after the user picks **Paperless documents** in it. With **Always include Paperless in global search**, every search term of every user goes to Paperless, and the switch no longer controls it; reload Nextcloud after a change. While **Let users include Paperless in all their searches** is on, each user can choose the same for their own searches ([Usage](usage.md#always-search-your-paperless-documents)).
+
+### The tab in the sidebar of Files
+
+In the details of a file in Files, the tab **Paperless** shows what Paperless knows about its document, to everybody for whom that file stands for the document in the search as well. The part *Tab in the sidebar of Files* of the settings decides what it shows:
+
+- **Show the tab Paperless in the sidebar of Files,** on at first: the title, the date, the correspondent and the type of the document, which a result of the search shows the same person anyway, and the way to similar documents. Turned off, nobody has the tab.
+- **Also show the tags, the archive serial number and the custom fields there,** off at first: everybody who can open the file then reads them, also someone with whom only this one file is shared. Think of a tag such as *Cancel*, or of a custom field with a note of yours, before you turn it on. The tag of the inbox and links to other documents stay out.
+- **The custom fields need a permission more:** **View** for **CustomField**, for the account of the API token in Paperless. Without it, the tab shows the rest, and the settings warn below the token. A search account that you [create with one click](#with-one-click) while this is selected gets it.
+- **Address of Paperless in the browser,** empty at first: with it, the tab has the link **Open in Paperless**. It may be another address than the one at which Nextcloud reaches Paperless.
+- **Group that gets the link:** the ID of a group whose members have an account in Paperless; anyone else would only reach its login page. Blank, every user gets the link. Paperless decides, as always, what it shows whom.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/files-sidebar-everything-dark.png">
+  <img alt="The sidebar of Files for the electricity invoice with the tab Paperless open: the title, the date, the correspondent and the type, the tags unpaid in red and tax 2026 in blue, the archive serial number 1287, the custom fields Amount, Due date, Reference, Department and Paid, and the buttons Find similar documents and Open in Paperless" src="images/files-sidebar-everything.png" width="360">
+</picture>
 
 ### Paperless in your local network
 

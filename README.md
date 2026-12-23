@@ -36,6 +36,7 @@ Paperless Unified Search brings the OCR and full-text search of Paperless-ngx in
 - **Nextcloud decides who sees what.** A result shows only to someone who can open its file, so the shares you already have are the permissions. Nobody needs an account in Paperless.
 - **Results open where people work.** In Nextcloud's viewer in the browser and in the apps for iOS and Android, ready to share or download.
 - **New documents come to you.** On the dashboard, as a list of your own such as your unpaid bills, and as a notification.
+- **Files tells what Paperless knows.** The [sidebar of a file](https://dennis-otto.github.io/paperless-unified-search/usage.html#in-the-sidebar-of-files) shows the title, the date, the correspondent and the type of its document, and leads to similar ones.
 
 ## Requirements
 

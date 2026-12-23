@@ -52,6 +52,11 @@ final class SearchAccountSetup {
 	 * test of the connection what the account may do.
 	 */
 	public const PERMISSIONS = ['view_document', 'view_correspondent', 'view_documenttype', 'view_tag', 'view_note', 'view_user', 'view_uisettings'];
+	/**
+	 * The permission to view custom fields, which the account gets only while the tab in the
+	 * sidebar of Files shows them (DocumentTab::needsCustomFields()): the search needs none.
+	 */
+	public const CUSTOM_FIELDS_PERMISSION = 'view_customfield';
 	/** The name of the workflow that lets the search account view each new document. */
 	public const WORKFLOW = 'Nextcloud search: view new documents';
 	/** The lists of names that the search shows, as the bulk editor of Paperless names them. */
@@ -124,6 +129,8 @@ final class SearchAccountSetup {
 	 *                           document types and tags that Paperless has
 	 * @param Closure(string): PublicConfig $save tests the connection with the token of
 	 *                                            the account and saves the settings
+	 * @param bool $viewCustomFields whether the account may view custom fields, which only the
+	 *                               tab in the sidebar of Files shows
 	 * @throws InvalidSettingException when the token is blank or belongs to no superuser,
 	 *                                 or the user exists already, or with $viewNew the
 	 *                                 workflow
@@ -133,7 +140,7 @@ final class SearchAccountSetup {
 	 *                                 couldn't be removed
 	 * @throws Throwable what $save throws, once the account is removed again
 	 */
-	public function create(string $url, #[SensitiveParameter] string $superuserToken, bool $allowLocal, bool $viewNew, bool $viewExisting, Closure $save): SearchAccount {
+	public function create(string $url, #[SensitiveParameter] string $superuserToken, bool $allowLocal, bool $viewNew, bool $viewExisting, Closure $save, bool $viewCustomFields = false): SearchAccount {
 		$token = trim($superuserToken);
 		if ($token === '') {
 			throw new InvalidSettingException(SettingProblem::SuperuserTokenRequired, 'Enter the API token of a superuser of Paperless.');
@@ -145,7 +152,7 @@ final class SearchAccountSetup {
 			$this->requireNoWorkflow($url, $token, $allowLocal);
 		}
 		$password = $this->random->generate(self::PASSWORD_LENGTH, ISecureRandom::CHAR_ALPHANUMERIC);
-		$userId = $this->addUser($url, $token, $allowLocal, $password);
+		$userId = $this->addUser($url, $token, $allowLocal, $password, $viewCustomFields ? [...self::PERMISSIONS, self::CUSTOM_FIELDS_PERMISSION] : self::PERMISSIONS);
 		$workflowId = null;
 		try {
 			$accountToken = $this->tokenOf($url, $allowLocal, $password);
@@ -247,18 +254,19 @@ final class SearchAccountSetup {
 
 	/**
 	 * The user of the search account, active, neither superuser nor staff, with the
-	 * permissions of PERMISSIONS and nothing else.
+	 * permissions of PERMISSIONS, or with CUSTOM_FIELDS_PERMISSION as well, and nothing else.
 	 *
+	 * @param list<string> $permissions
 	 * @return int its ID
 	 */
-	private function addUser(string $url, #[SensitiveParameter] string $token, bool $allowLocal, #[SensitiveParameter] string $password): int {
+	private function addUser(string $url, #[SensitiveParameter] string $token, bool $allowLocal, #[SensitiveParameter] string $password, array $permissions): int {
 		return self::idOf($this->answer('POST', $url, '/api/users/', $token, $allowLocal, [
 			'username' => self::USERNAME,
 			'password' => $password,
 			'is_active' => true,
 			'is_staff' => false,
 			'is_superuser' => false,
-			'user_permissions' => self::PERMISSIONS,
+			'user_permissions' => $permissions,
 		], expected: 201));
 	}
 

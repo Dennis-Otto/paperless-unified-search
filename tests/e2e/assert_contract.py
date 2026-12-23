@@ -139,6 +139,33 @@ SYNTAX_PATH = "binders"
 SYNTAX_FIELD = "Contract policy"
 SYNTAX_VALUE = "gold8812"
 
+# The custom fields of each type that the tab in the sidebar of Files shows, and one that it
+# leaves out, by their names: the type, what the superuser adds with the field, and the value
+# that the letter gets. "Household" stands for the option of that label, whose ID Paperless makes up.
+TAB_FIELDS = {
+    "Contract amount": ("monetary", {"default_currency": "EUR"}, "USD1284.40"),
+    "Contract due": ("date", None, "2026-10-31"),
+    "Contract paid": ("boolean", None, False),
+    "Contract pages": ("integer", None, 3),
+    "Contract share": ("float", None, 12.5),
+    "Contract department": ("select", {"select_options": [{"label": "Garden"}, {"label": "Household"}]}, "Household"),
+    "Contract portal": ("url", None, "https://portal.example.com/contract"),
+    "Contract empty": ("string", None, None),
+    "Contract links": ("documentlink", None, "the invoice"),
+}
+# What the tab makes of them, with the archive serial number and the field of check_syntax()
+# before them, for a user whose language is English.
+TAB_SHOWS = [
+    {"name": SYNTAX_FIELD, "kind": "text", "value": SYNTAX_VALUE},
+    {"name": "Contract amount", "kind": "money", "value": "1284.40", "currency": "USD"},
+    {"name": "Contract due", "kind": "text", "value": "Oct 31, 2026"},
+    {"name": "Contract paid", "kind": "flag", "value": False},
+    {"name": "Contract pages", "kind": "number", "value": 3},
+    {"name": "Contract share", "kind": "number", "value": 12.5},
+    {"name": "Contract department", "kind": "text", "value": "Household"},
+    {"name": "Contract portal", "kind": "link", "value": "https://portal.example.com/contract"},
+]
+
 # The fields of a document that a result of the app shows.
 SHOWN = {"id", "title", "created", "__search_hit__"}
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -710,13 +737,14 @@ def search_nextcloud(term):
     return entries
 
 
-def save_settings(token):
-    """The settings of the app saved with this token, as the settings page saves them."""
+def save_settings(token, **options):
+    """The settings of the app saved with this token, as the settings page saves them, with
+    further options of the form."""
     answer = nextcloud(
         "/apps/paperless_unified_search/settings",
         method="POST",
         headers={"Content-Type": "application/x-www-form-urlencoded"},
-        data=urlencode({"url": PAPERLESS, "token": token, "allowLocal": "1", "archiveOwner": NEXTCLOUD_USER[0]}).encode(),
+        data=urlencode({"url": PAPERLESS, "token": token, "allowLocal": "1", "archiveOwner": NEXTCLOUD_USER[0], **options}).encode(),
     )
     saved = answer.json("The settings")
     expect(answer.status == 200, f"The test of the connection failed (HTTP {answer.status}): {saved!r}")
@@ -1155,6 +1183,74 @@ def check_syntax(paperless, ids, line, report):
     report.passed("The owner of a document", f"{code('owner:')} finds the documents of an account in Paperless-ngx 2 alone" if line == "2" else f"{code('owner:')} is no field of Paperless-ngx 3")
 
 
+def tab_of(document):
+    """What the tab in the sidebar of Files says about the file of a document in the archive."""
+    entries = search_nextcloud(f"[P{document}]")
+    expect(len(entries) == 1, f"Nextcloud's search finds {len(entries)} files for the document {document}.")
+    answer = nextcloud(f"/apps/paperless_unified_search/files/{entries[0]['attributes']['fileId']}/document")
+    expect(answer.status == 200, f"The tab about the document {document} answered HTTP {answer.status}: {answer.body[:300]!r}")
+    told = answer.json("The tab")
+    expect(told.get("state") == "document" and told["document"]["id"] == document, f"The tab doesn't show the document {document}: {told!r}")
+    return entries[0], told["document"]
+
+
+def check_document_tab(paperless, ids, viewer_id, viewer, report):
+    """The tab in the sidebar of Files (decision 0638), with the letter, to which the
+    superuser gives a custom field of each type besides what check_syntax() gave it. Until an
+    administrator chooses more, the tab shows nothing that the result of the search lacks. Then
+    it shows the archive serial number, the tags with the colors of Paperless and the custom
+    fields: these only for an account that may view them, which the settings say."""
+    letter, invoice = ids["Contract letter"], ids["Contract invoice"]
+    # Paperless-ngx 3 answers an edit of its bulk editor before its worker makes it. Until the
+    # tag of check_syntax() is off the invoice, the settings warn about its name as well, which
+    # the viewer may not see.
+    syntax_tag = paperless.named("tags", SYNTAX_TAG)
+    until(
+        f"The invoice keeps the tag {SYNTAX_TAG!r}, which the contract took off it",
+        lambda: syntax_tag not in paperless.get("/api/documents/", id__in=invoice, fields="tags").json("The invoice")["results"][0]["tags"],
+    )
+    values = paperless.get("/api/documents/", id__in=letter, fields="custom_fields").json("The letter")["results"][0]["custom_fields"]
+    for name, (data_type, extra_data, value) in TAB_FIELDS.items():
+        field = paperless.named("custom_fields", name, data_type=data_type, **({} if extra_data is None else {"extra_data": extra_data}))
+        if data_type == "select":
+            options = paperless.get("/api/custom_fields/", id__in=field).json("The custom field")["results"][0]["extra_data"]["select_options"]
+            value = next(option["id"] for option in options if option["label"] == value)
+        elif data_type == "documentlink":
+            value = [invoice]
+        values = [item for item in values if item["field"] != field] + [{"field": field, "value": value}]
+    changed = paperless.send(f"/api/documents/{letter}/", {"custom_fields": values}, method="PATCH")
+    expect(changed.status == 200, f"Paperless didn't take the custom fields of the letter (HTTP {changed.status}): {changed.body[:300]!r}")
+    try:
+        save_settings(viewer)
+        entry, shown = tab_of(letter)
+        result = f"{entry['title']} {entry['subline']}"
+        beyond = {name: value for name, value in shown.items() if name != "id" and value not in ("", None) and str(value) not in result}
+        expect(not beyond, f"The tab shows {beyond!r}, which the result of the search doesn't: {result!r}")
+        report.passed("The tab in the sidebar of Files, by default", f"{code(json.dumps(shown))}, nothing beyond the result of the search")
+
+        saved = save_settings(viewer, documentTabComplete="1")
+        expect(saved.get("tokenWarnings") == ["hides_custom_fields"], f"The settings don't warn about the account that may not view custom fields: {saved.get('tokenWarnings')!r}")
+        _, shown = tab_of(letter)
+        expect((shown["archiveNumber"], shown["fields"]) == (SYNTAX_ASN, []), f"The tab shows {shown!r} with an account that may not view custom fields.")
+        granted = paperless.send(f"/api/users/{viewer_id}/", {"user_permissions": [*VIEWER_PERMISSIONS, "view_customfield"]}, method="PATCH")
+        expect(granted.status == 200, f"Paperless didn't let the viewer view custom fields (HTTP {granted.status}): {granted.body[:300]!r}")
+        saved = save_settings(viewer, documentTabComplete="1")
+        expect(saved.get("tokenWarnings") == [], f"The settings warn about the account that may view custom fields: {saved.get('tokenWarnings')!r}")
+        _, shown = tab_of(letter)
+        fields = sorted(shown["fields"], key=lambda field: [known["name"] for known in TAB_SHOWS].index(field["name"]))
+        expect(fields == TAB_SHOWS, f"The tab shows the custom fields {shown['fields']!r}, not {TAB_SHOWS!r}.")
+        _, shown = tab_of(invoice)
+        color = next(tag["color"] for tag in paperless.get("/api/tags/", name__iexact=TAG_NAME).json("The tag")["results"])
+        expect(shown["tags"] == [{"name": TAG_NAME, "color": color}], f"The tab shows the tags {shown['tags']!r}, not {TAG_NAME!r} alone in its color {color!r}.")
+        report.passed(
+            "The tab with everything, with and without View for custom fields",
+            f"the archive serial number, {code(TAG_NAME)} in {code(color)} without the tag of the inbox, and a custom field of each type; without the permission no custom field, and the settings warn with {code('hides_custom_fields')}",
+        )
+    finally:
+        paperless.send(f"/api/users/{viewer_id}/", {"user_permissions": VIEWER_PERMISSIONS}, method="PATCH")
+        save_settings(viewer, documentTabComplete="0")
+
+
 def check_search_account(paperless, report):
     """The search account, set up with one click in the settings (decision 0012): the token
     of the superuser creates a user that is neither superuser nor staff and may only view,
@@ -1291,6 +1387,8 @@ def check_parity(paperless, ids, line, viewer, stranger, report):
         correspondent=paperless.named("correspondents", CORRESPONDENT),
         document_type=paperless.named("document_types", DOCUMENT_TYPE),
         tag=paperless.named("tags", TAG_NAME),
+        detailed=ids["Contract letter"],
+        custom_field=paperless.named("custom_fields", SYNTAX_FIELD, data_type="string"),
         username=PAPERLESS_USER[0],
     )
     comparison = parity.compare(line, archive, parity.MOCK, paperless.accept, paperless.asked)
@@ -1328,6 +1426,7 @@ def main():
         check_permissions(paperless, ids, viewer_id, viewer, report, version)
         check_tags(paperless, ids, viewer, report)
         check_syntax(paperless, ids, line, report)
+        check_document_tab(paperless, ids, viewer_id, viewer, report)
         check_parity(paperless, ids, line, viewer, stranger, report)
         check_search_account(paperless, report)
         # Last: Paperless-ngx 2 indexes a document that changes its owner in a task of its

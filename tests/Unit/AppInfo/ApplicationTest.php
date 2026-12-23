@@ -15,6 +15,7 @@ use OCA\PaperlessUnifiedSearch\Command\TrustedMountsCommand;
 use OCA\PaperlessUnifiedSearch\Dashboard\OwnSearchWidget;
 use OCA\PaperlessUnifiedSearch\Dashboard\RecentDocumentsWidget;
 use OCA\PaperlessUnifiedSearch\Listener\LoadAdditionalScriptsListener;
+use OCA\PaperlessUnifiedSearch\Listener\LoadSidebarListener;
 use OCA\PaperlessUnifiedSearch\Notification\Notifier;
 use OCA\PaperlessUnifiedSearch\Reference\PaperlessReferenceProvider;
 use OCA\PaperlessUnifiedSearch\Search\PaperlessSearchProvider;
@@ -108,13 +109,19 @@ final class ApplicationTest extends TestCase {
 		self::assertSame([RecentDocumentsWidget::class, OwnSearchWidget::class], $widgets);
 	}
 
-	public function testRegistersTheActionOfFilesForTheEventThatLoadsTheScriptsOfApps(): void {
-		$context = $this->createMock(IRegistrationContext::class);
-		$context->expects(self::once())
-			->method('registerEventListener')
-			->with('OCA\Files\Event\LoadAdditionalScriptsEvent', LoadAdditionalScriptsListener::class);
+	public function testRegistersTheActionOfFilesAndTheTabOfItsSidebarForTheEventsThatLoadTheScriptsOfApps(): void {
+		$listeners = [];
+		$context = $this->createStub(IRegistrationContext::class);
+		$context->method('registerEventListener')->willReturnCallback(static function (string $event, string $listener) use (&$listeners): void {
+			$listeners[$event] = $listener;
+		});
 
 		$this->application()->register($context);
+
+		self::assertSame([
+			'OCA\Files\Event\LoadAdditionalScriptsEvent' => LoadAdditionalScriptsListener::class,
+			'OCA\Files\Event\LoadSidebar' => LoadSidebarListener::class,
+		], $listeners);
 	}
 
 	/**

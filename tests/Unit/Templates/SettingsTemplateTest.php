@@ -12,6 +12,7 @@ namespace OCA\PaperlessUnifiedSearch\Tests\Unit\Templates;
 use DOMDocument;
 use DOMElement;
 use DOMXPath;
+use OCA\PaperlessUnifiedSearch\Model\DocumentTab;
 use OCA\PaperlessUnifiedSearch\Model\PublicConfig;
 use OCA\PaperlessUnifiedSearch\Model\SearchEvent;
 use OCA\PaperlessUnifiedSearch\Model\Verdict;
@@ -191,12 +192,38 @@ final class SettingsTemplateTest extends TestCase {
 			'paperless-unified-search-users-always-search' => ['paperless-unified-search-users-always-search-hint'],
 			'paperless-unified-search-new-document-alerts' => ['paperless-unified-search-new-document-alerts-hint'],
 			'paperless-unified-search-always-search' => ['paperless-unified-search-always-search-hint'],
+			'paperless-unified-search-document-tab' => ['paperless-unified-search-document-tab-hint'],
+			'paperless-unified-search-document-tab-complete' => ['paperless-unified-search-document-tab-complete-hint'],
+			'paperless-unified-search-public-url' => ['paperless-unified-search-public-url-error', 'paperless-unified-search-public-url-hint'],
+			'paperless-unified-search-link-group' => ['paperless-unified-search-link-group-error', 'paperless-unified-search-link-group-hint'],
 			'paperless-unified-search-try-term' => ['paperless-unified-search-try-hint'],
 		], $described);
 		self::assertStringStartsWith(
 			'Every search term of every user then goes to Paperless by itself, without “More from <b>services</b>”,',
 			$this->text($this->element($page, 'paperless-unified-search-always-search-hint')),
 		);
+	}
+
+	/**
+	 * Who already uses the app sees what the search shows them and no more: the tab is on, and
+	 * what goes beyond a result of the search is off, with who would see it and which permission
+	 * it needs right below it.
+	 */
+	public function testTheTabInTheSidebarShowsNoMoreThanTheSearchUntilAnAdministratorChoosesTo(): void {
+		[, $page] = $this->render(new PublicConfig(self::STORED, true, false));
+
+		self::assertTrue($this->element($page, 'paperless-unified-search-document-tab')->hasAttribute('checked'));
+		self::assertFalse($this->element($page, 'paperless-unified-search-document-tab-complete')->hasAttribute('checked'));
+		$hint = $this->text($this->element($page, 'paperless-unified-search-document-tab-complete-hint'));
+		self::assertStringContainsString('Everybody who can open the file then sees them', $hint);
+		self::assertStringContainsString('needs the permission View for Custom Fields in Paperless', $hint);
+		self::assertSame('', $this->element($page, 'paperless-unified-search-public-url')->getAttribute('value'));
+
+		[, $page] = $this->render(new PublicConfig(self::STORED, true, false, documentTab: new DocumentTab(false, true, 'https://paperless.example.com', 'office')));
+		self::assertFalse($this->element($page, 'paperless-unified-search-document-tab')->hasAttribute('checked'));
+		self::assertTrue($this->element($page, 'paperless-unified-search-document-tab-complete')->hasAttribute('checked'));
+		self::assertSame('https://paperless.example.com', $this->element($page, 'paperless-unified-search-public-url')->getAttribute('value'));
+		self::assertSame('office', $this->element($page, 'paperless-unified-search-link-group')->getAttribute('value'));
 	}
 
 	/**
@@ -601,6 +628,7 @@ final class SettingsTemplateTest extends TestCase {
 			'state' => $state ?? ['connection' => ['level' => 'pending', 'text' => 'Asking.'], 'archive' => ['level' => 'ok', 'text' => 'Shared.'], 'searches' => ['level' => 'ok', 'text' => 'No search has failed.']],
 			'stateUrl' => '/settings/state',
 			'usersUrl' => '/settings/users',
+			'groupsUrl' => '/settings/groups',
 			'connectedServices' => 'More from <b>services</b>',
 			'tokenWarnings' => $tokenWarnings,
 			// As AdminSettings words it, with what a value must keep out of the page.

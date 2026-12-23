@@ -4,7 +4,7 @@ description: "Paperless-Dokumente in Nextcloud suchen: im Browser, auf dem Smart
 
 # Suchen
 
-Paperless-Dokumente erscheinen in der globalen Suche von Nextcloud für jeden Benutzer, der ihre Dateien öffnen kann: unter **Paperless-Dokumente**, nach den Dateien, jedes mit seinem Titel, seinem Datum und den Wörtern um den Begriff. Ein Klick auf eines öffnet seine Datei in Nextcloud. Wenn Paperless Sync dich nur die Dokumente mit bestimmten Tags sehen lässt, wie [Tags, die ein Benutzer sehen darf](configure.de.md#tags-die-ein-benutzer-sehen-darf) erklärt, findest du nur die, die einen davon tragen, in der Suche, im Smart Picker, auf dem Dashboard und in den Benachrichtigungen.
+Paperless-Dokumente erscheinen in der globalen Suche von Nextcloud für jeden Benutzer, der ihre Dateien öffnen kann: unter **Paperless-Dokumente**, nach den Dateien, jedes mit seinem Titel, seinem Datum und den Wörtern um den Begriff. Ein Klick auf eines öffnet seine Datei in Nextcloud. Wenn Paperless Sync dich nur die Dokumente mit bestimmten Tags sehen lässt, wie [Tags, die ein Benutzer sehen darf](configure.de.md#tags-die-ein-benutzer-sehen-darf) erklärt, findest du nur die, die einen davon tragen, in der Suche, im Smart Picker, in der Seitenleiste von Dateien, auf dem Dashboard und in den Benachrichtigungen.
 
 <figure markdown="span">
   ![Paperless-Treffer in der globalen Suche von Nextcloud](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/01-unified-search.png#only-light)
@@ -82,6 +82,20 @@ Der Picker sucht über denselben Anbieter wie die Suche von Nextcloud, also list
   ![Die Notiz von Text, nachdem die Stromrechnung gewählt wurde: Der eingefügte Link zeigt das PDF der Rechnung](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/08-smart-picker-link-dark.png#only-dark)
   <figcaption>Der eingefügte Link zeigt die Datei</figcaption>
 </figure>
+
+### In der Seitenleiste von Dateien
+
+Öffne in Dateien die Details der Datei eines Dokuments, mit **Details** in ihrem Menü, und wähle den Tab **Paperless**: Er zeigt, was Paperless über das Dokument weiß, seinen Titel, sein Datum, seinen Korrespondenten und seinen Typ, wie ein Treffer der Suche. **Ähnliche Dokumente finden** führt zu [den Dokumenten, die ihm am ähnlichsten sind](#ähnliche-dokumente-finden).
+
+<figure markdown="span">
+  ![Der Tab Paperless in der Seitenleiste von Dateien](images/files-sidebar.png#only-light)
+  ![Der Tab Paperless in der Seitenleiste von Dateien](images/files-sidebar-dark.png#only-dark)
+  <figcaption>Die Stromrechnung in Dateien, und was Paperless über sie weiß</figcaption>
+</figure>
+
+- **Mehr, wenn dein Administrator es zulässt:** Der Tab kann auch jeden Tag des Dokuments in seiner Farbe, seine Archiv-Seriennummer und seine Zusatzfelder zeigen, etwa einen Betrag oder ein Fälligkeitsdatum, und einen Link, der das Dokument in Paperless öffnet, für alle, die dort ein Konto haben. [Der Tab in der Seitenleiste von Dateien](configure.de.md#der-tab-in-der-seitenleiste-von-dateien) sagt, wie.
+- **Für die Dateien des Archivs:** Der Tab kommt mit jeder Datei, deren Name eine Nummer wie `[P412]` hat, aber nur eine Datei, die für die Suche zählt, zeigt ihr Dokument. Bei jeder anderen, etwa einer, der jemand nur so einen Namen gegeben hat, sagt der Tab, dass sie für kein Dokument steht, das du sehen kannst, ob Paperless eines mit dieser Nummer hat oder nicht.
+- **Paperless wird erst gefragt, wenn du den Tab öffnest.** Solange es nicht erreichbar ist, sagt der Tab das und bietet einen neuen Versuch an.
 
 ### Auf dem Dashboard
 
@@ -201,7 +215,7 @@ Ein Feld oder ein Zitat, das noch getippt wird, etwa `tag:` allein, findet womö
 
 `like:` findet von einem Brief aus die übrigen Briefe eines Vorgangs, wie **Ähnliche Dokumente** (*More like this*) in der Weboberfläche von Paperless: die Dokumente, die dem am ähnlichsten sind, dessen ID folgt, allein oder in der Kennung seiner Datei, etwa `like:412`, `like:P412` oder `like:[P412]`. Es funktioniert überall, wo die Suche funktioniert, mit dem Datumsfilter und auf jeder Seite der Treffer.
 
-- **Aus Dateien:** **Ähnliche Dokumente in Paperless finden**, im Menü einer Datei, deren Name die Kennung eines Dokuments trägt, findet dasselbe ohne Tippen. Ein Dialog zeigt die Dokumente, zehn auf einmal mit **Mehr anzeigen**, auch wenn **Verbundene Dienste durchsuchen** aus ist, und ein Klick öffnet die Datei. Solange die Suche in Paperless fehlschlägt, sagt der Dialog das und bietet einen neuen Versuch an.
+- **Aus Dateien:** **Ähnliche Dokumente in Paperless finden**, im Menü einer Datei, deren Name die Kennung eines Dokuments trägt, findet dasselbe ohne Tippen. Ein Dialog zeigt die Dokumente, zehn auf einmal mit **Mehr anzeigen**, auch wenn **Verbundene Dienste durchsuchen** aus ist, und ein Klick öffnet die Datei. Der Tab [**Paperless** in der Seitenleiste](#in-der-seitenleiste-von-dateien) der Datei öffnet denselben Dialog. Solange die Suche in Paperless fehlschlägt, sagt der Dialog das und bietet einen neuen Versuch an.
 - **Nur von einem Dokument aus, das du sehen darfst:** Du brauchst eine Datei dieses Dokuments, die du öffnen kannst, und einen deiner Tags, wenn Paperless Sync dich nur die Dokumente mit bestimmten Tags sehen lässt. Dokumente, die einem ähneln, verraten etwas über dieses, also findet die Suche von jedem anderen Dokument aus nichts, ebenso von einer ID aus, die Paperless nicht hat.
 - **Der Begriff steht allein:** Mit einem weiteren Wort oder etwas anderem nach dem Doppelpunkt, etwa `like:abc` oder `like:[P012]`, ist es eine Suche wie jede andere.
 - **Kein Textauszug:** Paperless 3 schickt für ein ähnliches Dokument keinen, also nennt sein Treffer stattdessen seine Datei.

@@ -1,0 +1,112 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Dennis Otto
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\PaperlessUnifiedSearch\Tests\Unit\Service;
+
+use OCA\PaperlessUnifiedSearch\AppInfo\AppConstants;
+use OCA\PaperlessUnifiedSearch\Exception\InvalidSettingException;
+use OCA\PaperlessUnifiedSearch\Exception\SettingProblem;
+use OCA\PaperlessUnifiedSearch\Model\DocumentTab;
+use OCA\PaperlessUnifiedSearch\Service\ConfigService;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\Accounts;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\AppServices;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\TabServices;
+use PHPUnit\Framework\Attributes\TestWith;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The choices of the administrators for the tab in the sidebar of Files, from what they enter
+ * to what the settings store.
+ */
+final class DocumentTabsTest extends TestCase {
+	use Accounts;
+	use AppServices;
+	use TabServices;
+
+	/**
+	 * A save of a script that doesn't know the tab stores nothing about it.
+	 */
+	public function testWhatIsLeftOutStaysAsItIs(): void {
+		$tab = $this->documentTabs($this->config())->choose(null, null, null, null);
+		self::assertEquals(new DocumentTab(), $tab);
+		$this->config()->saveOptions(false, '', true, null, $tab);
+		self::assertSame([], $this->tabSettings());
+
+		$chosen = $this->documentTabs($this->config())->choose(false, true, ' https://dms.example.com/ ', ' office ');
+		$this->config()->saveOptions(false, '', true, null, $chosen);
+		self::assertSame(['document_tab' => false, 'document_tab_complete' => true, 'paperless_public_url' => 'https://dms.example.com', 'paperless_link_group' => 'office'], $this->tabSettings());
+		self::assertEquals($chosen, $this->documentTabs($this->config())->choose(null, null, null, null));
+
+		$this->config()->saveOptions(false, '', true, null, $this->documentTabs($this->config())->choose(true, false, ' ', ''));
+		self::assertSame(['document_tab' => true, 'document_tab_complete' => false], $this->tabSettings());
+	}
+
+	/**
+	 * Only a tab that shows, and shows everything, needs a permission of Paperless more than
+	 * the search.
+	 */
+	public function testOnlyATabThatShowsEverythingNeedsTheCustomFields(): void {
+		self::assertFalse((new DocumentTab())->needsCustomFields());
+		self::assertTrue((new DocumentTab(true, true))->needsCustomFields());
+		self::assertFalse((new DocumentTab(false, true))->needsCustomFields());
+	}
+
+	#[TestWith(['dms.example.com'])]
+	#[TestWith(['javascript:alert(1)'])]
+	#[TestWith(['https://user:secret@dms.example.com'])]
+	#[TestWith(['https://dms.example.com/?a=b'])]
+	public function testTheLinkNeedsAnAddressOfTheWeb(string $url): void {
+		self::assertSame(SettingProblem::InvalidPublicUrl, $this->problemOf($url, ''));
+	}
+
+	/**
+	 * A group that is gone since it was chosen keeps the settings savable, and nobody gets the
+	 * link then.
+	 */
+	public function testTheGroupHasToExistWhenItIsChosen(): void {
+		self::assertSame(SettingProblem::UnknownLinkGroup, $this->problemOf('', 'gone'));
+
+		$this->settings[AppConstants::APP_ID . '.paperless_link_group'] = 'gone';
+		$this->settings[AppConstants::APP_ID . '.paperless_public_url'] = 'https://dms.example.com';
+		self::assertSame('gone', $this->documentTabs($this->config())->choose(null, null, null, 'gone')->linkGroup);
+		$user = $this->accounts('jamie')->get('jamie');
+		self::assertNotNull($user);
+		self::assertNull($this->documentTabs($this->config())->linkFor($user, 412));
+	}
+
+	private function problemOf(string $url, string $group): ?SettingProblem {
+		try {
+			$this->documentTabs($this->config())->choose(null, null, $url, $group);
+		} catch (InvalidSettingException $exception) {
+			return $exception->problem;
+		}
+
+		return null;
+	}
+
+	private function config(): ConfigService {
+		return $this->configService($this->accounts('archive'));
+	}
+
+	/**
+	 * The stored settings of the tab, by key.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function tabSettings(): array {
+		$settings = [];
+		foreach (['document_tab', 'document_tab_complete', 'paperless_public_url', 'paperless_link_group'] as $key) {
+			if (array_key_exists(AppConstants::APP_ID . '.' . $key, $this->settings)) {
+				$settings[$key] = $this->settings[AppConstants::APP_ID . '.' . $key];
+			}
+		}
+
+		return $settings;
+	}
+}
