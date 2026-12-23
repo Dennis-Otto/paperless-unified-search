@@ -310,7 +310,7 @@ final class NewDocumentAlerts {
 				continue;
 			}
 			$highest = max($highest, $id);
-			$moment = is_string($added) ? strtotime($added) : false;
+			$moment = strtotime(is_string($added) ? $added : '');
 			$anew = $anew || (!isset($progress->missing[$id]) && !isset($progress->waiting[$id]) && $moment !== false && $moment > $progress->checkedAt);
 		}
 		if (!$anew || $highest >= $lastSeen) {
@@ -646,22 +646,28 @@ final class NewDocumentAlerts {
 	 * @return list<string>
 	 */
 	private function answeredTermsOf(IUser $user, array $terms, array $sources, string $archiveOwner): array {
-		$ids = array_values(array_filter(array_map(self::sourceOf(...), $terms), is_int(...)));
-		if ($ids === []) {
-			return $terms;
-		}
-
 		// The tags and the owner of a document that Paperless didn't send are unknown, so it
 		// shows to nobody.
-		$sentIds = array_values(array_intersect($ids, array_column($sources, 'id')));
-		[$visibleIds, $documentUsers] = $this->documentOwners->forUser($user, $sentIds, $sources);
+		$sent = array_column($sources, null, 'id');
+		$asked = [];
+		foreach ($terms as $term) {
+			$id = self::sourceOf($term);
+			if ($id !== null && isset($sent[$id])) {
+				$asked[$id] = $sent[$id];
+			}
+		}
+		[$visibleIds, $documentUsers] = $this->documentOwners->forUser($user, array_keys($asked), $asked);
 		$files = $this->fileLocator->findAllForUser($user, $visibleIds, $archiveOwner, $documentUsers)->files;
 
-		return array_values(array_filter($terms, static function (string $term) use ($files): bool {
+		$answered = [];
+		foreach ($terms as $term) {
 			$id = self::sourceOf($term);
+			if ($id === null || isset($files[$id])) {
+				$answered[] = $term;
+			}
+		}
 
-			return $id === null || isset($files[$id]);
-		}));
+		return $answered;
 	}
 
 	/**
