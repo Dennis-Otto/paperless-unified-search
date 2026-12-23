@@ -93,6 +93,7 @@ final class PaperlessReferenceProviderTest extends TestCase {
 
 		self::assertFalse($provider->matchReference(self::FILE_LINK));
 		self::assertNull($provider->resolveReference(self::FILE_LINK));
+		self::assertSame([[], []], [$this->requests, $this->warnings]);
 	}
 
 	/**
@@ -114,6 +115,20 @@ final class PaperlessReferenceProviderTest extends TestCase {
 			'openGraphObject' => $preview,
 			'accessible' => true,
 		], $this->ask('jamie'));
+	}
+
+	/**
+	 * So does one by the archive serial number, which leads to the same file, for nobody else.
+	 */
+	public function testALinkByTheArchiveSerialNumberShowsTheSameFile(): void {
+		$this->file('/jamie/files/Paperless/Invoice [P412].pdf');
+		$link = 'https://dms.example.com/asn/1287';
+		$byId = $this->ask('jamie')['richObject'] ?? null;
+		self::assertNotNull($byId);
+
+		self::assertSame(['id' => $link] + $byId, $this->ask('jamie', $link)['richObject'] ?? null);
+		self::assertNull($this->ask('sam', $link));
+		self::assertNull($this->ask('jamie', 'https://dms.example.com/asn/1288'));
 	}
 
 	/**

@@ -255,6 +255,12 @@ export const SAVED_SEARCHES = '#paperless-unified-search-personal-terms'
 export const SAVE_SEARCHES = '#paperless-unified-search-personal-alerts-save'
 export const SAVED_SEARCHES_STATUS = '#paperless-unified-search-personal-alerts-status'
 
+// The part of the section about the lists on the dashboard: the button that saves them, the
+// one that adds a list, and the message after a save.
+export const SAVE_LISTS = '#paperless-unified-search-personal-dashboard-save'
+export const ADD_LIST = '#paperless-unified-search-personal-dashboard-add'
+export const LISTS_STATUS = '#paperless-unified-search-personal-dashboard-status'
+
 // Saves the searches in the personal settings that the page shows, one per line, and
 // waits for the message that says what that means.
 export async function saveSearches(page, searches) {

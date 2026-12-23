@@ -6,8 +6,12 @@ declare(strict_types=1);
  * SPDX-FileCopyrightText: 2026 Dennis Otto
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * @var array{connectedServices: string, syntaxHelp: string, alwaysSearchAllowed: bool, alwaysSearch: bool, trusted: bool, saveUrl: string, alertsAllowed: bool, everyDocument: bool, terms: string, mostTerms: int, alertsUrl: string, dashboardSearchAllowed: bool, dashboardTerm: string, dashboardTitle: string, dashboardUrl: string, tags: list<string>} $_
+ * @var array{connectedServices: string, syntaxHelp: string, alwaysSearchAllowed: bool, alwaysSearch: bool, trusted: bool, saveUrl: string, alertsAllowed: bool, everyDocument: bool, terms: string, mostTerms: int, alertsUrl: string, dashboardSearchAllowed: bool, dashboardSearches: list<array{term: string, title: string}>, dashboardUrl: string, tags: list<string>} $_
  */
+
+use OCA\PaperlessUnifiedSearch\Model\DashboardSearch;
+use OCA\PaperlessUnifiedSearch\Service\DashboardSearches;
+use OCA\PaperlessUnifiedSearch\Service\SavedSearches;
 
 script('paperless_unified_search', 'personal');
 // The styles of the administration settings, whose classes this section shares.
@@ -88,26 +92,11 @@ $syntaxHelp = static function () use ($_, $l): void {
 	<?php } ?>
 
 	<?php if ($_['dashboardSearchAllowed']) { ?>
-		<h3><?php p($l->t('My Paperless search on the dashboard')); ?></h3>
+		<h3><?php p($l->t('My Paperless searches on the dashboard')); ?></h3>
 
 		<p id="paperless-unified-search-personal-dashboard-hint" class="settings-hint">
-			<?php p($l->t('A list on your dashboard with the documents that a search of yours finds and that you can open, the latest first, such as your unpaid bills. Save the search here, then add the list to your dashboard with “Customize”.')); ?>
-			<?php p($l->t('Your dashboard sends the search to the Paperless server of this Nextcloud whenever it shows the list, without “%s”.', [$_['connectedServices']])); ?>
-		</p>
-
-		<p>
-			<label for="paperless-unified-search-personal-dashboard-term">
-				<?php p($l->t('Search')); ?>
-			</label>
-			<input
-				id="paperless-unified-search-personal-dashboard-term"
-				type="text"
-				autocomplete="off"
-				spellcheck="false"
-				maxlength="<?php p((string)\OCA\PaperlessUnifiedSearch\Service\SavedSearches::LONGEST_TERM); ?>"
-				aria-describedby="paperless-unified-search-personal-dashboard-hint paperless-unified-search-personal-dashboard-term-hint"
-				placeholder="<?php p($l->t('tag:unpaid')); ?>"
-				value="<?php p($_['dashboardTerm']); ?>">
+			<?php p($l->t('Lists on your dashboard with the documents that searches of yours find and that you can open, the latest first, such as your unpaid bills. Save up to %s searches here, then add each list to your dashboard with “Customize”.', [(string)DashboardSearches::MOST])); ?>
+			<?php p($l->t('Your dashboard sends each search to the Paperless server of this Nextcloud whenever it shows its list, without “%s”.', [$_['connectedServices']])); ?>
 		</p>
 
 		<p id="paperless-unified-search-personal-dashboard-term-hint" class="settings-hint">
@@ -115,22 +104,54 @@ $syntaxHelp = static function () use ($_, $l): void {
 			<?php $syntaxHelp(); ?>
 		</p>
 
-		<p>
-			<label for="paperless-unified-search-personal-dashboard-title">
-				<?php p($l->t('Title of the list')); ?>
-			</label>
-			<input
-				id="paperless-unified-search-personal-dashboard-title"
-				type="text"
-				autocomplete="off"
-				maxlength="<?php p((string)\OCA\PaperlessUnifiedSearch\Model\DashboardSearch::LONGEST_TITLE); ?>"
-				placeholder="<?php p($l->t('My Paperless search')); ?>"
-				value="<?php p($_['dashboardTitle']); ?>">
-		</p>
+		<?php // Every list that a user can have is on the page, the unused ones hidden until personal.js shows them.
+		for ($number = 1; $number <= DashboardSearches::MOST; $number++) {
+			$list = 'paperless-unified-search-personal-dashboard-list-' . $number;
+			$search = $_['dashboardSearches'][$number - 1] ?? ['term' => '', 'title' => '']; ?>
+			<fieldset id="<?php p($list); ?>" class="paperless-unified-search-list"
+				<?php if ($number > max(1, count($_['dashboardSearches']))) {
+					print_unescaped('hidden');
+				} ?>>
+				<legend><?php p($l->t('List %s', [(string)$number])); ?></legend>
+				<p>
+					<label for="<?php p($list); ?>-term"><?php p($l->t('Search')); ?></label>
+					<input
+						id="<?php p($list); ?>-term"
+						type="text"
+						autocomplete="off"
+						spellcheck="false"
+						maxlength="<?php p((string)SavedSearches::LONGEST_TERM); ?>"
+						aria-describedby="paperless-unified-search-personal-dashboard-hint paperless-unified-search-personal-dashboard-term-hint"
+						placeholder="<?php p($l->t('tag:unpaid')); ?>"
+						value="<?php p($search['term']); ?>">
+				</p>
+				<p>
+					<label for="<?php p($list); ?>-title"><?php p($l->t('Title of the list')); ?></label>
+					<input
+						id="<?php p($list); ?>-title"
+						type="text"
+						autocomplete="off"
+						maxlength="<?php p((string)DashboardSearch::LONGEST_TITLE); ?>"
+						placeholder="<?php p($l->t('My Paperless search') . ($number === 1 ? '' : ' ' . $number)); ?>"
+						value="<?php p($search['title']); ?>">
+				</p>
+				<p id="<?php p($list); ?>-finds" class="settings-hint" aria-live="polite"></p>
+				<button id="<?php p($list); ?>-remove" type="button" <?php if (count($_['dashboardSearches']) < 2) {
+					print_unescaped('hidden');
+				} ?>>
+					<?php p($l->t('Remove this list')); ?>
+				</button>
+			</fieldset>
+		<?php } ?>
 
 		<div class="paperless-unified-search-actions">
 			<button id="paperless-unified-search-personal-dashboard-save" type="button" class="primary">
 				<?php p($l->t('Save')); ?>
+			</button>
+			<button id="paperless-unified-search-personal-dashboard-add" type="button" <?php if (count($_['dashboardSearches']) >= DashboardSearches::MOST) {
+				print_unescaped('hidden');
+			} ?>>
+				<?php p($l->t('Add a list')); ?>
 			</button>
 		</div>
 

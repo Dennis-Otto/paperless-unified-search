@@ -34,8 +34,8 @@ The section shows once Paperless is connected with an archive account. Administr
 Pick a span in the date filter of Nextcloud's search, such as **Last 30 days**, **This year** or a custom range, and the Paperless results show only documents whose date in Paperless lies within it, the date that Paperless shows for the document, not the day it was added or synchronized. The span counts in whole days in your timezone: *Last 30 days* picked in Berlin on September 30 finds the documents dated September 1 to September 30. Paperless filters the documents itself, so a narrow span still finds the matching documents further down the ranking, and the results stay in Nextcloud's filtered list instead of *Partial matches*.
 
 <figure markdown="span">
-  ![The section Paperless of the personal settings of Jamie: at its top the tags whose documents Jamie may find, below them Always search my Paperless documents, selected and saved, Notify me about new documents with two saved searches, and My Paperless search on the dashboard with the search tag:unpaid](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/13-personal-settings.png#only-light)
-  ![The section Paperless of the personal settings of Jamie: at its top the tags whose documents Jamie may find, below them Always search my Paperless documents, selected and saved, Notify me about new documents with two saved searches, and My Paperless search on the dashboard with the search tag:unpaid](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/13-personal-settings-dark.png#only-dark)
+  ![The section Paperless of the personal settings of Jamie: at its top the tags whose documents Jamie may find, below them Always search my Paperless documents, selected and saved, Notify me about new documents with two saved searches, and My Paperless searches on the dashboard with the lists Unpaid bills for tag:unpaid and Tax 2026](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/13-personal-settings.png#only-light)
+  ![The section Paperless of the personal settings of Jamie: at its top the tags whose documents Jamie may find, below them Always search my Paperless documents, selected and saved, Notify me about new documents with two saved searches, and My Paperless searches on the dashboard with the lists Unpaid bills for tag:unpaid and Tax 2026](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/13-personal-settings-dark.png#only-dark)
   <figcaption>The section Paperless of the personal settings</figcaption>
 </figure>
 
@@ -85,7 +85,7 @@ The picker searches through the same provider as Nextcloud's search, so it lists
 
 ### Links to documents in Paperless
 
-People with an account in Paperless pass on the address of a document from their browser, such as `https://paperless.example.com/documents/412/details`, which nobody else can open. Once your administrator [names the address of Paperless](configure.md#links-to-documents-in-paperless), the preview of such a link shows the file in Nextcloud. Talk shows it by itself, below the message. In Text, and so in Notes, Collectives and the descriptions of Deck, click the link to see its preview, or choose **Show link preview** in the menu **⋮** there, for a link on a line of its own, and the preview stays in the text:
+People with an account in Paperless pass on the address of a document from their browser, such as `https://paperless.example.com/documents/412/details`, which nobody else can open, or a QR code on a paper leads there by its archive serial number, as `https://paperless.example.com/asn/1287`. Once your administrator [names the address of Paperless](configure.md#links-to-documents-in-paperless), the preview of such a link shows the file in Nextcloud. Talk shows it by itself, below the message. In Text, and so in Notes, Collectives and the descriptions of Deck, click the link to see its preview, or choose **Show link preview** in the menu **⋮** there, for a link on a line of its own, and the preview stays in the text:
 
 <figure markdown="span">
   ![A link to a document in Paperless in a note of Text, and below it its preview: the electricity invoice with its date, its correspondent and its type, and the address of its file in Nextcloud](images/link-preview.png#only-light)
@@ -107,7 +107,7 @@ Open the details of a document's file in Files, with **Details** in its menu, an
   <figcaption>The electricity invoice in Files, and what Paperless knows about it</figcaption>
 </figure>
 
-- **More, where your administrator lets it:** the tab can also show every tag of the document in its color, its archive serial number and its custom fields, such as an amount, a due date or links to other documents, of which you see those whose files you can open, and a link that opens the document in Paperless, for people with an account there. [The tab in the sidebar of Files](configure.md#the-tab-in-the-sidebar-of-files) says how.
+- **More, where your administrator lets it:** the tab can also show every tag of the document in its color, its archive serial number and its custom fields, such as an amount, a due date or links to other documents, of which you see those whose files you can open, its notes with their authors and dates, and a link that opens the document in Paperless, for people with an account there. [The tab in the sidebar of Files](configure.md#the-tab-in-the-sidebar-of-files) says how.
 - **For the files of the archive:** the tab comes with every file whose name has a number such as `[P412]`, but only a file that the search counts shows its document. For any other one, such as a file that somebody only gave such a name, the tab says that it stands for no document that you can see, whether Paperless has one with that number or not.
 - **Paperless isn't asked before you open the tab.** While it can't be reached, the tab says so and offers another try.
 
@@ -137,8 +137,10 @@ Add **New in Paperless** to your dashboard with **Customize** at the end of the 
 
 Keep a list in view, such as your unpaid bills: under **Personal settings → Paperless**, enter a search in the [syntax of Paperless](#search-like-in-paperless), such as `tag:unpaid`, and a title for the list, such as *Unpaid bills*, and save them. Then add the list to your dashboard with **Customize**, where it has the name **My Paperless search** until you give it one.
 
+**Add a list** gives you another one, such as *New in the inbox* beside *Unpaid bills*, up to five. Each comes to the dashboard with **Customize** as well, once you saved it; **Remove this list** takes it away with the next save. After a save, the settings name below each list the first documents that it finds.
+
 - **What it lists.** The documents that the search finds and that you can open, by the same rule as in the search, those with the latest date first. A tag that goes in Paperless takes the document off the list, which looks again every five minutes while the dashboard stays open.
-- **What goes to Paperless.** Your dashboard sends the search to the Paperless server of your Nextcloud whenever it shows the list, without the switch **Search connected services**, and at most once a minute for all users with the same search, given a memory cache.
+- **What goes to Paperless.** Your dashboard sends each search to the Paperless server of your Nextcloud whenever it shows its list, without the switch **Search connected services**, and at most once a minute for all users with the same search, given a memory cache.
 - **When it is empty,** it says why: the search finds no document that you can open, Paperless can't be reached or can't read the search, or the files in Nextcloud don't answer.
 - **Only where administrators allow it,** with **Let users include Paperless in all their searches**, which is on by default.
 

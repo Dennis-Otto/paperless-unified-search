@@ -17,6 +17,7 @@
 import { chromium } from 'playwright-core'
 import { THEMES, seriousViolations } from './axe.mjs'
 import {
+	ADD_LIST,
 	ALWAYS_SEARCH,
 	ALWAYS_SEARCH_SAVED,
 	CONNECTED_ACCOUNTS,
@@ -301,13 +302,15 @@ const PAGES = [
 	},
 	{
 		// On a phone, the checkbox stays in front of its label and the section within
-		// the width of the screen.
+		// the width of the screen, also with a second list for the dashboard.
 		name: 'personal settings on a phone',
 		path: PERSONAL,
 		scope: PERSONAL_SCOPE,
 		size: PHONE,
 		async prepare(page) {
 			await expectCheckboxes(page, PERSONAL_SCOPE, PHONE.name)
+			await page.locator(ADD_LIST).click()
+			await page.locator(PERSONAL_SCOPE).getByRole('group', { name: 'List 2', exact: true }).waitFor()
 			const overflow = await page.locator(PERSONAL_SCOPE).evaluate((root) => root.scrollWidth - root.clientWidth)
 			expectEqual(overflow <= 0, true, `Personal settings within the width of a phone, ${overflow} pixels wider than it`)
 		},

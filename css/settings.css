@@ -135,6 +135,32 @@
 	margin: 4px 0 0;
 }
 
+/* A list of the dashboard in the personal settings, in a frame of its own with its fields. */
+.paperless-unified-search-list {
+	border: 1px solid var(--color-border-dark, #dbdbdb);
+	border-radius: var(--border-radius-container, 12px);
+	margin: 16px 0;
+	min-width: 0;
+	padding: 8px 16px 16px;
+}
+
+.paperless-unified-search-list[hidden] {
+	display: none;
+}
+
+.paperless-unified-search-list legend {
+	font-weight: 600;
+	padding: 0 6px;
+}
+
+.paperless-unified-search-list p {
+	margin: 0 0 12px;
+}
+
+.paperless-unified-search-list p:empty {
+	display: none;
+}
+
 /*
  * The set-up of the search account, below the token: a box that opens with its summary,
  * which looks like a link and is as easy to hit as a button. A line at its start marks

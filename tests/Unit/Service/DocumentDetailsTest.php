@@ -109,6 +109,33 @@ final class DocumentDetailsTest extends TestCase {
 	}
 
 	/**
+	 * The notes are a choice of their own, beside the one for everything else, and Paperless is
+	 * asked for them only then. Whoever can open the file reads them, and nobody else learns of
+	 * them, by a file that they gave the name of the document or in the preview of a link.
+	 */
+	public function testTheNotesShowOnceTheAdministratorsChooseThemToWhoeverCanOpenTheFile(): void {
+		$file = $this->file('/jamie/files/Paperless/Invoice [P412].pdf');
+		$this->settings[AppConstants::APP_ID . '.document_tab_complete'] = true;
+		self::assertArrayNotHasKey('notes', $this->tab($file)['document']);
+		self::assertStringNotContainsString('notes', $this->asked()['documents']['fields']);
+
+		$this->settings[AppConstants::APP_ID . '.document_tab_complete'] = false;
+		$this->settings[AppConstants::APP_ID . '.document_tab_notes'] = true;
+		$this->requests = [];
+		$document = $this->tab($file)['document'];
+		self::assertSame('id,title,created,correspondent,document_type,tags,owner,notes', $this->asked()['documents']['fields']);
+		self::assertSame(['id', 'title', 'created', 'correspondent', 'documentType', 'link', 'notes'], array_keys($document));
+		self::assertSame([
+			['text' => "Paid,\nby transfer.", 'author' => 'jamie', 'created' => '2 September 2026'],
+			['text' => 'Ask about the meter.', 'author' => 'Sam Example', 'created' => '14 August 2026'],
+		], $document['notes']);
+
+		$renamed = $this->file('/sam/files/My notes [P412].pdf', 'sam');
+		self::assertSame(['state' => 'none'], $this->details()->of($this->user('sam'), $renamed->getId()));
+		self::assertStringNotContainsString('transfer', serialize($this->details()->ofDocument($this->user('jamie'), 412)[0] ?? null));
+	}
+
+	/**
 	 * @return array<string, array{array<string, mixed>, array<string, mixed>}>
 	 */
 	public static function sparseDocuments(): array {
@@ -398,6 +425,58 @@ final class DocumentDetailsTest extends TestCase {
 	}
 
 	/**
+	 * A link by the archive serial number shows the same as one by the ID, to the same users.
+	 */
+	public function testALinkByTheArchiveSerialNumberShowsTheSame(): void {
+		$file = $this->file('/jamie/files/Paperless/Invoice [P412].pdf');
+
+		$shown = $this->details()->ofArchiveNumber($this->user('jamie'), 1287);
+		self::assertSame(['archive_serial_number' => 1287, 'page' => 1, 'page_size' => 1, 'fields' => 'id,title,created,correspondent,document_type,tags,owner,archive_serial_number'], $this->asked()['documents']);
+		self::assertSame($file, $shown[1] ?? null);
+		self::assertSame($this->details()->ofDocument($this->user('jamie'), 412), $shown);
+	}
+
+	/**
+	 * Only Paperless knows which document has a number, so everybody's link asks it. Whoever
+	 * can't open a file of the document gets the same answer after the same steps as for a
+	 * number that no document has: one request, and one search of their files. A file of their
+	 * own with the marker of the document, or with the ID that stands for none, is no help.
+	 */
+	public function testAnArchiveSerialNumberRevealsNothingToWhoeverCanNotOpenAFile(): void {
+		$this->file('/jamie/files/Paperless/Invoice [P412].pdf');
+		$this->file('/sam/files/My notes [P412].pdf', 'sam');
+		$this->file('/sam/files/My notes [P' . PHP_INT_MAX . '].pdf');
+		$steps = [];
+		foreach ([1287, 1288] as $number) {
+			$this->requests = $this->searches = [];
+			self::assertNull($this->details()->ofArchiveNumber($this->user('sam'), $number));
+			$steps[] = [array_keys($this->asked()), count($this->requests), count($this->searches)];
+		}
+
+		self::assertSame([['documents'], 1, 1], $steps[0]);
+		self::assertSame($steps[0], $steps[1]);
+	}
+
+	/**
+	 * The owners and the tags decide about it as about any document.
+	 */
+	public function testAnArchiveSerialNumberFollowsTheOwnersAndTheTags(): void {
+		$this->settings['paperless_sync.target_user'] = 'archive';
+		$this->settings['paperless_sync.ownership'] = 'per-user';
+		$shared = $this->file('/jamie/files/From sam/Invoice [P412].pdf', 'sam');
+		self::assertSame($shared, $this->details()->ofArchiveNumber($this->user('jamie'), 1287)[1] ?? null);
+
+		// jamie may see only the documents with the tag Robin, which the second one lacks, each
+		// by the copy of their own.
+		$this->file('/jamie/files/Archive/Invoice [P412].pdf', 'jamie');
+		$this->settings['paperless_sync.user_tags'] = 'jamie = robin';
+		$this->archive[] = ['id' => 413, 'title' => 'Tax notice', 'tags' => [2], 'archive_serial_number' => 1290];
+		$this->file('/jamie/files/Archive/Tax notice [P413].pdf', 'jamie');
+		self::assertNull($this->details()->ofArchiveNumber($this->user('jamie'), 1290));
+		self::assertNotNull($this->details()->ofArchiveNumber($this->user('jamie'), 1287));
+	}
+
+	/**
 	 * A Paperless without an answer gives no preview, and the next links don't wait for it.
 	 */
 	public function testALinkShowsNothingWhilePaperlessIsAwayOrNotSetUp(): void {
@@ -406,10 +485,14 @@ final class DocumentDetailsTest extends TestCase {
 
 		self::assertNull($this->details()->ofDocument($this->user('jamie'), 412));
 		self::assertNull($this->details()->ofDocument($this->user('jamie'), 412));
+		self::assertNull($this->details()->ofArchiveNumber($this->user('jamie'), 1287));
 		self::assertCount(1, $this->requests);
 
 		$this->settings[AppConstants::APP_ID . '.archive_owner'] = '';
 		self::assertNull($this->details()->ofDocument($this->user('jamie'), 412));
+		$this->cache->clear();
+		self::assertNull($this->details()->ofArchiveNumber($this->user('jamie'), 1287));
+		self::assertCount(1, $this->requests);
 	}
 
 	/**

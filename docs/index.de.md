@@ -69,7 +69,7 @@ Nextcloud 33 bis 35 mit Paperless-ngx 2.16 oder neuer, 3.x eingeschlossen: [Was 
 
     ---
 
-    Das Dashboard listet die Dokumente, die Paperless zuletzt hinzugefügt hat und die du öffnen kannst, und die einer eigenen Suche, etwa deine unbezahlten Rechnungen, und eine Benachrichtigung sagt dir, welche davon deine gespeicherten Suchen finden. [Wie](usage.de.md#auf-dem-dashboard)
+    Das Dashboard listet die Dokumente, die Paperless zuletzt hinzugefügt hat und die du öffnen kannst, und die eigener Suchen, etwa deine unbezahlten Rechnungen, und eine Benachrichtigung sagt dir, welche davon deine gespeicherten Suchen finden. [Wie](usage.de.md#auf-dem-dashboard)
 
 - :material-toggle-switch-outline:{ .lg .middle } **Suchbegriffe unter Kontrolle**
 

@@ -13,7 +13,7 @@ Was Paperless Unified Search in den nächsten zwölf Monaten vorhat, bis Oktober
 Die App tut, wofür sie gebaut wurde:
 
 - **Die Volltextsuche von Paperless-ngx in der Suche von Nextcloud,** eingegrenzt durch ihren Datumsfilter, mit Treffern, die die Vorschau, das Datum, den Korrespondenten, den Typ und die Tags jedes Dokuments zeigen und seine synchronisierte Datei öffnen.
-- **Dieselben Dokumente dort, wo gearbeitet wird:** im Smart Picker von Talk, Text, Deck und Mail, in der Seitenleiste einer Datei in Dateien, mit dem Weg zu ähnlichen, hinter einem Link nach Paperless, den jemand weitergibt, auf dem Dashboard, die neuesten und die einer eigenen Suche, und in Benachrichtigungen über neue Dokumente.
+- **Dieselben Dokumente dort, wo gearbeitet wird:** im Smart Picker von Talk, Text, Deck und Mail, in der Seitenleiste einer Datei in Dateien, mit dem Weg zu ähnlichen, hinter einem Link nach Paperless, den jemand weitergibt, auf dem Dashboard, die neuesten und die eigener Suchen, und in Benachrichtigungen über neue Dokumente.
 - **Hilfe für Administratoren:** die Einrichtung mit einem Klick oder mit occ, ein Test der Verbindung, der nennt, was zu korrigieren ist, und **Suche ausprobieren**, das zeigt, warum ein Dokument einem Benutzer verborgen bleibt.
 - **Eine Demo mit einem Befehl,** eine Dokumentation auf Englisch und Deutsch und eine App, die sieben Sprachen spricht.
 

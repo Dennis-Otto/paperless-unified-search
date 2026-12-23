@@ -194,6 +194,7 @@ final class SettingsTemplateTest extends TestCase {
 			'paperless-unified-search-always-search' => ['paperless-unified-search-always-search-hint'],
 			'paperless-unified-search-document-tab' => ['paperless-unified-search-document-tab-hint'],
 			'paperless-unified-search-document-tab-complete' => ['paperless-unified-search-document-tab-complete-hint'],
+			'paperless-unified-search-document-tab-notes' => ['paperless-unified-search-document-tab-notes-hint'],
 			'paperless-unified-search-public-url' => ['paperless-unified-search-public-url-error', 'paperless-unified-search-public-url-hint'],
 			'paperless-unified-search-link-group' => ['paperless-unified-search-link-group-error', 'paperless-unified-search-link-group-hint'],
 			'paperless-unified-search-try-term' => ['paperless-unified-search-try-hint'],
@@ -217,11 +218,14 @@ final class SettingsTemplateTest extends TestCase {
 		$hint = $this->text($this->element($page, 'paperless-unified-search-document-tab-complete-hint'));
 		self::assertStringContainsString('Everybody who can open the file then sees them', $hint);
 		self::assertStringContainsString('needs the permission View for Custom Fields in Paperless', $hint);
+		self::assertFalse($this->element($page, 'paperless-unified-search-document-tab-notes')->hasAttribute('checked'));
+		self::assertStringContainsString('Everybody who can open the file then reads them', $this->text($this->element($page, 'paperless-unified-search-document-tab-notes-hint')));
 		self::assertSame('', $this->element($page, 'paperless-unified-search-public-url')->getAttribute('value'));
 
-		[, $page] = $this->render(new PublicConfig(self::STORED, true, false, documentTab: new DocumentTab(false, true, 'https://paperless.example.com', 'office')));
+		[, $page] = $this->render(new PublicConfig(self::STORED, true, false, documentTab: new DocumentTab(false, true, 'https://paperless.example.com', 'office', true)));
 		self::assertFalse($this->element($page, 'paperless-unified-search-document-tab')->hasAttribute('checked'));
 		self::assertTrue($this->element($page, 'paperless-unified-search-document-tab-complete')->hasAttribute('checked'));
+		self::assertTrue($this->element($page, 'paperless-unified-search-document-tab-notes')->hasAttribute('checked'));
 		self::assertSame('https://paperless.example.com', $this->element($page, 'paperless-unified-search-public-url')->getAttribute('value'));
 		self::assertSame('office', $this->element($page, 'paperless-unified-search-link-group')->getAttribute('value'));
 	}

@@ -11,8 +11,8 @@ namespace OCA\PaperlessUnifiedSearch\Model;
 
 /**
  * What the administrators chose for the tab Paperless in the sidebar of Files: whether it
- * shows at all, whether it shows more of a document than a result of the search does, and
- * where its link to Paperless leads and who gets it.
+ * shows at all, whether it shows more of a document than a result of the search does, whether
+ * it shows its notes, and where its link to Paperless leads and who gets it.
  */
 final class DocumentTab {
 	/**
@@ -23,12 +23,16 @@ final class DocumentTab {
 	 *                          slash at its end, '' for no link; a pasted link to a document
 	 *                          below it shows the file of the document
 	 * @param string $linkGroup the ID of the group whose members get the link, '' for every user
+	 * @param bool $notes whether it shows the notes of the document, which people write for
+	 *                    those with an account in Paperless: a choice of its own, so that none
+	 *                    shows because of an earlier one
 	 */
 	public function __construct(
 		public readonly bool $shown = true,
 		public readonly bool $complete = false,
 		public readonly string $publicUrl = '',
 		public readonly string $linkGroup = '',
+		public readonly bool $notes = false,
 	) {
 	}
 

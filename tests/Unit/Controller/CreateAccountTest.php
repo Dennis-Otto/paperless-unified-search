@@ -93,6 +93,7 @@ final class CreateAccountTest extends TestCase {
 			'perUserArchives' => false,
 			'documentTab' => true,
 			'documentTabComplete' => false,
+			'documentTabNotes' => false,
 			'publicUrl' => '',
 			'linkGroup' => '',
 			'searchAccount' => ['username' => 'nextcloud-search', 'workflow' => true, 'documents' => 2, 'names' => 1],

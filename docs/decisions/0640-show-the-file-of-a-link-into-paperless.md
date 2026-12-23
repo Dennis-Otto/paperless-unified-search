@@ -4,7 +4,7 @@ description: "Why a link to a document in Paperless shows its file in Nextcloud 
 
 # Show the file of a link into Paperless, and nothing to whoever can't open it
 
-- Status: accepted
+- Status: accepted, amended by [0641](0641-the-same-rule-for-numbers-notes-and-further-lists.md)
 - Date: 2026-12-23
 
 ## Context

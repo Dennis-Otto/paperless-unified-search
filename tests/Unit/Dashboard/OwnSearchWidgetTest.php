@@ -11,7 +11,12 @@ namespace OCA\PaperlessUnifiedSearch\Tests\Unit\Dashboard;
 
 use DateTimeImmutable;
 use OCA\PaperlessUnifiedSearch\AppInfo\AppConstants;
+use OCA\PaperlessUnifiedSearch\Dashboard\FifthSearchWidget;
+use OCA\PaperlessUnifiedSearch\Dashboard\FourthSearchWidget;
 use OCA\PaperlessUnifiedSearch\Dashboard\OwnSearchWidget;
+use OCA\PaperlessUnifiedSearch\Dashboard\SearchListWidget;
+use OCA\PaperlessUnifiedSearch\Dashboard\SecondSearchWidget;
+use OCA\PaperlessUnifiedSearch\Dashboard\ThirdSearchWidget;
 use OCA\PaperlessUnifiedSearch\Service\DashboardSearches;
 use OCA\PaperlessUnifiedSearch\Service\RecentDocuments;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Accounts;
@@ -93,6 +98,49 @@ final class OwnSearchWidgetTest extends TestCase {
 
 		$this->preferences = [];
 		self::assertSame('My Paperless search', $this->widget($this->paperless())->getTitle());
+	}
+
+	/**
+	 * The dashboard offers a further list once its user saved a search for it, and to nobody
+	 * else; the lists keep the order of the searches.
+	 */
+	public function testAFurtherListIsOfferedToWhomeverSavedASearchForIt(): void {
+		$lists = [OwnSearchWidget::class, SecondSearchWidget::class, ThirdSearchWidget::class, FourthSearchWidget::class, FifthSearchWidget::class];
+		self::assertCount(DashboardSearches::MOST, $lists);
+		$this->preferences[self::SEARCH] += ['more' => [['term' => 'tag:inbox', 'title' => 'New'], ['term' => 'tax']]];
+
+		$shown = [];
+		foreach ($lists as $class) {
+			$widget = $this->widget($this->paperless(), class: $class);
+			$shown[] = [$widget->getId(), $widget->getTitle(), $widget->getOrder(), $widget->isEnabled(), $widget->getWidgetButtons('jamie')[0]->getText()];
+			self::assertSame($class === OwnSearchWidget::class, $this->widget($this->paperless(), userId: 'dennis', class: $class)->isEnabled());
+		}
+		self::assertSame([
+			['paperless_unified_search-search', 'Unpaid bills', 31, true, 'Change the search'],
+			['paperless_unified_search-search-2', 'New', 32, true, 'Change the search'],
+			['paperless_unified_search-search-3', 'My Paperless search 3', 33, true, 'Change the search'],
+			['paperless_unified_search-search-4', 'My Paperless search 4', 34, false, 'Choose a search'],
+			['paperless_unified_search-search-5', 'My Paperless search 5', 35, false, 'Choose a search'],
+		], $shown);
+
+		$this->settings[AppConstants::APP_ID . '.personal_always_search'] = false;
+		self::assertFalse($this->widget($this->paperless(), class: SecondSearchWidget::class)->isEnabled());
+	}
+
+	/**
+	 * A further list asks for its own search, and shows each user only the documents whose file
+	 * they can open, as the first one does.
+	 */
+	public function testAFurtherListFollowsTheRulesOfTheSearch(): void {
+		$this->preferences[self::SEARCH] += ['more' => [['term' => 'tag:inbox', 'title' => 'New']]];
+		$this->preferences['dennis.' . AppConstants::APP_ID . '.dashboard_search'] = ['term' => 'tax', 'more' => [['term' => 'tag:inbox']]];
+		$this->file('/dennis/files/Not shared [P389].pdf');
+		$client = $this->paperless($this->documents([['id' => 412, 'title' => 'One'], ['id' => 389, 'title' => 'Two'], ['id' => 999, 'title' => 'Three']]));
+
+		self::assertSame(['One'], $this->titles($this->widget($client, class: SecondSearchWidget::class)));
+		self::assertSame(['Two'], $this->titles($this->widget($client, class: SecondSearchWidget::class), 'dennis'));
+		self::assertSame(['tag:inbox'], array_map(static fn (array $request): ?string => $request[1]['query']['query'] ?? null, $this->requests));
+		self::assertSame([], $this->titles($this->widget($this->paperless(), class: ThirdSearchWidget::class)));
 	}
 
 	/**
@@ -219,6 +267,7 @@ final class OwnSearchWidgetTest extends TestCase {
 		$this->file('/jamie/files/Paperless/Two [P413].pdf');
 
 		self::assertSame(['One', 'Two'], $this->titles($this->widget($this->paperless($this->page($both, true))), limit: 2));
+		self::assertCount(1, $this->requests);
 		self::assertSame(['One'], $this->titles($this->widget($this->paperless()), limit: 1));
 		self::assertSame(['One'], $this->titles($this->widget($this->paperless()), limit: 0));
 
@@ -231,6 +280,25 @@ final class OwnSearchWidgetTest extends TestCase {
 
 		self::assertSame([], $this->titles($this->widget($this->paperless($others, $others), clock: $this->slowClock(3))));
 		self::assertCount(2, $this->requests);
+
+		$this->cache->clear();
+		$this->requests = [];
+		self::assertSame([], $this->titles($this->widget($this->paperless($others), clock: $this->slowClock(5))));
+		self::assertCount(1, $this->requests);
+	}
+
+	/**
+	 * A client that names no number gets seven, as Nextcloud's own widgets show.
+	 */
+	public function testShowsSevenDocumentsUnlessAskedForMore(): void {
+		$documents = [];
+		foreach (range(501, 509) as $id) {
+			$this->file("/jamie/files/Paperless/Bill [P{$id}].pdf");
+			$documents[] = ['id' => $id, 'title' => 'Bill ' . $id];
+		}
+
+		self::assertCount(7, $this->widget($this->paperless($this->documents($documents)))->getItemsV2('jamie')->getItems());
+		self::assertCount(9, $this->widget($this->paperless())->getItemsV2('jamie', null, 9)->getItems());
 	}
 
 	/**
@@ -292,11 +360,11 @@ final class OwnSearchWidgetTest extends TestCase {
 		$logged = [];
 		$logger = $this->createStub(LoggerInterface::class);
 		$logger->method('warning')->willReturnCallback(static function (string $text, array $context) use (&$logged): void {
-			$logged[] = [$text, $context['errorType'] ?? null];
+			$logged[] = [$text, $context];
 		});
 
 		self::assertSame($message, $this->widget($this->paperless($this->documents(self::DOCUMENTS)), root: $root, logger: $logger)->getItemsV2('jamie')->getEmptyContentMessage());
-		self::assertSame([['The dashboard could not show the Paperless documents of a search ({errorType})', RuntimeException::class]], $logged);
+		self::assertSame([['The dashboard could not show the Paperless documents of a search ({errorType})', ['app' => AppConstants::APP_ID, 'errorType' => RuntimeException::class]]], $logged);
 
 		// A single file that fails to answer costs its item, and an empty list says why.
 		$file = $this->createStub(File::class);
@@ -326,7 +394,7 @@ final class OwnSearchWidgetTest extends TestCase {
 	/**
 	 * @return list<string>
 	 */
-	private function titles(OwnSearchWidget $widget, string $userId = 'jamie', int $limit = 7): array {
+	private function titles(SearchListWidget $widget, string $userId = 'jamie', int $limit = 7): array {
 		return array_column($widget->getItemsV2($userId, null, $limit)->jsonSerialize()['items'], 'title');
 	}
 
@@ -353,13 +421,16 @@ final class OwnSearchWidgetTest extends TestCase {
 		return $clock;
 	}
 
-	private function widget(IClient $client, ?LoggerInterface $logger = null, ?IRootFolder $root = null, ?ITimeFactory $clock = null, ?string $userId = 'jamie'): OwnSearchWidget {
+	/**
+	 * @param class-string<SearchListWidget> $class
+	 */
+	private function widget(IClient $client, ?LoggerInterface $logger = null, ?IRootFolder $root = null, ?ITimeFactory $clock = null, ?string $userId = 'jamie', string $class = OwnSearchWidget::class): SearchListWidget {
 		$accounts = $this->accounts('archive', 'jamie', 'dennis');
 		$configService = $this->configService($accounts);
 		$paperlessApi = $this->paperlessApi($configService, $client);
 		$logger ??= $this->createStub(LoggerInterface::class);
 
-		return new OwnSearchWidget(
+		return new $class(
 			$this->widgetTexts(),
 			$this->widgetUrls(),
 			$accounts,

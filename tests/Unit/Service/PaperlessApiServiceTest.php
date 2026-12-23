@@ -772,7 +772,9 @@ final class PaperlessApiServiceTest extends TestCase {
 			'operators in small letters' => ['man not machine', self::PAPERLESS_3, true],
 			'nothing' => [' ', self::PAPERLESS_3, false],
 			'two letters' => ['Dr', self::PAPERLESS_3, false],
+			'a word of three letters' => ['tax', self::PAPERLESS_3, true],
 			'short words alone' => ['am 14', self::PAPERLESS_3, false],
+			'two letters of two bytes each' => ['äö', self::PAPERLESS_3, false],
 			'one letter beside a word' => ['Plan B', self::PAPERLESS_3, false],
 			'a field' => ['Rechnung tag:unpaid', self::PAPERLESS_3, false],
 			'a wildcard' => ['zahn*', self::PAPERLESS_3, false],
@@ -2493,6 +2495,64 @@ final class PaperlessApiServiceTest extends TestCase {
 	/**
 	 * The rejection of a search that Paperless refused.
 	 */
+	/**
+	 * The documents of the tab in the sidebar of Files and of the previews of links, each as
+	 * the request for it, what of an answer counts, and what an ID that no document can have
+	 * costs: nothing.
+	 */
+	public function testAsksForTheDocumentsOfTheTabAndOfLinks(): void {
+		$queries = [];
+		$client = $this->createStub(IClient::class);
+		// Other documents than those asked for, as of a Paperless that ignores a filter.
+		$client->method('get')->willReturnCallback(function (string $url, array $options) use (&$queries): IResponse {
+			$queries[] = $options['query'];
+
+			return $this->response(200, '{"count":3,"next":null,"results":[{"id":5,"archive_serial_number":12},{"id":"412","archive_serial_number":1287},{"id":412,"archive_serial_number":1287}]}');
+		});
+		$service = $this->service($client);
+		$invoice = ['id' => 412, 'archive_serial_number' => 1287];
+
+		self::assertSame($invoice, $service->findDocument(412, false, true));
+		self::assertNull($service->findDocument(2147483647, true, false));
+		self::assertNull($service->findDocument(2147483648, true, true));
+		self::assertSame([412 => $invoice], $service->findLinkedDocuments([412, 413]));
+		self::assertSame([412 => $invoice], $service->findDocumentByArchiveNumber(1287));
+		self::assertSame([], $service->findDocumentByArchiveNumber(1288));
+		self::assertSame([
+			['id__in' => '412', 'page' => 1, 'page_size' => 1, 'fields' => 'id,title,created,correspondent,document_type,tags,owner,notes'],
+			['id__in' => '2147483647', 'page' => 1, 'page_size' => 1, 'fields' => 'id,title,created,correspondent,document_type,tags,owner,archive_serial_number,custom_fields'],
+			['id__in' => '412,413', 'page' => 1, 'page_size' => 2, 'fields' => 'id,title,owner,tags'],
+			['archive_serial_number' => 1287, 'page' => 1, 'page_size' => 1, 'fields' => 'id,title,created,correspondent,document_type,tags,owner,archive_serial_number'],
+			['archive_serial_number' => 1288, 'page' => 1, 'page_size' => 1, 'fields' => 'id,title,created,correspondent,document_type,tags,owner,archive_serial_number'],
+		], $queries);
+	}
+
+	/**
+	 * A user waits for each of them, so none is asked for a second time.
+	 */
+	public function testTheDocumentsOfTheTabAndOfLinksGetOneTry(): void {
+		$requests = 0;
+		$client = $this->createStub(IClient::class);
+		$client->method('get')->willReturnCallback(static function () use (&$requests): never {
+			$requests++;
+			throw new RuntimeException('cURL error 7: Failed to connect');
+		});
+		$service = $this->service($client);
+
+		foreach ([
+			static fn (): ?array => $service->findDocument(412, true, true),
+			static fn (): array => $service->findLinkedDocuments([412]),
+			static fn (): array => $service->findDocumentByArchiveNumber(1287),
+		] as $place => $question) {
+			try {
+				$question();
+				self::fail('The request got an answer.');
+			} catch (RuntimeException) {
+				self::assertSame($place + 1, $requests);
+			}
+		}
+	}
+
 	private function rejectedSearch(IClient $client, string $term, int $page = 1): PaperlessQueryRejected {
 		try {
 			$this->service($client)->searchDocuments($term, $page, 25);

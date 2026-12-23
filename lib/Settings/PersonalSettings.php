@@ -26,7 +26,7 @@ use OCP\Settings\ISettings;
 
 /**
  * The section Paperless of the personal settings: the choice of a user to include Paperless
- * in every search of their own, without the switch Search connected services, the search
+ * in every search of their own, without the switch Search connected services, the searches
  * whose documents their dashboard lists, and what they want to be notified about, each as far
  * as the administrators let users choose it; and for
  * a user whom Paperless Sync lets see only the documents with some tags (decision 0015), which
@@ -49,7 +49,7 @@ final class PersonalSettings implements ISettings {
 	public function getForm(): TemplateResponse {
 		$userId = $this->userSession->getUser()?->getUID();
 		$alerts = $userId !== null ? $this->savedSearches->of($userId) : new AlertChoice();
-		$dashboard = $userId !== null ? $this->dashboardSearches->of($userId) : new DashboardSearch();
+		$dashboard = $userId !== null ? $this->dashboardSearches->of($userId) : [];
 		$tags = $userId !== null ? $this->tagsOf($userId) : [];
 
 		return new TemplateResponse(AppConstants::APP_ID, 'personal', [
@@ -66,9 +66,8 @@ final class PersonalSettings implements ISettings {
 			'mostTerms' => SavedSearches::MOST_TERMS,
 			'alertsUrl' => $this->urlGenerator->linkToRoute(AppConstants::APP_ID . '.personalSettings.saveAlerts'),
 			'dashboardSearchAllowed' => $this->dashboardSearches->areAllowed(),
-			'dashboardTerm' => $dashboard->term,
-			'dashboardTitle' => $dashboard->title,
-			'dashboardUrl' => $this->urlGenerator->linkToRoute(AppConstants::APP_ID . '.personalSettings.saveDashboardSearch'),
+			'dashboardSearches' => array_map(static fn (DashboardSearch $search): array => $search->jsonSerialize(), $dashboard),
+			'dashboardUrl' => $this->urlGenerator->linkToRoute(AppConstants::APP_ID . '.personalSettings.saveDashboardSearches'),
 			'tags' => $tags,
 		]);
 	}

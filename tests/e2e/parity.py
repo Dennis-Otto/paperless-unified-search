@@ -36,6 +36,8 @@ import mock_server
 DOCUMENTS = "/api/documents/"
 # The largest ID that the tables of Paperless hold, which no object has, in either server.
 UNKNOWN_ID = 2**31 - 1
+# The largest archive serial number that Paperless takes, which no document has either.
+UNKNOWN_NUMBER = 2**32 - 1
 # A word that neither server finds.
 NOTHING = "zzzznothingzzzz"
 # A newer version of the API than any Paperless has, and an older one than Paperless-ngx 3 has.
@@ -66,11 +68,11 @@ UNCOMPARED = "settings."
 
 # The fields of a document that the app asks for, by what it reads them for: a search, the
 # newest documents of the dashboard and those of a user's own search there, everything that the
-# tab in the sidebar of Files shows, the owners and the tags, the new documents of the notifications, the ones that
+# tab in the sidebar of Files shows, the document of a link by its archive serial number, the owners and the tags, the new documents of the notifications, the ones that
 # a saved search finds, and the names that the account of the token may not see. By the
 # names of their constants in lib/Service/PaperlessApiService.php, from which
 # paperless-contract.sh reads them.
-FIELDS = ("SEARCH_FIELDS", "RECENT_FIELDS", "LISTED_FIELDS", "DETAILS_FIELDS", "LINKED_FIELDS", "OWNER_FIELDS", "NEW_FIELDS", "MATCH_FIELDS", "NAMES_CHECK_FIELDS")
+FIELDS = ("SEARCH_FIELDS", "RECENT_FIELDS", "LISTED_FIELDS", "DETAILS_FIELDS", "NUMBERED_FIELDS", "LINKED_FIELDS", "OWNER_FIELDS", "NEW_FIELDS", "MATCH_FIELDS", "NAMES_CHECK_FIELDS")
 
 # What the mock answers for the tests alone, without a Paperless behind it.
 OWN_PATHS = {"/health"}
@@ -84,6 +86,7 @@ KNOWN = {
         "results[].__search_hit__.highlights, its markup": 'Paperless-ngx 2 marks a term with `<span class="match term0">`, Paperless-ngx 3 with `<b>`',
         "results[].__search_hit__.highlights, its entities": "Paperless-ngx 2 leaves quotes as they are, Paperless-ngx 3 writes them as entities",
         "results[].__search_hit__.score": "Paperless-ngx 2 scores no document of a search that it orders by a field, as for a user's own search on the dashboard; the app reads no score",
+        "results[].notes[].format": "only Paperless-ngx 3.5 and newer says whether a note is Markdown; the app shows every note as text",
         "display_count": "only Paperless-ngx 3 counts the tags in the tree of tags",
     },
 }
@@ -116,9 +119,11 @@ class Archive:
     correspondent: int
     document_type: int
     tag: int
-    # A document with a custom field, and that field, which only superuser may view.
+    # A document with a custom field, an archive serial number and a note, that field, which
+    # only superuser may view, and that number.
     detailed: int
     custom_field: int
+    number: int
     # A user of Paperless, by name.
     username: str
 
@@ -140,6 +145,7 @@ MOCK = Archive(
     tag=2,
     detailed=123,
     custom_field=3,
+    number=4711,
     username="admin",
 )
 
@@ -277,6 +283,12 @@ def requests_of_the_app(fields):
         # tells only an account that may view them.
         Ask("The document of the tab", DOCUMENTS, {"id__in": "{detailed}", "page": 1, "page_size": 1, "fields": fields["LISTED_FIELDS"]}),
         Ask("Everything about the document of the tab", DOCUMENTS, {"id__in": "{detailed}", "page": 1, "page_size": 1, "fields": fields["DETAILS_FIELDS"]}),
+        # With its notes, once the administrators choose them, and with who wrote them, whom
+        # Paperless-ngx 3.6 names only to an account that may view users.
+        Ask("The document of the tab with its notes", DOCUMENTS, {"id__in": "{detailed}", "page": 1, "page_size": 1, "fields": f"{fields['LISTED_FIELDS']},notes"}, token="superuser"),
+        # As a link by the archive serial number asks for its document, and for one that is none.
+        Ask("The document of an archive serial number", DOCUMENTS, {"archive_serial_number": "{number}", "page": 1, "page_size": 1, "fields": fields["NUMBERED_FIELDS"]}),
+        Ask("No document of an archive serial number", DOCUMENTS, {"archive_serial_number": UNKNOWN_NUMBER, "page": 1, "page_size": 1, "fields": fields["NUMBERED_FIELDS"]}),
         # And for the documents that a custom field of it links, by whom and what they are.
         Ask("The documents that a custom field links", DOCUMENTS, {"id__in": f"{{detailed}},{{document}},{UNKNOWN_ID}", "page": 1, "page_size": 3, "fields": fields["LINKED_FIELDS"]}),
         Ask("The custom fields", "/api/custom_fields/", {"id__in": f"{{custom_field}},{UNKNOWN_ID}", "page_size": 2}, token="superuser"),

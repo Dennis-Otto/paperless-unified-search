@@ -180,6 +180,7 @@
 		const archiveOwnerInput = document.getElementById('paperless-unified-search-archive-owner')
 		const documentTabInput = document.getElementById('paperless-unified-search-document-tab')
 		const documentTabCompleteInput = document.getElementById('paperless-unified-search-document-tab-complete')
+		const documentTabNotesInput = document.getElementById('paperless-unified-search-document-tab-notes')
 		const publicUrlInput = document.getElementById('paperless-unified-search-public-url')
 		const linkGroupInput = document.getElementById('paperless-unified-search-link-group')
 		const archiveOwnerMissing = document.getElementById('paperless-unified-search-archive-owner-missing')
@@ -390,6 +391,7 @@
 			fill(archiveOwnerInput, config.archiveOwner || '')
 			fill(documentTabInput, Boolean(config.documentTab))
 			fill(documentTabCompleteInput, Boolean(config.documentTabComplete))
+			fill(documentTabNotesInput, Boolean(config.documentTabNotes))
 			fill(publicUrlInput, config.publicUrl || '')
 			fill(linkGroupInput, config.linkGroup || '')
 			archiveOwnerMissing.textContent = config.archiveOwnerMissing
@@ -455,6 +457,7 @@
 				archiveOwner: archiveOwnerInput.value,
 				documentTab: documentTabInput.checked,
 				documentTabComplete: documentTabCompleteInput.checked,
+				documentTabNotes: documentTabNotesInput.checked,
 				publicUrl: publicUrlInput.value,
 				linkGroup: linkGroupInput.value,
 			}

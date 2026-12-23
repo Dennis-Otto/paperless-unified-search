@@ -56,8 +56,9 @@ class Element {
 	}
 
 	addEventListener(type, listener) {
-		assert.equal(type, this.event ?? 'change')
+		assert.ok([this.event ?? 'change'].flat().includes(type), type)
 		this.listeners.push(listener)
+		this.on = { ...this.on, [type]: listener }
 	}
 
 	// What a field selects and whether it has the focus, as the user would see it.
@@ -136,7 +137,7 @@ function english(app, text, vars) {
 
 // Loads the script into a page of `elements`. `answers` are what fetch answers in turn,
 // a Response, or an error that it throws, `items` what the list of the dashboard shows, or
-// the error of the request for it; `t` stands for the translation of Nextcloud.
+// the error of the request for it, by the list; `t` stands for the translation of Nextcloud.
 function load(elements, { answers = [], items = new TypeError('No dashboard'), t = english } = {}) {
 	const listed = []
 	const requests = []
@@ -153,7 +154,7 @@ function load(elements, { answers = [], items = new TypeError('No dashboard'), t
 				if (items instanceof Error) {
 					throw items
 				}
-				return json({ ocs: { data: { 'paperless_unified_search-search': items } } })
+				return json({ ocs: { data: items } })
 			}
 			// What the section shows while it waits for the answer.
 			pending.push({ text: status?.textContent, kind: status?.classList.toString(), disabled: checkbox?.disabled })
@@ -526,125 +527,207 @@ test('without a section of notifications, the checkbox of the search works alone
 	assert.equal(shown(page).text, ON)
 })
 
-// The section while only the search of the dashboard shows, and what it shows.
-function dashboardSection(term = '', title = '') {
-	return new Map([
-		['paperless-unified-search-personal', new Element({ dataset: { dashboardUrl: DASHBOARD_URL } })],
-		['paperless-unified-search-personal-dashboard-term', new Element({ event: 'keydown', value: term })],
-		['paperless-unified-search-personal-dashboard-title', new Element({ event: 'keydown', value: title })],
-		['paperless-unified-search-personal-dashboard-save', new Element({ event: 'click' })],
-		['paperless-unified-search-personal-dashboard-status', new Element()],
-	])
+// The section while only the searches of the dashboard show: the lists of a user who saved
+// these, with room for three, as templates/personal.php renders them.
+const ROOM = 3
+
+function dashboardSection(...searches) {
+	const elements = new Map([['paperless-unified-search-personal', new Element({ dataset: { dashboardUrl: DASHBOARD_URL } })]])
+	for (let number = 1; number <= ROOM; number++) {
+		const [term, title] = searches[number - 1] ?? ['', '']
+		const list = `paperless-unified-search-personal-dashboard-list-${number}`
+		elements.set(list, new Element({ hidden: number > Math.max(1, searches.length) }))
+		elements.set(`${list}-term`, new Element({ event: ['keydown', 'input'], value: term }))
+		elements.set(`${list}-title`, new Element({ event: 'keydown', value: title }))
+		elements.set(`${list}-finds`, new Element())
+		elements.set(`${list}-remove`, new Element({ event: 'click', hidden: searches.length < 2 }))
+	}
+	elements.set('paperless-unified-search-personal-dashboard-save', new Element({ event: 'click' }))
+	elements.set('paperless-unified-search-personal-dashboard-add', new Element({ event: 'click', hidden: searches.length >= ROOM }))
+	elements.set('paperless-unified-search-personal-dashboard-status', new Element())
+	return elements
 }
 
+// What the user does with the lists, from 1, and what they see of them.
 function dashboardOf(elements) {
-	const [, term, title, button, status] = elements.values()
+	const part = (name) => elements.get(`paperless-unified-search-personal-dashboard-${name}`)
+	const numbers = Array.from({ length: ROOM }, (_, place) => place + 1)
 	return {
-		term,
-		title,
-		button,
-		save: () => button.listeners[0](),
-		shown: () => ({ term: term.value, title: title.value, button: button.disabled, text: status.textContent, kind: status.classList.toString() }),
+		list: (number) => ({ term: part(`list-${number}-term`), title: part(`list-${number}-title`), finds: part(`list-${number}-finds`) }),
+		save: () => part('save').on.click(),
+		add: () => part('add').on.click(),
+		remove: (number) => part(`list-${number}-remove`).on.click(),
+		button: part('save'),
+		shown: () => numbers.filter((number) => !part(`list-${number}`).hidden).map((number) => [part(`list-${number}-term`).value, part(`list-${number}-title`).value, part(`list-${number}-finds`).textContent]),
+		said: () => [part('status').textContent, part('status').classList.toString()],
+		buttons: () => ({ add: !part('add').hidden, remove: numbers.filter((number) => !part(`list-${number}`).hidden && !part(`list-${number}-remove`).hidden) }),
+		focused: () => numbers.filter((number) => part(`list-${number}-term`).focused),
 	}
 }
 
-test('saves the search of the dashboard with its title, as the server keeps them', async function() {
-	const elements = dashboardSection(' tag:unpaid ', 'Unpaid bills')
-	const { requests, pending } = load(elements, { answers: [json({ term: 'tag:unpaid', title: 'Unpaid bills', checked: true })] })
+const stored = (...searches) => json({ ...(searches[0] ?? { term: '', title: '' }), searches, checked: true })
+
+test('saves the searches of the dashboard with their titles, as the server keeps them', async function() {
+	const elements = dashboardSection([' tag:unpaid ', 'Unpaid bills'], ['', 'Forgotten'], ['tax', ''])
+	const { requests, pending } = load(elements, { answers: [stored({ term: 'tag:unpaid', title: 'Unpaid bills' }, { term: 'tax', title: '' })] })
 	const dashboard = dashboardOf(elements)
+	assert.deepEqual(dashboard.buttons(), { add: false, remove: [1, 2, 3] })
 
 	await dashboard.save()
 
 	assert.equal(requests[0].url, DASHBOARD_URL)
-	assert.deepEqual(requests[0].body, { term: ' tag:unpaid ', title: 'Unpaid bills' })
+	assert.deepEqual(requests[0].body, { searches: [{ term: ' tag:unpaid ', title: 'Unpaid bills' }, { term: '', title: 'Forgotten' }, { term: 'tax', title: '' }] })
 	assert.deepEqual(pending, [{ text: 'Saving…', kind: PENDING, disabled: undefined }])
-	assert.deepEqual(dashboard.shown(), {
-		term: 'tag:unpaid',
-		title: 'Unpaid bills',
-		button: false,
-		text: 'Saved. Your dashboard shows the list once you add it there with “Customize”.',
-		kind: SUCCESS,
-	})
+	assert.equal(dashboard.button.disabled, false)
+	assert.deepEqual(dashboard.shown(), [['tag:unpaid', 'Unpaid bills', ''], ['tax', '', '']])
+	assert.deepEqual(dashboard.said(), ['Saved. Your dashboard shows each list once you add it there with “Customize”.', SUCCESS])
+	assert.deepEqual(dashboard.buttons(), { add: true, remove: [1, 2] })
 })
 
-// So the user sees at once whether the search finds what it is meant for.
-test('names what the list on the dashboard shows after a save, or why it is empty', async function() {
+// So the user sees at once whether each search finds what it is meant for.
+test('names what each list on the dashboard shows after a save, or why it is empty', async function() {
+	const elements = dashboardSection(['tag:unpaid', ''], ['tax', ''])
 	const items = ['Electricity invoice', 'Water bill', 'Tax', 'Fourth'].map((title) => ({ title }))
-	for (const [answer, said] of [
-		[{ items, emptyContentMessage: '' }, 'It finds, for example: Electricity invoice · Water bill · Tax'],
-		[{ items: [], emptyContentMessage: 'Your search finds no document that you can open.' }, 'Your search finds no document that you can open.'],
-		[null, ''],
-	]) {
-		const elements = dashboardSection('tag:unpaid')
-		const { listed } = load(elements, { answers: [json({ term: 'tag:unpaid', title: '' })], items: answer })
-
-		await dashboardOf(elements).save()
-
-		assert.deepEqual(listed, [{
-			url: '/ocs/v2.php/apps/dashboard/api/v2/widget-items?limit=3&widgets%5B%5D=paperless_unified_search-search',
-			credentials: 'same-origin',
-			headers: { Accept: 'application/json', 'OCS-APIRequest': 'true', requesttoken: 'request-token' },
-		}])
-		assert.equal(dashboardOf(elements).shown().text, `Saved. Your dashboard shows the list once you add it there with “Customize”. ${said}`.trim())
-	}
-})
-
-test('says that the dashboard lists nothing without a search, and that a search could not be checked', async function() {
-	const elements = dashboardSection('', 'Unpaid bills')
-	load(elements, { answers: [json({ term: '', title: '', checked: true }), json({ term: 'tax', title: '', checked: false })] })
+	const answer = () => stored({ term: 'tag:unpaid', title: '' }, { term: 'tax', title: '' })
+	const { listed } = load(elements, { answers: [answer()], items: {
+		'paperless_unified_search-search': { items, emptyContentMessage: '' },
+		'paperless_unified_search-search-2': { items: [], emptyContentMessage: 'Your search finds no document that you can open.' },
+	} })
 	const dashboard = dashboardOf(elements)
 
 	await dashboard.save()
-	assert.deepEqual([dashboard.shown().title, dashboard.shown().text], ['', 'Saved. Your dashboard lists no search of yours.'])
 
-	dashboard.term.value = 'tax'
-	await dashboard.save()
-	assert.equal(dashboard.shown().text, 'Saved, but Paperless could not check your search. A search that Paperless can\'t read finds no documents.')
-	assert.equal(dashboard.shown().kind, SUCCESS)
+	assert.deepEqual(listed, [{
+		url: '/ocs/v2.php/apps/dashboard/api/v2/widget-items?limit=3&widgets%5B%5D=paperless_unified_search-search&widgets%5B%5D=paperless_unified_search-search-2',
+		credentials: 'same-origin',
+		headers: { Accept: 'application/json', 'OCS-APIRequest': 'true', requesttoken: 'request-token' },
+	}])
+	assert.deepEqual(dashboard.shown().map((list) => list[2]), ['It finds, for example: Electricity invoice · Water bill · Tax', 'Your search finds no document that you can open.'])
+
+	// A search that the user types over has not found that.
+	dashboard.list(1).term.on.input()
+	assert.deepEqual(dashboard.shown().map((list) => list[2]), ['', 'Your search finds no document that you can open.'])
+
+	const without = dashboardSection(['tag:unpaid', ''])
+	load(without, { answers: [stored({ term: 'tag:unpaid', title: '' })], items: {} })
+	await dashboardOf(without).save()
+	assert.deepEqual(dashboardOf(without).shown(), [['tag:unpaid', '', '']])
 })
 
-test('keeps what the user changes while the search of the dashboard saves', async function() {
-	for (const field of ['term', 'title']) {
-		const elements = dashboardSection('tax', 'Tax')
-		load(elements, { answers: [json({ term: 'tax', title: 'Tax', checked: true })] })
+test('adds a list up to the last one, and removes one with those behind it moving up', async function() {
+	const elements = dashboardSection(['tag:unpaid', 'Unpaid bills'])
+	const { requests } = load(elements)
+	const dashboard = dashboardOf(elements)
+	assert.deepEqual(dashboard.buttons(), { add: true, remove: [] })
+
+	dashboard.list(1).finds.textContent = 'It finds, for example: Water bill'
+	dashboard.add()
+	assert.deepEqual(dashboard.focused(), [2])
+	dashboard.list(2).term.value = 'tax'
+	dashboard.add()
+	dashboard.list(3).term.value = 'tag:inbox'
+	dashboard.list(3).title.value = 'New'
+	assert.deepEqual(dashboard.shown(), [['tag:unpaid', 'Unpaid bills', 'It finds, for example: Water bill'], ['tax', '', ''], ['tag:inbox', 'New', '']])
+	assert.deepEqual(dashboard.buttons(), { add: false, remove: [1, 2, 3] })
+
+	dashboard.list(2).term.focused = false
+	dashboard.list(3).term.focused = false
+	dashboard.remove(2)
+	assert.deepEqual(dashboard.shown(), [['tag:unpaid', 'Unpaid bills', 'It finds, for example: Water bill'], ['tag:inbox', 'New', '']])
+	assert.deepEqual(dashboard.said(), ['Select “Save” to take the list off your dashboard.', ''])
+	// The list that took its place, and after the last one the one before it.
+	assert.deepEqual(dashboard.focused(), [2])
+	dashboard.remove(2)
+	assert.deepEqual(dashboard.focused(), [1, 2])
+	assert.deepEqual(dashboard.shown(), [['tag:unpaid', 'Unpaid bills', 'It finds, for example: Water bill']])
+	assert.deepEqual(dashboard.buttons(), { add: true, remove: [] })
+	// Nothing counts before the save.
+	assert.deepEqual(requests, [])
+})
+
+test('says that the dashboard lists nothing without a search, and that searches could not be checked', async function() {
+	const elements = dashboardSection(['', 'Unpaid bills'])
+	const { listed } = load(elements, { answers: [stored(), json({ searches: [{ term: 'tax', title: '' }], checked: false })] })
+	const dashboard = dashboardOf(elements)
+
+	await dashboard.save()
+	assert.deepEqual([dashboard.shown(), dashboard.said()[0]], [[['', '', '']], 'Saved. Your dashboard lists no search of yours.'])
+
+	dashboard.list(1).term.value = 'tax'
+	await dashboard.save()
+	assert.deepEqual(dashboard.said(), ['Saved, but Paperless could not check your new searches. A search that Paperless can\'t read finds no documents.', SUCCESS])
+	// Paperless that didn't answer isn't asked at once again.
+	assert.equal(listed.length, 1)
+})
+
+test('keeps what the user changes while the searches of the dashboard save', async function() {
+	for (const change of [
+		(dashboard) => {
+			dashboard.list(1).term.value += ' 2026'
+			return [['tax 2026', 'Tax', '']]
+		},
+		(dashboard) => {
+			dashboard.list(1).title.value += ' 2026'
+			return [['tax', 'Tax 2026', '']]
+		},
+		(dashboard) => {
+			dashboard.add()
+			return [['tax', 'Tax', ''], ['', '', '']]
+		},
+	]) {
+		const elements = dashboardSection(['tax', 'Tax'])
+		load(elements, { answers: [stored({ term: 'tax', title: 'Tax' })] })
 		const dashboard = dashboardOf(elements)
 
 		const saving = dashboard.save()
 		assert.equal(dashboard.button.disabled, true)
-		dashboard[field].value += ' 2026'
+		const expected = change(dashboard)
 		await saving
 
-		assert.equal(dashboard.shown()[field], field === 'term' ? 'tax 2026' : 'Tax 2026')
-		assert.match(dashboard.shown().text, / What you changed meanwhile is not saved yet\.$/)
+		assert.deepEqual(dashboard.shown(), expected)
+		assert.match(dashboard.said()[0], / What you changed meanwhile is not saved yet\.$/)
 	}
 })
 
-test('shows why the search of the dashboard is refused, and an answer that is none', async function() {
-	const elements = dashboardSection('created:[2026 to', 'Tax')
-	load(elements, { answers: [json({ message: 'Paperless can\'t read this term.', code: 'query_rejected' }, 400), json({ term: 'tax' }), json({ title: 'Tax' })] })
+test('shows why a search of the dashboard is refused, leads to it, and names an answer that is none', async function() {
+	const refusal = (list) => json({ message: 'Paperless can\'t read this term.', code: 'query_rejected', list }, 400)
+	const elements = dashboardSection(['tax', ''], ['created:[2026 to', 'Tax'])
+	load(elements, { answers: [refusal(2), json({ message: 'Save at most 5 searches.' }, 400), json({ searches: 'tax' }), json(null)] })
 	const dashboard = dashboardOf(elements)
 
 	await dashboard.save()
-	assert.deepEqual(dashboard.shown(), { term: 'created:[2026 to', title: 'Tax', button: false, text: 'Paperless can\'t read this term.', kind: ERROR })
+	assert.deepEqual(dashboard.shown(), [['tax', '', ''], ['created:[2026 to', 'Tax', '']])
+	assert.deepEqual(dashboard.said(), ['List 2: Paperless can\'t read this term.', ERROR])
+	assert.deepEqual(dashboard.focused(), [2])
+	assert.equal(dashboard.button.disabled, false)
+	await dashboard.save()
+	assert.deepEqual(dashboard.said(), ['Save at most 5 searches.', ERROR])
 	for (let answer = 0; answer < 2; answer++) {
 		await dashboard.save()
-		assert.equal(dashboard.shown().text, 'Nextcloud gave an unexpected answer. Reload the page and try again.')
+		assert.equal(dashboard.said()[0], 'Nextcloud gave an unexpected answer. Reload the page and try again.')
 	}
+
+	// The only list needs no number.
+	const one = dashboardSection(['created:[2026 to', ''])
+	load(one, { answers: [refusal(1)] })
+	await dashboardOf(one).save()
+	assert.equal(dashboardOf(one).said()[0], 'Paperless can\'t read this term.')
+	assert.deepEqual(dashboardOf(one).focused(), [1])
 })
 
-test('saves the search of the dashboard with Enter, once at a time', async function() {
-	const elements = dashboardSection('tax')
-	const { requests } = load(elements, { answers: [json({ term: 'tax', title: '', checked: true })] })
-	const dashboard = dashboardOf(elements)
+test('saves the searches of the dashboard with Enter, once at a time', async function() {
+	const elements = dashboardSection(['tax', ''])
+	const { requests } = load(elements, { answers: [stored({ term: 'tax', title: '' })] })
+	const { term, title } = dashboardOf(elements).list(1)
 	let prevented = 0
-	const press = (field, key, isComposing = false) => field.listeners[0]({ key, isComposing, preventDefault: () => prevented++ })
+	const press = (field, key, isComposing = false) => field.on.keydown({ key, isComposing, preventDefault: () => prevented++ })
 
-	press(dashboard.term, 'a')
+	press(term, 'a')
 	// Enter that takes a word of an input method is none of the form.
-	press(dashboard.term, 'Enter', true)
+	press(term, 'Enter', true)
 	assert.equal(requests.length, 0)
-	press(dashboard.title, 'Enter')
-	press(dashboard.term, 'Enter')
+	press(title, 'Enter')
+	press(term, 'Enter')
 
 	assert.equal(requests.length, 1)
 	assert.equal(prevented, 1)

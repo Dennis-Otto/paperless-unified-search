@@ -21,7 +21,9 @@ import { SIZES, flowSizes } from './sizes.mjs'
 import {
 	ALWAYS_SEARCH,
 	SAVED_SEARCHES,
+	SAVE_LISTS,
 	BASE_URL,
+	LISTS_STATUS,
 	PERSONAL,
 	PERSONAL_SCOPE,
 	SEARCH_PROVIDERS,
@@ -76,6 +78,10 @@ const COMPLETE = {
 		{ name: 'Portal', kind: 'link', value: 'https://portal.example.com/invoices/a-very-long-address-without-any-break' },
 		{ name: 'Related documents', kind: 'documents', value: [{ title: 'Page test 610', file: 1 }, { title: 'Another letter with a title that takes more than one line of the sidebar', file: 2 }] },
 	],
+	notes: [
+		{ text: 'Paid by transfer,\nreference https://portal.example.com/invoices/a-very-long-address-without-any-break', author: 'Alex Example', created: 'Sep 1, 2026' },
+		{ text: 'Ask about the meter.', author: '', created: 'Aug 28, 2026' },
+	],
 }
 const ALL_FACTS = [
 	...FACTS,
@@ -85,6 +91,7 @@ const ALL_FACTS = [
 	['Paid', 'No'],
 	['Portal', COMPLETE.fields[2].value],
 	['Related documents', COMPLETE.fields[3].value.map(({ title }) => title).join(', ')],
+	['Notes', `${COMPLETE.notes[0].text}Alex Example · Sep 1, 2026, ${COMPLETE.notes[1].text}Aug 28, 2026`],
 ]
 // The folder and the note with a link to the document in Paperless, from run.sh.
 const NOTES = '/Notes'
@@ -437,6 +444,55 @@ async function saveSearchesInSettings(browser, session, size) {
 	}
 }
 
+// The user keeps two searches as lists on the dashboard: they add the second one with the
+// keyboard, read below each what it finds, find both as the server keeps them, and remove the
+// first, whose place the second takes. Last, they take the lists back, for the next runs.
+async function listSearches(browser, session, size) {
+	const context = await browser.newContext({ storageState: session, locale: 'en-US', ...size.options })
+	context.setDefaultTimeout(TIMEOUT)
+	const expectNoErrors = watchAppScripts(context)
+	const page = await context.newPage()
+	const section = page.locator(PERSONAL_SCOPE)
+	const list = (number) => section.getByRole('group', { name: `List ${number}`, exact: true })
+	const search = (number) => list(number).getByLabel('Search', { exact: true })
+	const save = async (message) => {
+		await page.locator(SAVE_LISTS).click()
+		await page.locator(LISTS_STATUS).filter({ hasText: message }).waitFor()
+	}
+	const expectSearches = async (...expected) => {
+		const shown = await section.getByRole('group').evaluateAll((lists) => lists.map((each) => each.querySelector('input').value))
+		if (JSON.stringify(shown) !== JSON.stringify(expected)) {
+			throw new Error(`The personal settings show the lists ${JSON.stringify(shown)}, not ${JSON.stringify(expected)}.`)
+		}
+	}
+	try {
+		await page.goto(`${BASE_URL}${PERSONAL}`, { waitUntil: 'domcontentloaded' })
+		await search(1).fill('mobiletest')
+		await list(1).getByLabel('Title of the list').fill('Letters')
+		await section.getByRole('button', { name: 'Add a list' }).press('Enter')
+		// The new list has the focus in its search.
+		await page.keyboard.type('tag:paid')
+		await save('Saved. Your dashboard shows each list once you add it there with “Customize”.')
+		for (const number of [1, 2]) {
+			await list(number).getByText(`It finds, for example: ${TITLE}`).waitFor()
+		}
+
+		await page.goto(`${BASE_URL}${PERSONAL}`, { waitUntil: 'domcontentloaded' })
+		await expectSearches('mobiletest', 'tag:paid')
+		await list(1).getByRole('button', { name: 'Remove this list' }).click()
+		await expectSearches('tag:paid')
+		await save('Saved. Your dashboard shows each list')
+		await search(1).fill('')
+		await save('Saved. Your dashboard lists no search of yours.')
+		expectNoErrors()
+		console.log(`Personal settings on a ${size.name}: two searches as lists on the dashboard, each with what it finds, and one of them removed again.`)
+	} catch (error) {
+		throw new Error(`On a ${size.name}, with the lists on the dashboard, at ${page.url()}: ${error.message}`, { cause: error })
+	} finally {
+		await context.close()
+	}
+}
+
 const browser = await chromium.launch()
 try {
 	const session = await signIn(browser, USER)
@@ -454,6 +510,7 @@ try {
 	// Once, on the first size of the run: the choice takes no other path on a phone.
 	await searchAlways(browser, session, RUN[0])
 	await saveSearchesInSettings(browser, session, RUN[0])
+	await listSearches(browser, session, RUN[0])
 	await findSimilar(browser, session, RUN[0])
 	await previewLink(browser, session, RUN[0])
 	for (const size of RUN) {

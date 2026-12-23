@@ -113,6 +113,31 @@ paperless-unified-search-document {
 	overflow-wrap: anywhere;
 }
 
+.paperless-unified-search-document__notes {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin: 4px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* A line at the side holds a note of several lines together, also with the colors of the system. */
+.paperless-unified-search-document__note {
+	padding-inline-start: 10px;
+	border-inline-start: 2px solid var(--color-border-maxcontrast);
+}
+
+.paperless-unified-search-document__note-text,
+.paperless-unified-search-document__note-by {
+	margin: 0;
+}
+
+.paperless-unified-search-document__note-by {
+	color: var(--color-text-maxcontrast);
+	font-size: var(--font-size-small, 13px);
+}
+
 .paperless-unified-search-document__actions {
 	display: flex;
 	flex-direction: column;

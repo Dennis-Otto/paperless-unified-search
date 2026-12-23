@@ -35,7 +35,7 @@ Paperless Unified Search brings the OCR and full-text search of Paperless-ngx in
 - **No second index, no second OCR.** Paperless-ngx has already read every document. The app asks its index whenever someone searches in Nextcloud, with its ranking and its [search syntax](https://dennis-otto.github.io/paperless-unified-search/usage.html#search-like-in-paperless), such as `correspondent:acme`.
 - **Nextcloud decides who sees what.** A result shows only to someone who can open its file, so the shares you already have are the permissions. Nobody needs an account in Paperless.
 - **Results open where people work.** In Nextcloud's viewer in the browser and in the apps for iOS and Android, ready to share or download.
-- **New documents come to you.** On the dashboard, as a list of your own such as your unpaid bills, and as a notification.
+- **New documents come to you.** On the dashboard, as lists of your own such as your unpaid bills, and as a notification.
 - **Files tells what Paperless knows.** The [sidebar of a file](https://dennis-otto.github.io/paperless-unified-search/usage.html#in-the-sidebar-of-files) shows the title, the date, the correspondent and the type of its document, and leads to similar ones.
 - **A link into Paperless is a link for everyone.** Its preview in Talk or a note [shows the file](https://dennis-otto.github.io/paperless-unified-search/usage.html#links-to-documents-in-paperless) to whoever can open it, also without an account in Paperless.
 

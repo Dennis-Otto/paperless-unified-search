@@ -131,9 +131,20 @@
 		return list
 	}
 
+	// The notes of the document, the newest first as the server sends them, each with who wrote
+	// it and when.
+	function notesOf(notes) {
+		const list = element('ul', 'notes')
+		for (const { text, author, created } of notes) {
+			const by = [author, created].filter((part) => part !== '').join(' · ')
+			list.append(element('li', 'note', element('p', 'note-text', text), ...(by === '' ? [] : [element('p', 'note-by', by)])))
+		}
+		return list
+	}
+
 	// What Paperless knows, as pairs of a name and a value, without the empty ones. The tags,
-	// the archive serial number and the custom fields come only while the administrators let
-	// the tab show them.
+	// the archive serial number, the custom fields and the notes come only while the
+	// administrators let the tab show them.
 	function factsOf(known) {
 		return [
 			[translate('Date'), known.created],
@@ -142,6 +153,7 @@
 			[translate('Tags'), known.tags?.length > 0 ? tagsOf(known.tags) : ''],
 			[translate('Archive serial number'), known.archiveNumber === undefined || known.archiveNumber === null ? '' : String(known.archiveNumber)],
 			...(known.fields ?? []).map((field) => [field.name, valueOf(field)]),
+			[translate('Notes'), known.notes?.length > 0 ? notesOf(known.notes) : ''],
 		].filter(([, value]) => value !== '')
 	}
 

@@ -45,6 +45,7 @@ final class ConfigService {
 	 */
 	private const DOCUMENT_TAB_KEY = 'document_tab';
 	private const DOCUMENT_TAB_COMPLETE_KEY = 'document_tab_complete';
+	private const DOCUMENT_TAB_NOTES_KEY = 'document_tab_notes';
 	private const PUBLIC_URL_KEY = 'paperless_public_url';
 	private const LINK_GROUP_KEY = 'paperless_link_group';
 	private const ARCHIVE_OWNER_KEY = 'archive_owner';
@@ -371,6 +372,7 @@ final class ConfigService {
 			$this->config->getValueBool(AppConstants::APP_ID, self::DOCUMENT_TAB_COMPLETE_KEY, false),
 			$this->config->getValueString(AppConstants::APP_ID, self::PUBLIC_URL_KEY, ''),
 			$this->config->getValueString(AppConstants::APP_ID, self::LINK_GROUP_KEY, ''),
+			$this->config->getValueBool(AppConstants::APP_ID, self::DOCUMENT_TAB_NOTES_KEY, false),
 		);
 	}
 
@@ -584,6 +586,7 @@ final class ConfigService {
 		if ($documentTab !== null && !$documentTab->equals($this->getDocumentTab())) {
 			$this->config->setValueBool(AppConstants::APP_ID, self::DOCUMENT_TAB_KEY, $documentTab->shown);
 			$this->config->setValueBool(AppConstants::APP_ID, self::DOCUMENT_TAB_COMPLETE_KEY, $documentTab->complete);
+			$this->config->setValueBool(AppConstants::APP_ID, self::DOCUMENT_TAB_NOTES_KEY, $documentTab->notes);
 			foreach ([self::PUBLIC_URL_KEY => $documentTab->publicUrl, self::LINK_GROUP_KEY => $documentTab->linkGroup] as $key => $value) {
 				if ($value === '') {
 					$this->config->deleteKey(AppConstants::APP_ID, $key);
@@ -608,6 +611,7 @@ final class ConfigService {
 		$this->config->deleteKey(AppConstants::APP_ID, self::NEW_DOCUMENT_ALERTS_KEY);
 		$this->config->deleteKey(AppConstants::APP_ID, self::DOCUMENT_TAB_KEY);
 		$this->config->deleteKey(AppConstants::APP_ID, self::DOCUMENT_TAB_COMPLETE_KEY);
+		$this->config->deleteKey(AppConstants::APP_ID, self::DOCUMENT_TAB_NOTES_KEY);
 		$this->config->deleteKey(AppConstants::APP_ID, self::PUBLIC_URL_KEY);
 		$this->config->deleteKey(AppConstants::APP_ID, self::LINK_GROUP_KEY);
 		// It holds the titles of the waiting documents, also of those that nobody may open.

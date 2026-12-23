@@ -121,30 +121,66 @@ final class PersonalTemplateTest extends TestCase {
 	}
 
 	/**
-	 * The search of the dashboard and its title show as text, each with a label, and the hint
-	 * says that the search goes to Paperless, which is what the user agrees to.
+	 * The searches of the dashboard and their titles show as text, each list in a frame of its
+	 * own with labels of its own, and the hint says that the searches go to Paperless, which is
+	 * what the user agrees to.
 	 */
-	public function testTheSearchOfTheDashboardShowsWithItsTitle(): void {
-		$page = $this->render(false, false, alerts: ['dashboardTerm' => 'correspondent:"tax office"', 'dashboardTitle' => 'Tax <b>2026</b>']);
+	public function testTheSearchesOfTheDashboardShowWithTheirTitles(): void {
+		$page = $this->render(false, false, alerts: ['dashboardSearches' => [['term' => 'correspondent:"tax office"', 'title' => 'Tax <b>2026</b>'], ['term' => 'tag:unpaid', 'title' => '']]]);
 
 		self::assertSame('/personal/dashboard', $this->element($page, 'paperless-unified-search-personal')->getAttribute('data-dashboard-url'));
-		$term = $this->element($page, self::DASHBOARD . '-term');
-		self::assertSame('correspondent:"tax office"', $term->getAttribute('value'));
-		self::assertSame('500', $term->getAttribute('maxlength'));
-		self::assertSame(self::DASHBOARD . '-hint ' . self::DASHBOARD . '-term-hint', $term->getAttribute('aria-describedby'));
-		self::assertSame('tag:unpaid', $term->getAttribute('placeholder'));
+		self::assertStringContainsString('Save up to 5 searches here', $this->text($this->element($page, self::DASHBOARD . '-hint')));
+		self::assertStringContainsString('Your dashboard sends each search to the Paperless server', $this->text($this->element($page, self::DASHBOARD . '-hint')));
 		$help = $this->query($page, '//*[@id="' . self::DASHBOARD . '-term-hint"]/a');
 		self::assertInstanceOf(DOMElement::class, $help);
 		self::assertSame('https://example.com/usage.html?a=1&b=2#search', $help->getAttribute('href'));
 		self::assertSame('_blank', $help->getAttribute('target'));
-		self::assertStringContainsString('Your dashboard sends the search to the Paperless server', $this->text($this->element($page, self::DASHBOARD . '-hint')));
-		$title = $this->element($page, self::DASHBOARD . '-title');
-		self::assertSame('Tax <b>2026</b>', $title->getAttribute('value'));
-		self::assertSame('60', $title->getAttribute('maxlength'));
-		self::assertSame('Search', $this->text($this->query($page, '//label[@for="' . self::DASHBOARD . '-term"]')));
-		self::assertSame('Title of the list', $this->text($this->query($page, '//label[@for="' . self::DASHBOARD . '-title"]')));
+
+		$values = [];
+		foreach ([1, 2, 3, 4, 5] as $number) {
+			$list = self::DASHBOARD . '-list-' . $number;
+			$term = $this->element($page, $list . '-term');
+			$title = $this->element($page, $list . '-title');
+			$values[] = [$term->getAttribute('value'), $title->getAttribute('value'), $title->getAttribute('placeholder'), $this->element($page, $list)->hasAttribute('hidden')];
+			self::assertSame('500', $term->getAttribute('maxlength'));
+			self::assertSame(self::DASHBOARD . '-hint ' . self::DASHBOARD . '-term-hint', $term->getAttribute('aria-describedby'));
+			self::assertSame('tag:unpaid', $term->getAttribute('placeholder'));
+			self::assertSame('60', $title->getAttribute('maxlength'));
+			self::assertSame('List ' . $number, $this->text($this->query($page, '//fieldset[@id="' . $list . '"]/legend')));
+			self::assertSame('Search', $this->text($this->query($page, '//label[@for="' . $list . '-term"]')));
+			self::assertSame('Title of the list', $this->text($this->query($page, '//label[@for="' . $list . '-title"]')));
+			self::assertSame('Remove this list', $this->text($this->element($page, $list . '-remove')));
+			self::assertFalse($this->element($page, $list . '-remove')->hasAttribute('hidden'));
+			self::assertSame('polite', $this->element($page, $list . '-finds')->getAttribute('aria-live'));
+		}
+		self::assertSame([
+			['correspondent:"tax office"', 'Tax <b>2026</b>', 'My Paperless search', false],
+			['tag:unpaid', '', 'My Paperless search 2', false],
+			['', '', 'My Paperless search 3', true],
+			['', '', 'My Paperless search 4', true],
+			['', '', 'My Paperless search 5', true],
+		], $values);
+		self::assertNull($page->getElementById(self::DASHBOARD . '-list-6'));
 		self::assertSame('Save', $this->text($this->element($page, self::DASHBOARD . '-save')));
+		self::assertSame('Add a list', $this->text($this->element($page, self::DASHBOARD . '-add')));
+		self::assertFalse($this->element($page, self::DASHBOARD . '-add')->hasAttribute('hidden'));
 		self::assertSame('status', $this->element($page, self::DASHBOARD . '-status')->getAttribute('role'));
+	}
+
+	/**
+	 * One list is there from the start, without a button to remove it, and after the last one
+	 * that a user can have, none can be added.
+	 */
+	public function testTheButtonsShowWhereTheyDoSomething(): void {
+		$page = $this->render(false, false);
+		self::assertFalse($this->element($page, self::DASHBOARD . '-list-1')->hasAttribute('hidden'));
+		self::assertTrue($this->element($page, self::DASHBOARD . '-list-2')->hasAttribute('hidden'));
+		self::assertTrue($this->element($page, self::DASHBOARD . '-list-1-remove')->hasAttribute('hidden'));
+		self::assertFalse($this->element($page, self::DASHBOARD . '-add')->hasAttribute('hidden'));
+
+		$page = $this->render(false, false, alerts: ['dashboardSearches' => array_fill(0, 5, ['term' => 'tax', 'title' => ''])]);
+		self::assertFalse($this->element($page, self::DASHBOARD . '-list-5')->hasAttribute('hidden'));
+		self::assertTrue($this->element($page, self::DASHBOARD . '-add')->hasAttribute('hidden'));
 	}
 
 	/**
@@ -153,7 +189,7 @@ final class PersonalTemplateTest extends TestCase {
 	public function testOnlyWhatTheAdministratorsAllowShows(): void {
 		$onlyAlerts = $this->render(false, false, alerts: ['alwaysSearchAllowed' => false, 'dashboardSearchAllowed' => false]);
 		self::assertNull($onlyAlerts->getElementById(self::CHECKBOX));
-		self::assertNull($onlyAlerts->getElementById(self::DASHBOARD . '-term'));
+		self::assertNull($onlyAlerts->getElementById(self::DASHBOARD . '-list-1-term'));
 		self::assertNull($onlyAlerts->getElementById('paperless-unified-search-personal-status'));
 		self::assertNotNull($onlyAlerts->getElementById(self::EVERY));
 		self::assertStringNotContainsString('Nextcloud searches your Paperless documents', (string)$onlyAlerts->textContent);
@@ -162,7 +198,7 @@ final class PersonalTemplateTest extends TestCase {
 		self::assertNotNull($onlySearch->getElementById(self::CHECKBOX));
 		self::assertNull($onlySearch->getElementById(self::EVERY));
 		self::assertNull($onlySearch->getElementById(self::TERMS));
-		self::assertSame(['My Paperless search on the dashboard'], array_map($this->text(...), iterator_to_array($onlySearch->getElementsByTagName('h3'))));
+		self::assertSame(['My Paperless searches on the dashboard'], array_map($this->text(...), iterator_to_array($onlySearch->getElementsByTagName('h3'))));
 	}
 
 	/**
@@ -233,8 +269,7 @@ final class PersonalTemplateTest extends TestCase {
 			'mostTerms' => 10,
 			'alertsUrl' => '/personal/alerts',
 			'dashboardSearchAllowed' => true,
-			'dashboardTerm' => '',
-			'dashboardTitle' => '',
+			'dashboardSearches' => [],
 			'dashboardUrl' => '/personal/dashboard',
 			'tags' => [],
 		];

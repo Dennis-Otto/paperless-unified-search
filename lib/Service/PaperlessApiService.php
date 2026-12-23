@@ -44,6 +44,18 @@ final class PaperlessApiService {
 	 */
 	private const RECENT_FIELDS = 'id,title,added,correspondent,document_type,tags,owner';
 
+	/** The field with the notes of a document, which the tab asks for only while it shows them. */
+	private const NOTES_FIELD = 'notes';
+
+	/**
+	 * The field with the archive serial number of a document, which is also the filter of
+	 * Paperless for the one document that has a number, and the fields of such a document for
+	 * the preview of a link: those of LISTED_FIELDS, and the number, by which the app checks
+	 * the answer.
+	 */
+	private const ARCHIVE_NUMBER_FIELD = 'archive_serial_number';
+	private const NUMBERED_FIELDS = 'id,title,created,correspondent,document_type,tags,owner,archive_serial_number';
+
 	/** The field in which Paperless sends the excerpt of a document that a search found. */
 	private const EXCERPT_FIELD = '__search_hit__';
 
@@ -90,6 +102,9 @@ final class PaperlessApiService {
 	 * AutoField, an integer of 32 bits in every database that Paperless supports.
 	 */
 	private const LARGEST_ID = 2147483647;
+
+	/** The largest archive serial number that Paperless takes, 0xFFFFFFFF. */
+	private const LARGEST_ARCHIVE_NUMBER = 4294967295;
 	private const MATCH_FIELDS = 'id';
 
 	/**
@@ -658,9 +673,9 @@ final class PaperlessApiService {
 
 	/**
 	 * One document for the tab in the sidebar of Files, with the fields that the search shows
-	 * of it, and with $complete its archive serial number and its custom fields as well: a user
-	 * waits for it, so the request gets one try and a short time, as for the dashboard, and no
-	 * place in the history of the problems of the search. Null when Paperless doesn't have the
+	 * of it, with $complete its archive serial number and its custom fields as well, and with
+	 * $notes its notes: a user waits for it, so the request gets one try and a short time, as
+	 * for the dashboard, and no place in the history of the problems of the search. Null when Paperless doesn't have the
 	 * document or its account may not view it, and, without a request, for an ID that no
 	 * document can have.
 	 *
@@ -668,8 +683,32 @@ final class PaperlessApiService {
 	 * @throws PaperlessRequestException when Paperless answers, but not with documents
 	 * @throws Throwable the error of a request without answer, or without the settings
 	 */
-	public function findDocument(int $id, bool $complete): ?array {
-		return $id > self::LARGEST_ID ? null : $this->documentWith($id, $complete ? self::DETAILS_FIELDS : self::LISTED_FIELDS, self::RECENT_TIMEOUT, false);
+	public function findDocument(int $id, bool $complete, bool $notes): ?array {
+		$fields = ($complete ? self::DETAILS_FIELDS : self::LISTED_FIELDS) . ($notes ? ',' . self::NOTES_FIELD : '');
+
+		return $id > self::LARGEST_ID ? null : $this->documentWith($id, $fields, self::RECENT_TIMEOUT, false);
+	}
+
+	/**
+	 * The document with this archive serial number, for the preview of a link such as /asn/1287,
+	 * with the fields that the search shows of it and under the same terms. Paperless gives a
+	 * number to one document alone.
+	 *
+	 * @return array<int, array<array-key, mixed>> by its ID, or empty without one
+	 * @throws PaperlessRequestException when Paperless answers, but not with documents
+	 * @throws Throwable the error of a request without answer, or without the settings
+	 */
+	public function findDocumentByArchiveNumber(int $number): array {
+		foreach ($this->documentsBy([self::ARCHIVE_NUMBER_FIELD => $number], 1, self::NUMBERED_FIELDS, self::RECENT_TIMEOUT, false) as $document) {
+			/** @psalm-suppress MixedAssignment The ID is checked before use. */
+			$id = $document['id'] ?? null;
+			// Paperless ignores a filter that it doesn't know, and would send any document.
+			if (is_int($id) && ($document[self::ARCHIVE_NUMBER_FIELD] ?? null) === $number) {
+				return [$id => $document];
+			}
+		}
+
+		return [];
 	}
 
 	/**
@@ -705,21 +744,8 @@ final class PaperlessApiService {
 	 * @return array<int, array<array-key, mixed>>
 	 */
 	private function documentsWith(array $ids, string $fields, int $timeout, bool $retry): array {
-		[$data] = $this->requestDocuments(
-			$this->configService->getUrl(),
-			$this->configService->getToken(),
-			$this->configService->isLocalNetworkAllowed(),
-			[
-				'id__in' => implode(',', $ids),
-				'page' => 1,
-				'page_size' => count($ids),
-				'fields' => $fields,
-			],
-			timeout: $timeout,
-			retry: $retry,
-		);
 		$documents = [];
-		foreach (self::documentsOf($data)['results'] as $document) {
+		foreach ($this->documentsBy(['id__in' => implode(',', $ids)], count($ids), $fields, $timeout, $retry) as $document) {
 			/** @psalm-suppress MixedAssignment The ID is checked before use. */
 			$id = $document['id'] ?? null;
 			if (is_int($id) && in_array($id, $ids, true)) {
@@ -728,6 +754,30 @@ final class PaperlessApiService {
 		}
 
 		return $documents;
+	}
+
+	/**
+	 * The first documents, at most $count, that a filter of Paperless leaves, with these fields,
+	 * in one request; the rest as documentWith().
+	 *
+	 * @param non-empty-array<string, int|string> $filter
+	 * @return list<array<array-key, mixed>>
+	 */
+	private function documentsBy(array $filter, int $count, string $fields, int $timeout, bool $retry): array {
+		[$data] = $this->requestDocuments(
+			$this->configService->getUrl(),
+			$this->configService->getToken(),
+			$this->configService->isLocalNetworkAllowed(),
+			$filter + [
+				'page' => 1,
+				'page_size' => $count,
+				'fields' => $fields,
+			],
+			timeout: $timeout,
+			retry: $retry,
+		);
+
+		return self::documentsOf($data)['results'];
 	}
 
 	/**
@@ -747,6 +797,16 @@ final class PaperlessApiService {
 		$id = filter_var($documentId, FILTER_VALIDATE_INT, ['options' => ['max_range' => self::LARGEST_ID]]);
 
 		return $id === false ? null : $id;
+	}
+
+	/**
+	 * An archive serial number of at most ten digits, which may begin with zeros as on a
+	 * printed label, or null for one that no document of Paperless can have.
+	 */
+	public static function archiveNumberOf(string $digits): ?int {
+		$number = (int)$digits;
+
+		return $number > self::LARGEST_ARCHIVE_NUMBER ? null : $number;
 	}
 
 	/**

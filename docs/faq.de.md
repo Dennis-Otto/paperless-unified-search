@@ -60,7 +60,7 @@ Ja: Füge **Neu in Paperless** zu deinem Dashboard hinzu. Es listet die neuesten
 
 ## Kann mein Dashboard meine unbezahlten Rechnungen auflisten?
 
-Ja, und die Dokumente jeder anderen Suche: Gib die Suche, etwa `tag:unpaid`, und einen Titel unter **Persönliche Einstellungen → Paperless** ein und füge dann **Meine Paperless-Suche** zu deinem Dashboard hinzu. Es listet die auf, die du öffnen kannst, die neuesten zuerst, und eine Rechnung verschwindet von der Liste, sobald der Tag in Paperless wegfällt. [Deine eigene Suche auf dem Dashboard](usage.de.md#deine-eigene-suche-auf-dem-dashboard) hat die Details.
+Ja, und die Dokumente jeder anderen Suche: Gib die Suche, etwa `tag:unpaid`, und einen Titel unter **Persönliche Einstellungen → Paperless** ein und füge dann **Meine Paperless-Suche** zu deinem Dashboard hinzu. Es listet die auf, die du öffnen kannst, die neuesten zuerst, und eine Rechnung verschwindet von der Liste, sobald der Tag in Paperless wegfällt. Du kannst bis zu fünf solcher Listen nebeneinander haben. [Deine eigene Suche auf dem Dashboard](usage.de.md#deine-eigene-suche-auf-dem-dashboard) hat die Details.
 
 ## Warum habe ich keine Benachrichtigung über ein neues Dokument bekommen?
 
@@ -68,14 +68,14 @@ Eine Benachrichtigung geht erst raus, wenn die Datei des Dokuments im Archiv-Kon
 
 ## Kann ich in Dateien sehen, was Paperless über ein Dokument weiß?
 
-Ja: Öffne die Details seiner Datei und wähle den Tab **Paperless**. Er zeigt den Titel, das Datum, den Korrespondenten und den Typ des Dokuments, und dein Administrator kann ihn auch seine Tags, seine Archiv-Seriennummer und seine Zusatzfelder zeigen lassen. Sagt der Tab, dass die Datei für kein Dokument steht, das du sehen kannst, gehört sie nicht zum Archiv oder ist eine, die du auch ändern darfst: [Verwendung](usage.de.md#in-der-seitenleiste-von-dateien) erklärt es, und [Das Archiv nur lesend teilen](configure.de.md#das-archiv-nur-lesend-teilen), wie das Archiv geteilt sein sollte.
+Ja: Öffne die Details seiner Datei und wähle den Tab **Paperless**. Er zeigt den Titel, das Datum, den Korrespondenten und den Typ des Dokuments, und dein Administrator kann ihn auch seine Tags, seine Archiv-Seriennummer, seine Zusatzfelder und seine Notizen zeigen lassen. Sagt der Tab, dass die Datei für kein Dokument steht, das du sehen kannst, gehört sie nicht zum Archiv oder ist eine, die du auch ändern darfst: [Verwendung](usage.de.md#in-der-seitenleiste-von-dateien) erklärt es, und [Das Archiv nur lesend teilen](configure.de.md#das-archiv-nur-lesend-teilen), wie das Archiv geteilt sein sollte.
 
 ## Warum zeigt ein Link nach Paperless keine Vorschau?
 
 Seine Vorschau [zeigt die Datei](usage.de.md#links-zu-dokumenten-in-paperless) nur jemandem, der sie öffnen kann. Sonst sieh dir das an, in dieser Reihenfolge:
 
 - **Die Adresse:** Die Einstellungen brauchen die **Adresse von Paperless im Browser**, und der Link muss mit ihr beginnen, mit demselben `http` oder `https`.
-- **Das Dokument:** Suche unter **Paperless-Dokumente** nach `[P412]`, mit der Nummer im Link. Findet die Suche es nicht, findet es auch die Vorschau nicht, und dein Administrator sieht mit **Suche ausprobieren**, warum.
+- **Das Dokument:** Suche unter **Paperless-Dokumente** nach `[P412]`, mit der Nummer im Link, oder nach `asn:1287` bei einem Link wie `/asn/1287`. Findet die Suche es nicht, findet es auch die Vorschau nicht, und dein Administrator sieht mit **Suche ausprobieren**, warum.
 - **Der Ort:** Talk und Text zeigen Vorschauen von Links, die Kommentare von Dateien und Deck zeigen keine.
 - **Der Browser:** Er behält eine Stunde lang, was er über einen Link erfahren hat. Wer den Link gesehen hat, bevor die Datei geteilt wurde, sieht die Vorschau erst danach, oder sofort in einem anderen Browser.
 

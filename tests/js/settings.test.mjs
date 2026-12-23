@@ -128,7 +128,7 @@ class Element {
 }
 
 // The fields of the form of the settings.
-const CHECKBOXES = ['allow-local', 'always-search', 'users-always-search', 'new-document-alerts', 'document-tab', 'document-tab-complete', 'view-new', 'view-existing']
+const CHECKBOXES = ['allow-local', 'always-search', 'users-always-search', 'new-document-alerts', 'document-tab', 'document-tab-complete', 'document-tab-notes', 'view-new', 'view-existing']
 const TEXTS = ['url', 'token', 'superuser-token', 'archive-owner', 'public-url', 'link-group']
 
 // The page as templates/settings.php renders it for $stored, the settings that Nextcloud
@@ -137,7 +137,7 @@ const TEXTS = ['url', 'token', 'superuser-token', 'archive-owner', 'public-url',
 function page({ url = '', tokenConfigured = false, history = true, sync } = {}) {
 	const ids = [
 		'form', 'url', 'allow-local', 'token', 'token-unreadable', 'token-warnings', 'always-search', 'users-always-search', 'new-document-alerts', 'archive-owner',
-		'document-tab', 'document-tab-complete', 'public-url', 'link-group', 'link-group-groups', 'public-url-error', 'link-group-error',
+		'document-tab', 'document-tab-complete', 'document-tab-notes', 'public-url', 'link-group', 'link-group-groups', 'public-url-error', 'link-group-error',
 		'archive-owner-missing', 'per-user-archives', 'save', 'reset', 'status', 'diagnostics',
 		'superuser-token', 'view-new', 'view-existing', 'create-account',
 		'try-form', 'try-term', 'try-user', 'try', 'try-status', 'try-result', 'try-reasons',
@@ -220,6 +220,7 @@ const CONFIG = {
 	newDocumentAlerts: false,
 	documentTab: true,
 	documentTabComplete: false,
+	documentTabNotes: false,
 	publicUrl: '',
 	linkGroup: '',
 }
@@ -360,7 +361,7 @@ test('a fresh install asks for the token and keeps Disconnect off', function() {
 
 test('saving sends the form, shows the progress, and then the settings as stored', async function() {
 	const { get, requests, statuses } = load(page(), {
-		answers: [json({ ...CONFIG, url: STORED, allowLocal: true, alwaysSearch: true, archiveOwner: 'archive', personalAlwaysSearch: false, newDocumentAlerts: true, documentTabComplete: true, publicUrl: 'https://dms.example.com', linkGroup: 'office' })],
+		answers: [json({ ...CONFIG, url: STORED, allowLocal: true, alwaysSearch: true, archiveOwner: 'archive', personalAlwaysSearch: false, newDocumentAlerts: true, documentTabComplete: true, documentTabNotes: true, publicUrl: 'https://dms.example.com', linkGroup: 'office' })],
 	})
 	get('url').value = ` ${STORED}/ `
 	get('allow-local').checked = true
@@ -374,6 +375,7 @@ test('saving sends the form, shows the progress, and then the settings as stored
 	// The tab in the sidebar of Files, and who gets its link to Paperless.
 	get('document-tab').checked = true
 	get('document-tab-complete').checked = true
+	get('document-tab-notes').checked = true
 	get('public-url').value = 'https://dms.example.com/'
 	get('link-group').value = ' office '
 
@@ -385,7 +387,7 @@ test('saving sends the form, shows the progress, and then the settings as stored
 		method: 'POST',
 		credentials: 'same-origin',
 		headers: { Accept: 'application/json', 'Content-Type': 'application/json', requesttoken: 'request-token' },
-		body: { url: ` ${STORED}/ `, allowLocal: true, token: 'secret-token', alwaysSearch: true, personalAlwaysSearch: false, newDocumentAlerts: true, archiveOwner: 'Archive', documentTab: true, documentTabComplete: true, publicUrl: 'https://dms.example.com/', linkGroup: ' office ' },
+		body: { url: ` ${STORED}/ `, allowLocal: true, token: 'secret-token', alwaysSearch: true, personalAlwaysSearch: false, newDocumentAlerts: true, archiveOwner: 'Archive', documentTab: true, documentTabComplete: true, documentTabNotes: true, publicUrl: 'https://dms.example.com/', linkGroup: ' office ' },
 	}])
 	assert.deepEqual(statuses, [{ text: 'Testing the Paperless connection…', kind: PENDING }])
 	assert.deepEqual(state(get), { status: 'Connection successful. Settings saved.', kind: SUCCESS, disconnect: 'enabled', save: 'enabled', busy: 'false' })
@@ -1063,6 +1065,7 @@ test('creating the search account sends the form with the token of the superuser
 			archiveOwner: 'Archive',
 			documentTab: false,
 			documentTabComplete: true,
+			documentTabNotes: false,
 			publicUrl: '',
 			linkGroup: '',
 			superuserToken: 'superuser-token',

@@ -69,7 +69,7 @@ Nextcloud 33 to 35 with Paperless-ngx 2.16 or newer, 3.x included: [What it need
 
     ---
 
-    The dashboard lists the documents that Paperless added last and that you can open, and those of a search of your own, such as your unpaid bills, and a notification tells you about those that your saved searches find. [How](usage.md#on-the-dashboard)
+    The dashboard lists the documents that Paperless added last and that you can open, and those of searches of your own, such as your unpaid bills, and a notification tells you about those that your saved searches find. [How](usage.md#on-the-dashboard)
 
 - :material-toggle-switch-outline:{ .lg .middle } **Search terms under control**
 

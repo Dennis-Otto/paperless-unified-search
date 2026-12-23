@@ -612,18 +612,18 @@ async function dateFilter(browser, session, theme) {
 }
 
 // The dashboard of jamie with the newest Paperless documents of the demo, which the
-// mock of Paperless lists by the moment that it added them, and beside them those of a
-// search of jamie's own, the unpaid bills, as the only widgets, and without the statuses
-// above them.
+// mock of Paperless lists by the moment that it added them, and beside them those of the first
+// of two searches of jamie's own, the unpaid bills, as the only widgets, and without the
+// statuses above them. The personal settings show both searches.
 async function dashboard(browser, session, theme) {
 	const suffix = theme === 'dark' ? '-dark' : ''
 	const saved = await fetch(`${BASE_URL}/index.php/apps/paperless_unified_search/personal/dashboard`, {
 		method: 'POST',
-		body: JSON.stringify({ term: 'tag:unpaid', title: 'Unpaid bills' }),
+		body: JSON.stringify({ searches: [{ term: 'tag:unpaid', title: 'Unpaid bills' }, { term: 'tag:"tax 2026"', title: 'Tax 2026' }] }),
 		headers: { Authorization: authorization(READER), 'OCS-APIRequest': 'true', Accept: 'application/json', 'Content-Type': 'application/json' },
 	})
 	if (!saved.ok) {
-		throw new Error(`The personal settings didn't take the search of ${READER} for the dashboard: ${saved.status} ${await saved.text()}`)
+		throw new Error(`The personal settings didn't take the searches of ${READER} for the dashboard: ${saved.status} ${await saved.text()}`)
 	}
 	for (const [setting, value] of [['layout', ['paperless_unified_search-recent', 'paperless_unified_search-search']], ['statuses', []]]) {
 		const response = await fetch(`${BASE_URL}/ocs/v2.php/apps/dashboard/api/v3/${setting}`, {
@@ -657,7 +657,7 @@ async function personalSettings(browser, session, theme) {
 	await page.locator(PERSONAL_SCOPE).waitFor()
 	await chooseAlwaysSearch(page, true)
 	await saveSearches(page, 'correspondent:"tax office"\ntag:unpaid')
-	// From the tags at the top of the section down to the list on the dashboard.
+	// From the tags at the top of the section down to the lists on the dashboard.
 	await growDownTo(page, page.locator('#paperless-unified-search-personal-dashboard-save'))
 	// Away from the checkbox, which lights up under the pointer.
 	await page.mouse.move(0, 0)
@@ -857,8 +857,8 @@ async function settings(browser, session, theme) {
 }
 
 // What the tab Paperless in the sidebar of Files shows: what the search shows, as at first, or
-// with $complete everything, with the token of an account that may view custom fields, and a
-// link to Paperless.
+// with $complete everything, the notes as well, with the token of an account that may view custom
+// fields, and a link to Paperless.
 async function chooseTab(complete) {
 	await request(ADMIN, 'POST', '/apps/paperless_unified_search/settings', new URLSearchParams({
 		url: 'http://paperless-mock:8080',
@@ -866,6 +866,7 @@ async function chooseTab(complete) {
 		archiveOwner: ARCHIVE,
 		token: complete ? 'e2e-details-token' : 'e2e-only-token',
 		documentTabComplete: complete ? '1' : '0',
+		documentTabNotes: complete ? '1' : '0',
 		publicUrl: complete ? 'https://paperless.example.com' : '',
 	}))
 }
@@ -875,7 +876,7 @@ async function chooseTab(complete) {
 // everything, as the administrators can let it.
 async function documentTab(browser, session, theme, complete) {
 	const suffix = theme === 'dark' ? '-dark' : ''
-	const page = await newPage(browser, session, { viewport: { width: 1280, height: complete ? 1060 : 720 }, colorScheme: theme })
+	const page = await newPage(browser, session, { viewport: { width: 1280, height: complete ? 1260 : 720 }, colorScheme: theme })
 	await page.goto(filesFolder(`/Paperless/${electricity.folder}`))
 	const row = page.locator(`[data-cy-files-list-row-name=${JSON.stringify(fileName(electricity))}]`)
 	await row.locator('[data-cy-files-list-row-actions] button[aria-haspopup="menu"]').click()

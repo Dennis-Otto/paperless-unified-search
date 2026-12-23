@@ -302,17 +302,27 @@ final class SetupTest extends TestCase {
 			'everything, with a link for a group' => [
 				['--document-tab-complete' => true, '--public-url' => 'https://dms.example.com/', '--link-group' => 'office'],
 				['The sidebar of Files shows the document of a file: yes, with its tags, its archive serial number and its custom fields', 'It links to Paperless: yes, at https://dms.example.com, for the group office', 'Previews of links to Paperless show the files: yes, to whoever can open them'],
-				['document_tab' => true, 'document_tab_complete' => true, 'paperless_public_url' => 'https://dms.example.com', 'paperless_link_group' => 'office'],
+				['document_tab' => true, 'document_tab_complete' => true, 'document_tab_notes' => false, 'paperless_public_url' => 'https://dms.example.com', 'paperless_link_group' => 'office'],
 			],
 			'a link for everyone' => [
 				['--public-url' => 'https://dms.example.com'],
 				['The sidebar of Files shows the document of a file: yes, as the search does', 'It links to Paperless: yes, at https://dms.example.com', 'Previews of links to Paperless show the files: yes, to whoever can open them'],
-				['document_tab' => true, 'document_tab_complete' => false, 'paperless_public_url' => 'https://dms.example.com'],
+				['document_tab' => true, 'document_tab_complete' => false, 'document_tab_notes' => false, 'paperless_public_url' => 'https://dms.example.com'],
 			],
 			'no tab' => [
 				['--document-tab' => false],
 				['The sidebar of Files shows the document of a file: no', 'It links to Paperless: no', 'Previews of links to Paperless show the files: no, without the address of Paperless in the browser'],
-				['document_tab' => false, 'document_tab_complete' => false],
+				['document_tab' => false, 'document_tab_complete' => false, 'document_tab_notes' => false],
+			],
+			'the notes alone' => [
+				['--document-tab-notes' => true],
+				['The sidebar of Files shows the document of a file: yes, as the search does, with its notes', 'It links to Paperless: no', 'Previews of links to Paperless show the files: no, without the address of Paperless in the browser'],
+				['document_tab' => true, 'document_tab_complete' => false, 'document_tab_notes' => true],
+			],
+			'everything with the notes' => [
+				['--document-tab-complete' => true, '--document-tab-notes' => true],
+				['The sidebar of Files shows the document of a file: yes, with its tags, its archive serial number, its custom fields and its notes', 'It links to Paperless: no', 'Previews of links to Paperless show the files: no, without the address of Paperless in the browser'],
+				['document_tab' => true, 'document_tab_complete' => true, 'document_tab_notes' => true],
 			],
 		];
 	}
@@ -331,7 +341,7 @@ final class SetupTest extends TestCase {
 
 		self::assertSame($lines, array_slice(self::lines($tester->getDisplay()), 5, 3));
 		$settings = [];
-		foreach (['document_tab', 'document_tab_complete', 'paperless_public_url', 'paperless_link_group'] as $key) {
+		foreach (['document_tab', 'document_tab_complete', 'document_tab_notes', 'paperless_public_url', 'paperless_link_group'] as $key) {
 			if (isset($this->settings[AppConstants::APP_ID . '.' . $key])) {
 				$settings[$key] = $this->settings[AppConstants::APP_ID . '.' . $key];
 			}

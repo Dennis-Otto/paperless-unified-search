@@ -53,7 +53,7 @@ final class PublicConfig implements JsonSerializable {
 	}
 
 	/**
-	 * @return array{url: string, tokenConfigured: bool, alwaysSearch: bool, archiveOwner: string, syncAccount: string, tokenUnreadable: bool, archiveOwnerMissing: bool, allowLocal: bool, paperlessVersion: string, paperlessApiVersion: string, personalAlwaysSearch: bool, tokenWarnings: list<string>, newDocumentAlerts: bool, perUserArchives: bool, documentTab: bool, documentTabComplete: bool, publicUrl: string, linkGroup: string}
+	 * @return array{url: string, tokenConfigured: bool, alwaysSearch: bool, archiveOwner: string, syncAccount: string, tokenUnreadable: bool, archiveOwnerMissing: bool, allowLocal: bool, paperlessVersion: string, paperlessApiVersion: string, personalAlwaysSearch: bool, tokenWarnings: list<string>, newDocumentAlerts: bool, perUserArchives: bool, documentTab: bool, documentTabComplete: bool, documentTabNotes: bool, publicUrl: string, linkGroup: string}
 	 */
 	public function jsonSerialize(): array {
 		return [
@@ -75,6 +75,7 @@ final class PublicConfig implements JsonSerializable {
 			'perUserArchives' => $this->perUserArchives,
 			'documentTab' => $this->documentTab->shown,
 			'documentTabComplete' => $this->documentTab->complete,
+			'documentTabNotes' => $this->documentTab->notes,
 			'publicUrl' => $this->documentTab->publicUrl,
 			'linkGroup' => $this->documentTab->linkGroup,
 		];

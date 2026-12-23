@@ -356,66 +356,106 @@ final class PersonalSettingsControllerTest extends TestCase {
 	}
 
 	/**
-	 * The controller, in a Nextcloud connected to a Paperless that answers each search as
-	 * $this->answers says, with no documents by default, or none at all with
-	 * $this->unanswered, and that records the queries that reach it.
+	 * Each search as one list, in the order of the page, without the lists that hold none; the
+	 * first one in the answer once more by itself, as while there could be only one.
 	 */
-	public function testTheSearchOfTheDashboardIsStoredAndTakenBack(): void {
-		$response = $this->controller('dennis')->saveDashboardSearch(" tag:unpaid \n", ' Unpaid  bills ');
+	public function testTheSearchesOfTheDashboardAreStoredAndTakenBack(): void {
+		$response = $this->controller('dennis')->saveDashboardSearches([
+			['term' => " tag:unpaid \n", 'title' => ' Unpaid  bills '],
+			['term' => ' ', 'title' => 'Without a search'],
+			['term' => 'tax'],
+		]);
 
+		$stored = [['term' => 'tag:unpaid', 'title' => 'Unpaid bills'], ['term' => 'tax', 'title' => '']];
 		self::assertSame(Http::STATUS_OK, $response->getStatus());
-		self::assertSame(['term' => 'tag:unpaid', 'title' => 'Unpaid bills', 'checked' => true], $this->answer($response));
-		self::assertSame([self::DASHBOARD => ['term' => 'tag:unpaid', 'title' => 'Unpaid bills']], $this->preferences);
-		self::assertSame([['query' => 'tag:unpaid', 'page' => 1, 'page_size' => 1, 'fields' => 'id']], $this->queries);
+		self::assertSame($stored[0] + ['searches' => $stored, 'checked' => true], $this->answer($response));
+		self::assertSame([self::DASHBOARD => $stored[0] + ['more' => [$stored[1]]]], $this->preferences);
+		self::assertSame([
+			['query' => 'tag:unpaid', 'page' => 1, 'page_size' => 1, 'fields' => 'id'],
+			['query' => 'tax', 'page' => 1, 'page_size' => 1, 'fields' => 'id'],
+		], $this->queries);
 
-		// Another title for the same search asks Paperless nothing.
-		$this->controller('dennis')->saveDashboardSearch('tag:unpaid', 'To pay');
-		self::assertSame(['term' => 'tag:unpaid', 'title' => 'To pay'], $this->preferences[self::DASHBOARD]);
-		self::assertCount(1, $this->queries);
+		// Another order, another title and the same search twice ask Paperless nothing new.
+		$this->controller('dennis')->saveDashboardSearches([$stored[1], ['term' => 'tag:unpaid', 'title' => 'To pay'], ['term' => 'electricity'], ['term' => 'electricity', 'title' => 'Again']]);
+		self::assertSame(['tax', 'tag:unpaid', 'electricity', 'electricity'], array_column([$this->preferences[self::DASHBOARD], ...$this->preferences[self::DASHBOARD]['more']], 'term'));
+		self::assertSame('electricity', $this->queries[2]['query']);
+		self::assertCount(3, $this->queries);
 
-		$response = $this->controller('dennis')->saveDashboardSearch('', 'To pay');
-		self::assertSame(['term' => '', 'title' => '', 'checked' => true], $this->answer($response));
+		$response = $this->controller('dennis')->saveDashboardSearches([['term' => '', 'title' => 'To pay']]);
+		self::assertSame(['term' => '', 'title' => '', 'searches' => [], 'checked' => true], $this->answer($response));
 		self::assertSame([], $this->preferences);
-		self::assertCount(1, $this->queries);
+		self::assertCount(3, $this->queries);
 	}
 
-	public function testTheSearchOfTheDashboardIsRefused(): void {
+	/**
+	 * A script or a page from before there could be several knows only a term and a title: it
+	 * changes the first list, and takes back that one alone.
+	 */
+	public function testATermAloneChangesTheFirstListAndKeepsTheOthers(): void {
+		$this->preferences[self::DASHBOARD] = ['term' => 'tax', 'title' => 'Tax', 'more' => [['term' => 'tag:inbox', 'title' => 'New'], ['term' => 'bills', 'title' => '']]];
+
+		$answer = $this->answer($this->controller('dennis')->saveDashboardSearches(term: 'tag:unpaid', title: 'Unpaid bills'));
+		self::assertSame(['tag:unpaid', 'Unpaid bills', true], [$answer['term'], $answer['title'], $answer['checked']]);
+		self::assertSame(['term' => 'tag:unpaid', 'title' => 'Unpaid bills', 'more' => [['term' => 'tag:inbox', 'title' => 'New'], ['term' => 'bills', 'title' => '']]], $this->preferences[self::DASHBOARD]);
+		self::assertCount(1, $this->queries);
+
+		$this->controller('dennis')->saveDashboardSearches();
+		self::assertSame(['term' => 'tag:inbox', 'title' => 'New', 'more' => [['term' => 'bills', 'title' => '']]], $this->preferences[self::DASHBOARD]);
+	}
+
+	/**
+	 * A refusal names the list as the page counts them, the empty ones as well, and stores
+	 * nothing.
+	 */
+	public function testTheSearchesOfTheDashboardAreRefused(): void {
 		$long = str_repeat('a', 501);
 		$this->answers['created:[2026 to'] = $this->paperlessAnswer(400, self::INVALID_DATE);
 		$refusals = [];
-		foreach ([[null, 'tax'], ['dennis', $long], ['dennis', 'created:[2026 to']] as [$userId, $term]) {
-			$response = $this->controller($userId)->saveDashboardSearch($term);
+		foreach ([[null, ['tax']], ['dennis', ['tax', $long]], ['dennis', ['tax', '', 'created:[2026 to', 'tag:unpaid']], ['dennis', ['1', '2', '3', '4', '5', '6']]] as [$userId, $terms]) {
+			$response = $this->controller($userId)->saveDashboardSearches(array_map(static fn (string $term): array => ['term' => $term], $terms));
 			$answer = $this->answer($response);
-			$refusals[] = [$response->getStatus(), $answer['code'], $answer['term'] ?? null];
+			$refusals[] = [$response->getStatus(), $answer['code'], $answer['list'] ?? null, $answer['term'] ?? null];
 		}
 		self::assertSame([
-			[Http::STATUS_UNAUTHORIZED, 'not_signed_in', null],
-			[Http::STATUS_BAD_REQUEST, 'search_too_long', null],
-			[Http::STATUS_BAD_REQUEST, 'query_rejected', 'created:[2026 to'],
+			[Http::STATUS_UNAUTHORIZED, 'not_signed_in', null, null],
+			[Http::STATUS_BAD_REQUEST, 'search_too_long', 2, null],
+			[Http::STATUS_BAD_REQUEST, 'query_rejected', 3, 'created:[2026 to'],
+			[Http::STATUS_BAD_REQUEST, 'too_many_searches', null, null],
 		], $refusals);
+		self::assertSame('[Save at most 5 searches.]', $answer['message']);
 
 		$this->settings[AppConstants::APP_ID . '.personal_always_search'] = false;
-		$response = $this->controller('dennis')->saveDashboardSearch('tax');
+		$response = $this->controller('dennis')->saveDashboardSearches([['term' => 'tax']]);
 		self::assertSame([Http::STATUS_FORBIDDEN, 'not_allowed'], [$response->getStatus(), $this->answer($response)['code']]);
 		self::assertSame([], $this->preferences);
 	}
 
 	/**
-	 * A search of 500 characters is stored, the most; and without an answer of Paperless, a
-	 * search is stored unchecked. Whether Paperless has the document of like:412 says nothing
-	 * about the syntax, and the answer doesn't tell.
+	 * A search of 500 characters is stored, the most, and five of them; and without an answer of
+	 * Paperless, a search is stored unchecked. Whether Paperless has the document of like:412
+	 * says nothing about the syntax, and the answer doesn't tell.
 	 */
-	public function testTheSearchOfTheDashboardIsStoredWithoutAnAnswer(): void {
-		self::assertTrue($this->answer($this->controller('dennis')->saveDashboardSearch(str_repeat('a', 500)))['checked']);
+	public function testTheSearchesOfTheDashboardAreStoredWithoutAnAnswer(): void {
+		$five = array_map(static fn (int $number): array => ['term' => $number . str_repeat('ä', 499)], range(1, 5));
+		self::assertTrue($this->answer($this->controller('dennis')->saveDashboardSearches($five))['checked']);
+		self::assertCount(5, $this->queries);
 
 		$this->answers['like:412'] = $this->paperlessAnswer(403, 'Invalid more_like_id');
-		self::assertSame(['term' => 'like:412', 'title' => '', 'checked' => true], $this->answer($this->controller('dennis')->saveDashboardSearch('like:412')));
+		self::assertSame([['term' => 'like:412', 'title' => '']], $this->answer($this->controller('dennis')->saveDashboardSearches([['term' => 'like:412']]))['searches']);
 
+		// Paperless that doesn't answer the first isn't asked about the second.
+		$this->queries = [];
 		$this->unanswered = new RuntimeException('Timeout');
-		self::assertSame(['term' => 'tax', 'title' => '', 'checked' => false], $this->answer($this->controller('dennis')->saveDashboardSearch('tax')));
-		self::assertSame(['term' => 'tax', 'title' => ''], $this->preferences[self::DASHBOARD]);
+		self::assertFalse($this->answer($this->controller('dennis')->saveDashboardSearches([['term' => 'tax'], ['term' => 'bills']]))['checked']);
+		self::assertSame(['term' => 'tax', 'title' => '', 'more' => [['term' => 'bills', 'title' => '']]], $this->preferences[self::DASHBOARD]);
+		self::assertCount(1, $this->queries);
 	}
 
+	/**
+	 * The controller, in a Nextcloud connected to a Paperless that answers each search as
+	 * $this->answers says, with no documents by default, or none at all with
+	 * $this->unanswered, and that records the queries that reach it.
+	 */
 	private function controller(?string $userId): PersonalSettingsController {
 		if ($this->connected) {
 			$this->settings[AppConstants::APP_ID . '.paperless_url'] = 'https://paperless.example.com';

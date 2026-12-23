@@ -115,6 +115,7 @@ final class AdminSettingsTest extends TestCase {
 			'perUserArchives' => false,
 			'documentTab' => true,
 			'documentTabComplete' => true,
+			'documentTabNotes' => true,
 			'publicUrl' => '',
 			'linkGroup' => '',
 		], $params['config']->jsonSerialize());

@@ -304,10 +304,16 @@ assert_link() {
 	assert_response "$3" "${TMP_DIR}/document-link.json" "${@:4}"
 }
 
+# The same for a link to the document with the archive serial number $2.
+assert_number_link() {
+	resolve "$1" "https://paperless.example.com/asn/$2" "${TMP_DIR}/number-link.json"
+	assert_response "$3" "${TMP_DIR}/number-link.json" "${@:4}"
+}
+
 # Asks the API of Nextcloud's dashboard as the user $1 for the widgets that it offers,
 # for $2 widgets, as the apps for phones do, or for the items of a widget of the app, for
-# $2 items of the newest documents and for $2 own of the user's own search, as its web
-# page does. The answer lands in the file $3.
+# $2 items of the newest documents and for $2 own of the user's own search and $2 second of
+# their second one, as its web page does. The answer lands in the file $3.
 dashboard() {
 	user="$1"
 	output="$3"
@@ -315,6 +321,7 @@ dashboard() {
 		widgets) path='api/v1/widgets' ;;
 		items) path='api/v2/widget-items?widgets%5B%5D=paperless_unified_search-recent' ;;
 		own) path='api/v2/widget-items?widgets%5B%5D=paperless_unified_search-search' ;;
+		second) path='api/v2/widget-items?widgets%5B%5D=paperless_unified_search-search-2' ;;
 	esac
 	curl --fail-with-body --silent --show-error \
 		--user "${user}:${PASSWORD}" \
@@ -872,12 +879,30 @@ save_dashboard_search 400 'created:[2026 to'
 expect_text '"code":"query_rejected"' "${TMP_DIR}/answer.json" \
 	"The dashboard took a search that Paperless can't read: $(cat "${TMP_DIR}/answer.json")"
 save_dashboard_search 200 mobiletest 'Mobile letters'
-expect_text '{"term":"mobiletest","title":"Mobile letters","checked":true}' "${TMP_DIR}/answer.json" \
+expect_text '{"term":"mobiletest","title":"Mobile letters","searches":[{"term":"mobiletest","title":"Mobile letters"}],"checked":true}' "${TMP_DIR}/answer.json" \
 	"The search of the dashboard wasn't stored: $(cat "${TMP_DIR}/answer.json")"
 dashboard e2e-other widgets "${TMP_DIR}/widgets-own.json"
 assert_dashboard own "${TMP_DIR}/widgets-own.json" setup 'Mobile letters' 'Change the search'
 dashboard e2e-other own "${TMP_DIR}/widget-own-unshared.json"
 assert_dashboard own "${TMP_DIR}/widget-own-unshared.json" empty 'Your search finds no document that you can open.'
+# A second search is a list of its own beside the first, which the dashboard offers to nobody
+# else, and it shows as little of a document that e2e-other can't open.
+assert_dashboard second "${TMP_DIR}/widgets-own.json" unlisted
+expect_status 200 'Saving two searches of the dashboard' \
+	--user "e2e-other:${PASSWORD}" \
+	--request POST \
+	--data-urlencode 'searches[0][term]=mobiletest' \
+	--data-urlencode 'searches[0][title]=Mobile letters' \
+	--data-urlencode 'searches[1][term]=tag:paid' \
+	--data-urlencode 'searches[1][title]=Paid' \
+	"${DASHBOARD_URL}"
+dashboard e2e-other widgets "${TMP_DIR}/widgets-second.json"
+assert_dashboard own "${TMP_DIR}/widgets-second.json" setup 'Mobile letters' 'Change the search'
+assert_dashboard second "${TMP_DIR}/widgets-second.json" setup 'Paid' 'Change the search'
+dashboard e2e-user widgets "${TMP_DIR}/widgets-second-owner.json"
+assert_dashboard second "${TMP_DIR}/widgets-second-owner.json" unlisted
+dashboard e2e-other second "${TMP_DIR}/widget-second-unshared.json"
+assert_dashboard second "${TMP_DIR}/widget-second-unshared.json" empty 'Your search finds no document that you can open.'
 # The widget speaks the language of the user, such as French (#228): its title, its link
 # to the files shared with the user and its message without documents.
 language fr e2e-other
@@ -960,6 +985,8 @@ assert_dashboard items "${TMP_DIR}/widget-shared.json" 'Mobile viewer test'
 # doesn't for one that e2e-other can't open.
 dashboard e2e-other own "${TMP_DIR}/widget-own-shared.json"
 assert_dashboard own "${TMP_DIR}/widget-own-shared.json" items 'Mobile viewer test'
+dashboard e2e-other second "${TMP_DIR}/widget-second-shared.json"
+assert_dashboard second "${TMP_DIR}/widget-second-shared.json" items 'Mobile viewer test'
 search e2e-other 'Mozilla/5.0 (Android) Nextcloud-android/20260390' "${TMP_DIR}/marker.json" '[P123]'
 assert_response marker "${TMP_DIR}/marker.json"
 # A word that is still being typed finds the document of the longer one that begins with it,
@@ -1436,6 +1463,12 @@ assert_tab e2e-other "${ARCHIVED_FILE}" complete '{}' "{\"Page test 624\": ${SHA
 assert_tab e2e-other "${FORGED_FILE}" nothing
 assert_tab e2e-user "${ARCHIVED_FILE}" complete '{"link": "https://paperless.example.com/documents/123/details"}' \
 	"{\"Page test 610\": ${OWN_PAGE}, \"Page test 624\": ${SHARED_PAGE}}"
+# The notes are a choice of their own: until then, no answer above held them. Whoever can open
+# the file then reads them, and the renamed copy still says nothing.
+save_tab 'Showing the notes in the tab' --data-urlencode 'token=' --data-urlencode 'documentTabNotes=1'
+NOTES='[{"text": "Synthetic second note,\nof two lines", "author": "Synthetic Writer", "created": "Sep 1, 2026"}, {"text": "Synthetic first note", "author": "admin", "created": "Aug 28, 2026"}]'
+assert_tab e2e-other "${ARCHIVED_FILE}" complete "{\"notes\": ${NOTES}}" "{\"Page test 624\": ${SHARED_PAGE}}"
+assert_tab e2e-other "${FORGED_FILE}" nothing
 # With the address, a link to a document in Paperless that somebody pasted into a text shows its
 # file to whoever can open it, with what a result of the search shows, not with what the tab
 # shows on top, and whoever gets the link in the tab. e2e-admin, who asks right after them, sees
@@ -1460,6 +1493,21 @@ curl --fail-with-body --silent --show-error \
 assert_response other-link "${TMP_DIR}/public-link.json"
 if (($(mock_requests) != requests)); then
 	echo "Paperless was asked about a link to a document of which the reader can open no file." >&2
+	exit 1
+fi
+# A link by the archive serial number, 4711 of the document 123, shows the same file to the same
+# users. Only Paperless knows whose number it is, so it is asked for everybody's link, as often
+# for a number that no document has: nobody learns from it which numbers there are.
+assert_number_link e2e-user 4711 document-link "${ARCHIVED_FILE}"
+assert_number_link e2e-other 4711 document-link "${ARCHIVED_FILE}"
+asked=()
+for number in 4711 4712; do
+	requests="$(mock_requests)"
+	assert_number_link e2e-admin "${number}" other-link
+	asked+=("$(($(mock_requests) - requests))")
+done
+if [[ "${asked[0]}" == 0 || "${asked[0]}" != "${asked[1]}" ]]; then
+	echo "Paperless was asked ${asked[0]} times about the archive serial number of a document that the reader can't open, and ${asked[1]} times about one of no document." >&2
 	exit 1
 fi
 # The script of the tab comes with the page of Files while the tab is on, and the token never.
@@ -1498,7 +1546,8 @@ expect_text '{"state":"none"}' "${TMP_DIR}/answer.json" "The copy says while Pap
 assert_link e2e-user 123 other-link
 save_tab 'Showing in the tab what the search shows' \
 	--data-urlencode 'token=e2e-only-token' \
-	--data-urlencode 'documentTabComplete=0'
+	--data-urlencode 'documentTabComplete=0' \
+	--data-urlencode 'documentTabNotes=0'
 assert_tab_as_search e2e-other "${ARCHIVED_FILE}" 'Mobile viewer test'
 assert_link e2e-other 123 document-link "${ARCHIVED_FILE}"
 
@@ -1514,6 +1563,7 @@ search e2e-other 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15' 
 assert_response no-results "${TMP_DIR}/unshared.json"
 assert_tab e2e-other "${ARCHIVED_FILE}" nothing
 assert_link e2e-other 123 other-link
+assert_number_link e2e-other 4711 other-link
 assert_link e2e-user 123 document-link "${ARCHIVED_FILE}"
 save_tab 'Taking the address of Paperless back' \
 	--data-urlencode 'token=' \

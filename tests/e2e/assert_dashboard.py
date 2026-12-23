@@ -5,7 +5,7 @@
 
 """Checks an answer of the API of Nextcloud's dashboard about a widget of the app, for
 run.sh, from standard input: about the newest documents, or, with "own" before the mode,
-about the own search of a user:
+about the own search of a user, and with "second" about the second one:
 
     assert_dashboard.py listed owner|reader   /api/v1/widgets offers the widget, with its
                                               title and its icon, and for a reader, whom
@@ -29,10 +29,11 @@ import re
 import sys
 from urllib.parse import parse_qs, urlparse
 
-OWN = len(sys.argv) > 1 and sys.argv[1] == "own"
+WIDGETS = {"own": "paperless_unified_search-search", "second": "paperless_unified_search-search-2"}
+WIDGET = WIDGETS.get(sys.argv[1] if len(sys.argv) > 1 else "", "paperless_unified_search-recent")
+OWN = WIDGET in WIDGETS.values()
 if OWN:
     del sys.argv[1]
-WIDGET = "paperless_unified_search-search" if OWN else "paperless_unified_search-recent"
 
 # What the widget shows of a document of the mock: the line below its title, with the day
 # that the mock added it in the language of the user, its correspondent, its type and its

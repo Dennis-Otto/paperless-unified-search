@@ -11,11 +11,12 @@ namespace OCA\PaperlessUnifiedSearch\Service;
 
 use DateTime;
 use DateTimeZone;
+use Exception;
 use OCP\IDateTimeFormatter;
 
 /**
  * The date of a document of Paperless as a user reads it, below a result of the search and
- * on the dashboard.
+ * on the dashboard, and a moment of it, such as the one that Paperless added it.
  */
 final class CreatedDate {
 	/**
@@ -23,6 +24,9 @@ final class CreatedDate {
 	 * 9 and from Paperless-ngx 1, such as 2026-08-12T00:00:00+02:00.
 	 */
 	private const PATTERN = '/^(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/';
+
+	/** A moment as Paperless sends it, such as 2026-08-27T14:00:00.123456+02:00. */
+	private const MOMENT_PATTERN = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/';
 
 	/**
 	 * The date of a document in the language of the user, such as Aug 12, 2026 in
@@ -57,5 +61,24 @@ final class CreatedDate {
 		}
 
 		return $formatter->formatDate($day, 'medium', $utc);
+	}
+
+	/**
+	 * A moment as Paperless writes it, in the timezone that it names, or null for any
+	 * other text, also for a day that doesn't exist, such as 2026-02-30, which PHP would
+	 * turn into March 2.
+	 */
+	public static function momentOf(string $text): ?DateTime {
+		if (preg_match(self::MOMENT_PATTERN, $text) !== 1) {
+			return null;
+		}
+
+		try {
+			$moment = new DateTime($text);
+		} catch (Exception) {
+			return null;
+		}
+
+		return $moment->format('Y-m-d') === substr($text, 0, 10) ? $moment : null;
 	}
 }

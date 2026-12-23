@@ -213,7 +213,7 @@ test('asks for the document of the file once the tab is open, not before', async
 })
 
 test('shows only what Paperless knows, and everything once the administrators let it', async function() {
-	const sparse = await open(load({ answers: [found({ created: '', correspondent: '', documentType: '', tags: [], archiveNumber: null, fields: [] })] }))
+	const sparse = await open(load({ answers: [found({ created: '', correspondent: '', documentType: '', tags: [], archiveNumber: null, fields: [], notes: [] })] }))
 	assert.deepEqual(facts(sparse), [])
 
 	const element = await open(load({ answers: [found({
@@ -253,6 +253,21 @@ test('shows only what Paperless knows, and everything once the administrators le
 	assert.deepEqual([link.href, link.target, link.rel], ['https://portal.example.com/?a=b', '_blank', 'noopener noreferrer'])
 	// The files of the other documents, which open in Files, where the tab is.
 	assert.deepEqual(linked.map(({ href, target }) => [href, target]), [['/index.php/f/51', undefined], ['/index.php/f/52', undefined]])
+})
+
+test('shows the notes of the document as text, each with who wrote it and when', async function() {
+	const element = await open(load({ answers: [found({ notes: [
+		{ text: 'Paid on <b>May 3</b>,\nby transfer.', author: 'Alex Example', created: 'May 3, 2026' },
+		{ text: 'Ask about the meter.', author: '', created: 'Apr 30, 2026' },
+		{ text: 'No idea who wrote this.', author: '', created: '' },
+	] })] }))
+
+	assert.equal(facts(element).pop()[0], 'Notes')
+	assert.deepEqual(element.all('note').map((note) => [note.all('note-text')[0].textContent, ...note.all('note-by').map((by) => by.textContent)]), [
+		['Paid on <b>May 3</b>,\nby transfer.', 'Alex Example · May 3, 2026'],
+		['Ask about the meter.', 'Apr 30, 2026'],
+		['No idea who wrote this.'],
+	])
 })
 
 // The color of WCAG for each of black and white on it, whatever the color.

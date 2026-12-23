@@ -67,12 +67,12 @@ final class PersonalSettingsTest extends TestCase {
 		$this->settings[AppConstants::APP_ID . '.personal_always_search'] = !$trusted;
 		$this->settings[AppConstants::APP_ID . '.new_document_alerts'] = $trusted;
 		$this->preferences['dennis.' . AppConstants::APP_ID . '.new_document_alerts'] = ['everyDocument' => $chosen, 'terms' => ['tag:unpaid', 'tax']];
-		$this->preferences['dennis.' . AppConstants::APP_ID . '.dashboard_search'] = ['term' => 'tag:unpaid', 'title' => 'Unpaid bills'];
+		$this->preferences['dennis.' . AppConstants::APP_ID . '.dashboard_search'] = ['term' => 'tag:unpaid', 'title' => 'Unpaid bills', 'more' => [['term' => 'tax', 'title' => '']]];
 		$urlGenerator = $this->createStub(IURLGenerator::class);
 		$urlGenerator->method('linkToRoute')->willReturnCallback(static fn (string $route): string => match ($route) {
 			AppConstants::APP_ID . '.personalSettings.save' => '/apps/paperless_unified_search/personal',
 			AppConstants::APP_ID . '.personalSettings.saveAlerts' => '/apps/paperless_unified_search/personal/alerts',
-			AppConstants::APP_ID . '.personalSettings.saveDashboardSearch' => '/apps/paperless_unified_search/personal/dashboard',
+			AppConstants::APP_ID . '.personalSettings.saveDashboardSearches' => '/apps/paperless_unified_search/personal/dashboard',
 		});
 
 		$form = $this->settings('dennis', $urlGenerator)->getForm();
@@ -92,8 +92,7 @@ final class PersonalSettingsTest extends TestCase {
 			'mostTerms' => 10,
 			'alertsUrl' => '/apps/paperless_unified_search/personal/alerts',
 			'dashboardSearchAllowed' => !$trusted,
-			'dashboardTerm' => 'tag:unpaid',
-			'dashboardTitle' => 'Unpaid bills',
+			'dashboardSearches' => [['term' => 'tag:unpaid', 'title' => 'Unpaid bills'], ['term' => 'tax', 'title' => '']],
 			'dashboardUrl' => '/apps/paperless_unified_search/personal/dashboard',
 			'tags' => [],
 		], $form->getParams());
@@ -131,7 +130,7 @@ final class PersonalSettingsTest extends TestCase {
 		$controller = (new ReflectionClass(PersonalSettingsController::class))->getShortName();
 		$prefix = AppConstants::APP_ID . '.' . substr($controller, 0, -strlen('Controller')) . '.';
 		self::assertSame(
-			[strtolower($prefix . 'save'), strtolower($prefix . 'saveAlerts'), strtolower($prefix . 'saveDashboardSearch')],
+			[strtolower($prefix . 'save'), strtolower($prefix . 'saveAlerts'), strtolower($prefix . 'saveDashboardSearches')],
 			array_map('strtolower', $linked),
 		);
 	}
@@ -146,8 +145,7 @@ final class PersonalSettingsTest extends TestCase {
 		self::assertFalse($params['alwaysSearch']);
 		self::assertFalse($params['everyDocument']);
 		self::assertSame('', $params['terms']);
-		self::assertSame('', $params['dashboardTerm']);
-		self::assertSame('', $params['dashboardTitle']);
+		self::assertSame([], $params['dashboardSearches']);
 	}
 
 	/**
