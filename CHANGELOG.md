@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.13.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.12.0...v1.13.0) (2026-12-23)
+
+
+### Features
+
+* **files:** show what Paperless knows about a document in the sidebar of Files ([#638](https://github.com/Dennis-Otto/paperless-unified-search/issues/638)) ([8ce9ee7](https://github.com/Dennis-Otto/paperless-unified-search/commit/8ce9ee7011971843308eb0d45c12bf6385e606ad))
+
 ## [1.12.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.11.0...v1.12.0) (2026-12-23)
 
 ### Features
