@@ -30,7 +30,9 @@ Copy [the template](0000-template.md) to a file named after the number of your p
 | [0018](0018-rest-the-search-after-a-request-without-answer.md) | Rest the search for 30 seconds after a request without answer | accepted, amends [0006](0006-retry-only-before-a-connection.md) |
 | [0019](0019-trust-team-folders-and-external-storages-that-the-administrator-names.md) | Trust the Team folders and external storages that the administrator names | accepted, amends [0002](0002-trust-the-archive-account.md) |
 | [0020](0020-similar-documents-from-files.md) | Show the documents similar to a file of Files in a dialog of the app | accepted |
-| [0626](0626-list-a-users-own-search-on-the-dashboard.md) | List the documents of a user's own search on the dashboard | accepted |
+| [0626](0626-list-a-users-own-search-on-the-dashboard.md) | List the documents of a user's own search on the dashboard | accepted, amended by [0643](0643-the-same-rule-for-numbers-notes-and-further-lists.md) |
 | [0631](0631-find-words-inside-longer-ones.md) | Find words inside longer ones, and say first why a document is a result | accepted |
 | [0632](0632-lead-users-from-the-search-to-the-choice.md) | Lead users from the search to the choice | accepted |
-| [0638](0638-show-the-document-of-a-file-in-the-sidebar-of-files.md) | Show the document of a file in the sidebar of Files, and no more of it than the search does | accepted |
+| [0638](0638-show-the-document-of-a-file-in-the-sidebar-of-files.md) | Show the document of a file in the sidebar of Files, and no more of it than the search does | accepted, amended by [0643](0643-the-same-rule-for-numbers-notes-and-further-lists.md) |
+| [0640](0640-show-the-file-of-a-link-into-paperless.md) | Show the file of a link into Paperless, and nothing to whoever can't open it | accepted, amended by [0643](0643-the-same-rule-for-numbers-notes-and-further-lists.md) |
+| [0643](0643-the-same-rule-for-numbers-notes-and-further-lists.md) | The same rule for archive serial numbers, notes and further lists | accepted |

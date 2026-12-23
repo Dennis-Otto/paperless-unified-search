@@ -6,16 +6,18 @@ All notable changes to this project are documented in this file.
 
 ## [1.14.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.13.0...v1.14.0) (2026-12-23)
 
-
 ### Features
 
-* **files:** show the file of a link into Paperless to everyone who can open it ([#640](https://github.com/Dennis-Otto/paperless-unified-search/issues/640)) ([a439b68](https://github.com/Dennis-Otto/paperless-unified-search/commit/a439b68795fc41c368d3c98fb1c2142db7f18038))
-* five searches on the dashboard, notes in Files and links by the archive serial number ([59633c3](https://github.com/Dennis-Otto/paperless-unified-search/commit/59633c318321e7e3349bd231a4a7082347bd993c))
-
+- **More than one list on the dashboard:** keep up to five searches of your own there side by side, such as your unpaid bills, what is new in the inbox and what belongs to the next tax return. Under **Personal settings → Paperless**, **Add a list** gives you the next one, and after a save each list names the first documents that it finds. The search that you saved before stays your first list.
+- **The notes of a document in Files:** administrators can let the tab **Paperless** also show the notes that people wrote on the document in Paperless, the newest first, with their dates and, where the Paperless account of the search may view users, their authors. This is a switch of its own and off until you turn it on, also where the tab shows the tags and the custom fields already, since everybody who can open the file then reads them. For scripts, `occ paperless_unified_search:setup` has the option `--document-tab-notes`.
+- **Links by the archive serial number show the file, too:** the QR code on a paper leads to an address such as `https://paperless.example.com/asn/1287`. Pasted into Talk or a note, its preview now shows the file in Nextcloud to everyone who can open it, as a link to the page of the document does. Everyone else sees the link as before and doesn't learn whether a document has that number.
+- **A link into Paperless shows the file to everyone:** people with an account in Paperless pass on links such as `https://paperless.example.com/documents/412/details`, which the others can't open. Now the preview of such a link, in Talk, Text and the apps that write with Text, such as Notes, shows the file in Nextcloud to everyone who can open it, with the title, date, correspondent and type of the document; a click opens the file. Everyone else sees the link as before and doesn't learn whether the document exists. It works once an administrator enters the **Address of Paperless in the browser** in the settings.
+- **Custom fields that link other documents** show in the tab **Paperless** in Files, where the administrators let it show the custom fields: as links to the files of those documents that you can open. The others aren't mentioned.
 
 ### Bug fixes
 
-* **notifications:** ask Paperless nothing for a disabled account ([59633c3](https://github.com/Dennis-Otto/paperless-unified-search/commit/59633c318321e7e3349bd231a4a7082347bd993c))
+- **Notifications about new documents ask Paperless less:** the saved searches of a disabled account went to Paperless with every batch of new documents, although nobody could get the notification. Now they wait until the account is enabled again.
+- **The settings keep what you type while the connection is tested.** The answer of the test replaced it. Now your change stays in its field, and the page says that it isn't saved yet.
 
 ## [1.13.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.12.0...v1.13.0) (2026-12-23)
 
