@@ -30,3 +30,4 @@ Copy [the template](0000-template.md) to a file named after the number of your p
 | [0018](0018-rest-the-search-after-a-request-without-answer.md) | Rest the search for 30 seconds after a request without answer | accepted, amends [0006](0006-retry-only-before-a-connection.md) |
 | [0019](0019-trust-team-folders-and-external-storages-that-the-administrator-names.md) | Trust the Team folders and external storages that the administrator names | accepted, amends [0002](0002-trust-the-archive-account.md) |
 | [0020](0020-similar-documents-from-files.md) | Show the documents similar to a file of Files in a dialog of the app | accepted |
+| [0626](0626-list-a-users-own-search-on-the-dashboard.md) | List the documents of a user's own search on the dashboard | accepted |
