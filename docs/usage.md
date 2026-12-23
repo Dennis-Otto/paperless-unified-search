@@ -47,7 +47,11 @@ Pick a span in the date filter of Nextcloud's search, such as **Last 30 days**, 
 
 ### What a result shows
 
-Each result shows the preview of its file, as the results of *Files* do, or else the icon of the type of the file. Below its title, a line names the date of the document in your language, such as *Aug 12, 2026* in English and *12.08.2026* in German, its correspondent, its type and up to two of its tags, such as *Bill · unpaid · tax 2026*, and then the words around the term that Paperless found. Two invoices of the same correspondent thus tell at a glance which one is *paid*. When only a note of the document matched, as for `notes:transfer`, the line shows *Note:* and the words of the note, which Paperless-ngx 3.6.2 and newer send only when the account of the token may view notes.
+Each result shows the preview of its file, as the results of *Files* do, or else the icon of the type of the file. Below its title, a line names the date of the document in your language, such as *Aug 12, 2026* in English and *12.08.2026* in German, its correspondent, its type and up to two of its tags, such as *Bill · unpaid · tax 2026*, and then the words around the term that Paperless found. Two invoices of the same correspondent thus tell at a glance which one is *paid*.
+
+Nextcloud shows only the start of that line. So when neither the title nor these names hold the words that you searched for, as for a scan with the title *Scan_20250314*, the words around the term come right after the date and the correspondent: *Mar 14, 2025 · Dr. Summer — … send you the following invoice of your dentist … — Bill · unpaid*. They begin just before the place in the document that shows the most of your words.
+
+When only a note of the document matched, as for `notes:transfer`, the line shows *Note:* and the words of the note, which Paperless-ngx 3.6.2 and newer send only when the account of the token may view notes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/what-a-result-shows.dark.svg">
@@ -179,6 +183,17 @@ Nextcloud hands the words of a search to Paperless-ngx as they are typed, so its
 | `like:[P412]` | Documents similar to the one with the marker `[P412]` in its file name |
 
 Paperless-ngx 2 also knows `owner:jamie`, the account that owns a document; Paperless-ngx 3 has no such field. [The contract tests](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/tests/e2e/README.md#against-a-real-paperless-ngx) check every row of this table against both.
+
+### Words inside longer ones
+
+`dentist` also finds the *dentistry* bill, and `Rechnung Zahnarzt` the *Zahnarztrechnung*: behind the documents that contain your words come those that have every one of them inside a longer word, in their title or their text, as in the search field of Paperless itself. So the search finds something while you are still typing, such as `zahnar`.
+
+- **Your words come first.** The others only fill what is left of a page of results, and follow on the next pages.
+- **For plain words alone,** letters and digits, one of them with three characters or more: with a field, a quote, a wildcard or an operator, such as `tag:unpaid` or `insur*`, Paperless finds exactly what you wrote.
+- **With Paperless-ngx 3.** Paperless-ngx 2 finds whole words alone; `insur*` finds words by their beginning there.
+- **Not in the lists that you save.** The search on your dashboard and the notifications find the words as they are, so that no document comes up by chance.
+
+### While you type
 
 A field or a quote that is still being typed, such as `tag:` alone, can find nothing; the results come once the search is complete. Paperless 3 refuses a query that it can't parse yet, such as `created:[2026 to`, and the search then finds the documents of its words until the query is complete.
 

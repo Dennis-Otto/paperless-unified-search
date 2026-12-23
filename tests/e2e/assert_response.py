@@ -11,8 +11,10 @@ from urllib.parse import parse_qs, urlparse
 # The line below the title of the result for "mobiletest": the date of the document in
 # the language of the user, its correspondent, its type and its tag paid, which the mock
 # lists, without the tag of the inbox, and its excerpt, which Paperless sends marked up and
-# escaped as HTML, as text without a tag.
-SUBLINE = "Aug 26, 2026 · Example Mobile · Letter · paid — Synthetic OCR mobiletest result for O'Brien & \"Sons\" < GmbH>"
+# escaped as HTML, as text without a tag. The title "Mobile viewer test" doesn't hold the
+# term, so the excerpt, which does, comes before the type and the tag.
+FACTS = "Aug 26, 2026 · Example Mobile · Letter · paid"
+SUBLINE = "Aug 26, 2026 · Example Mobile — Synthetic OCR mobiletest result for O'Brien & \"Sons\" < GmbH> — Letter · paid"
 # The same for a user whose language is German, and for one whose language is French.
 GERMAN_SUBLINE = SUBLINE.replace("Aug 26, 2026", "26.08.2026")
 FRENCH_SUBLINE = SUBLINE.replace("Aug 26, 2026", "26 août 2026")
@@ -119,11 +121,13 @@ if mode == "page":
     print(data.get("cursor"))
     sys.exit(0)
 
-if mode == "marker":
-    # The search for [P123], the marker of a document: that one alone, whose line names its
-    # file, since there is no term to show an excerpt around.
+if mode in ("marker", "inside"):
+    # The search for [P123], the marker of a document, or for a word that is still being
+    # typed, such as "mobilete", which only the simple mode of Paperless finds inside a longer
+    # one: that document alone, whose line names its file, since there is no whole word of the
+    # term to show an excerpt around.
     found = [(entry.get("title"), entry.get("subline")) for entry in data.get("entries", [])]
-    if found != [("Mobile viewer test", SUBLINE.partition(" — ")[0] + " — Mobile viewer test [P123].pdf")] or data.get("isPaginated") is not False:
+    if found != [("Mobile viewer test", f"{FACTS} — Mobile viewer test [P123].pdf")] or data.get("isPaginated") is not False:
         fail(f"Expected document 123 alone, got {data!r}")
     sys.exit(0)
 

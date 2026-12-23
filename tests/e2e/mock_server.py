@@ -333,6 +333,27 @@ def documents_of(term):
     return [document for document in ARCHIVE if term in document.get("finds", ())]
 
 
+def text_of(document):
+    """The title and the text of a document, in which the simple mode looks for the words,
+    with its excerpt, without the marks of the words, for one of the mock that has no more."""
+    excerpt = document.get("__search_hit__", {}).get("highlights", "")
+    return " ".join([document["title"], document.get("content", ""), re.sub(r"<[^>]*>", "", excerpt)]).lower()
+
+
+def documents_with(words):
+    """The documents that hold every one of these words in their title or their text, also
+    inside a longer word, as the simple mode of Paperless-ngx 3 finds them. Like Paperless,
+    it marks only whole words in an excerpt: without one, the excerpt is empty."""
+    found = []
+    for document in [*ARCHIVE, *PAGE_TEST_DOCUMENTS]:
+        text = text_of(document)
+        if not words or not all(word in text for word in words):
+            continue
+        whole = set(re.findall(r"\w+", text))
+        found.append(document if whole & set(words) else {**document, "__search_hit__": {"highlights": ""}})
+    return found
+
+
 def similar_to(identifier):
     """The documents similar to the one with this ID, or None for an ID that the mock
     doesn't have."""
@@ -490,10 +511,8 @@ class Handler(BaseHTTPRequestHandler):
             # the search asks for the one of like:[P620] before the similar ones (#403).
             results = [*results, *PAGE_TEST_DOCUMENTS]
         if "text" in parameters:
-            # The simple mode takes any input and searches its words; the mock ranks the
-            # documents of the first word that names some.
-            words = parameters["text"][0].lower().split()
-            results = next((documents_of(word) for word in words if documents_of(word)), [])
+            # The simple mode takes any input and searches its words, also inside others.
+            results = documents_with(parameters["text"][0].lower().split())
         if similar is not None:
             results = similar_to(similar)
             if results is None:

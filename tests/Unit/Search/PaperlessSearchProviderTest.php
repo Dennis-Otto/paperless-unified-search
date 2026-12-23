@@ -60,6 +60,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
+use Throwable;
 
 final class PaperlessSearchProviderTest extends TestCase {
 	use Accounts;
@@ -2042,7 +2043,7 @@ final class PaperlessSearchProviderTest extends TestCase {
 	public static function measuredAnswers(): array {
 		return [
 			// The text of the document says <script>alert(1)</script>, escaped by Paperless.
-			'escaped script' => ['paperless-3.3.0-search-script.json', 'Aug 12, 2026 — line 120 of a long letter without anything special. It quotes < script>alert(1)< /script> as text for the invoice'],
+			'escaped script' => ['paperless-3.3.0-search-script.json', 'Aug 12, 2026 — … special. It quotes < script>alert(1)< /script> as text for the invoice'],
 			'note' => ['paperless-3.3.0-search-note.json', 'Aug 12, 2026 — Note: Paid the invoice by bank transfer, O\'Brien & < Partner'],
 			'Paperless-ngx 2' => ['paperless-2.20.13-search.json', 'Aug 12, 2026 — Electricity invoice E-2026-0812 for August 2026. O\'Brien & Sons "Power" < GmbH> Total'],
 			'API version 5' => ['paperless-2.20.13-search-api-5.json', 'Aug 12, 2026 — Electricity invoice E-2026-0812 for August 2026. O\'Brien & Sons "Power" < GmbH> Total'],
@@ -2252,6 +2253,253 @@ final class PaperlessSearchProviderTest extends TestCase {
 		$this->provider($client, credentials: $credentials)->search($this->user(), $this->query('invoice'));
 
 		self::assertSame(1, $this->history()->failed);
+	}
+
+	/**
+	 * A Paperless 3 that finds $byWords for the words of a term and $inside for the same
+	 * words inside longer ones, with the simple mode of its search, page by page as it
+	 * answers, narrowed by id__in. Every query lands in $this->requests.
+	 *
+	 * @param list<array<string, mixed>> $byWords
+	 * @param list<array<string, mixed>>|Throwable|int $inside or the error of the request, or the status of its answer
+	 */
+	private function paperless3(array $byWords, array|Throwable|int $inside): IClient {
+		$this->config
+			->seed(AppConstants::APP_ID, 'paperless_version', '3.6.3')
+			->seed(AppConstants::APP_ID, 'paperless_api_version', '10');
+		$client = $this->createStub(IClient::class);
+		$client->method('get')->willReturnCallback(function (string $url, array $options) use ($byWords, $inside): IResponse {
+			$query = $options['query'];
+			$this->requests[] = $query + ['timeout' => $options['timeout']];
+			$documents = isset($query['text']) ? $inside : $byWords;
+			if ($documents instanceof Throwable) {
+				throw $documents;
+			}
+			if (is_int($documents)) {
+				return $this->answer($documents, '');
+			}
+			if (isset($query['id__in'])) {
+				$ids = array_map('intval', explode(',', $query['id__in']));
+				$documents = array_values(array_filter($documents, static fn (array $document): bool => in_array($document['id'], $ids, true)));
+			}
+			$page = $query['page'];
+			$size = $query['page_size'];
+
+			return $this->answer(200, json_encode([
+				'count' => count($documents),
+				'next' => count($documents) > $page * $size ? 'https://paperless.example.com/api/documents/?page=' . ($page + 1) : null,
+				'results' => array_slice($documents, ($page - 1) * $size, $size),
+			], JSON_THROW_ON_ERROR), ['X-Version' => '3.6.3', 'X-Api-Version' => '10']);
+		});
+
+		return $client;
+	}
+
+	/**
+	 * The question of each request to Paperless: the words, the words inside longer ones, or
+	 * which of some documents the words find.
+	 *
+	 * @return list<string>
+	 */
+	private function questions(): array {
+		return array_map(static fn (array $query): string => match (true) {
+			isset($query['text']) => 'inside ' . $query['text'] . ' ' . $query['page'],
+			isset($query['id__in']) => 'which of ' . $query['id__in'],
+			default => 'words ' . $query['query'] . ' ' . $query['page'],
+		}, $this->requests);
+	}
+
+	/**
+	 * "Rechnung Zahnarzt" finds the letter that says both words, and so far left out the
+	 * Zahnarztrechnung itself: it comes behind, without the letter a second time.
+	 */
+	public function testWordsInsideLongerOnesFillTheRestOfThePage(): void {
+		$client = $this->paperless3(self::documentsWithIds([2]), self::documentsWithIds([1, 2, 3]));
+
+		$result = $this->provider($client, $this->files([1, 2]))
+			->search($this->user(), $this->query(' Rechnung  Zahnarzt ', null, 5))
+			->jsonSerialize();
+
+		self::assertSame(['Document 2', 'Document 1'], self::titles($result['entries']));
+		self::assertFalse($result['isPaginated']);
+		// Only the documents with a file of the user need the second question.
+		self::assertSame(['words Rechnung  Zahnarzt 1', 'inside Rechnung Zahnarzt 1', 'which of 1,2'], $this->questions());
+		self::assertSame([10, 3, 3], array_column($this->requests, 'timeout'));
+		self::assertSame(self::NO_PROBLEM, $this->problems());
+	}
+
+	/**
+	 * A word that is still being typed finds nothing by itself, so nothing can repeat.
+	 */
+	public function testAWordThatIsStillBeingTypedFindsItsDocuments(): void {
+		$client = $this->paperless3([], self::documentsWithIds([1, 3]));
+
+		$result = $this->provider($client, $this->files([1, 3]))
+			->search($this->user(), $this->query('zahnar', null, 5))
+			->jsonSerialize();
+
+		self::assertSame(['Document 1', 'Document 3'], self::titles($result['entries']));
+		self::assertSame(['words zahnar 1', 'inside zahnar 1'], $this->questions());
+	}
+
+	/**
+	 * The words themselves come first, so a page that they fill costs no further request.
+	 */
+	public function testAPageThatTheWordsFillAsksForNothingInsideOthers(): void {
+		$client = $this->paperless3(self::documentsWithIds(range(1, 6)), self::documentsWithIds(range(1, 9)));
+
+		$result = $this->provider($client, $this->files(range(1, 9)))
+			->search($this->user(), $this->query('invoice', null, 5))
+			->jsonSerialize();
+
+		self::assertSame(self::titlesOf(range(1, 5)), self::titles($result['entries']));
+		self::assertTrue($result['isPaginated']);
+		self::assertSame(['words invoice 1'], $this->questions());
+	}
+
+	/**
+	 * The pages of a search go through both rankings one after the other: each document once,
+	 * those of the words first, also when a page ends where one ranking does.
+	 */
+	#[DataProvider('pagesOfBoth')]
+	public function testThePagesGoOnFromTheWordsToTheOnesInsideOthers(int $byWords, int $limit): void {
+		$inside = [...range(41, 70), ...range(1, $byWords)];
+		$client = $this->paperless3(self::documentsWithIds(range(1, $byWords)), self::documentsWithIds($inside));
+		$provider = $this->provider($client, $this->files(range(1, 70)));
+
+		$titles = [];
+		$cursor = null;
+		do {
+			$result = $provider->search($this->user(), $this->query('invoice', $cursor, $limit))->jsonSerialize();
+			array_push($titles, ...self::titles($result['entries']));
+			$cursor = $result['cursor'];
+		} while ($result['isPaginated']);
+
+		self::assertSame(self::titlesOf([...range(1, $byWords), ...range(41, 70)]), $titles);
+	}
+
+	/**
+	 * @return array<string, array{int, int}>
+	 */
+	public static function pagesOfBoth(): array {
+		return [
+			'the words end in the middle of a page' => [7, 5],
+			'the words end with a page' => [10, 5],
+			'the words fill two pages of Paperless' => [30, 25],
+			'one result at a time' => [2, 1],
+		];
+	}
+
+	/**
+	 * The cursor among the words inside longer ones is of this user and this search alone, as
+	 * any other, and means nothing to a term that has no such page.
+	 */
+	public function testACursorAmongTheWordsInsideOthersBelongsToItsSearch(): void {
+		$provider = $this->provider($this->paperless3([], self::documentsWithIds(range(1, 9))), $this->files(range(1, 9)));
+		$cursor = $provider->search($this->user(), $this->query('zahnar', null, 5))->jsonSerialize()['cursor'];
+		self::assertIsString($cursor);
+		$this->requests = [];
+
+		self::assertSame([], $provider->search($this->user(), $this->query('zahn', $cursor, 5))->jsonSerialize()['entries']);
+		self::assertSame([], $provider->search($this->user(), $this->query('tag:zahnar', $cursor, 5))->jsonSerialize()['entries']);
+		self::assertSame([], $this->requests);
+
+		self::assertSame(self::titlesOf(range(6, 9)), self::titles($provider->search($this->user(), $this->query('zahnar', $cursor, 5))->jsonSerialize()['entries']));
+		self::assertSame(['inside zahnar 1', 'which of 6,7,8,9'], $this->questions());
+	}
+
+	/**
+	 * They only add to an answer that stands without them: when Paperless takes too long for
+	 * them or fails, the search shows what its words found, records no problem and rests
+	 * nothing.
+	 *
+	 * @param list<int> $byWords
+	 */
+	#[DataProvider('failuresInsideWords')]
+	public function testAFailureOfTheWordsInsideOthersCostsNothingElse(array $byWords, Throwable|int $failure): void {
+		$logger = $this->createMock(LoggerInterface::class);
+		$logger->expects(self::never())->method('warning');
+		$logger->expects(self::once())->method('debug')->with(self::stringContains('inside longer ones'));
+		$provider = $this->provider($this->paperless3(self::documentsWithIds($byWords), $failure), $this->files([1, 2]), logger: $logger);
+
+		$result = $provider->search($this->user(), $this->query('zahnar', null, 5))->jsonSerialize();
+
+		self::assertSame(self::titlesOf($byWords), self::titles($result['entries']));
+		self::assertFalse($result['isPaginated']);
+		self::assertSame(self::NO_PROBLEM, $this->problems());
+		self::assertFalse($this->searchRest()->isResting('https://paperless.example.com'));
+	}
+
+	/**
+	 * @return array<string, array{list<int>, Throwable|int}>
+	 */
+	public static function failuresInsideWords(): array {
+		return [
+			'no answer, with results' => [[1], new RuntimeException('cURL error 28: Operation timed out')],
+			'no answer, without results' => [[], new RuntimeException('cURL error 28: Operation timed out')],
+			'an error' => [[1], 500],
+		];
+	}
+
+	/**
+	 * A search that has taken its three seconds, or its twenty pages, asks for nothing more.
+	 */
+	public function testASearchThatSpentItsBudgetAsksForNothingInsideOthers(): void {
+		$this->provider($this->paperless3([], self::documentsWithIds([1])), $this->files([1]), clock: $this->readings(0.0, 3.0))
+			->search($this->user(), $this->query('zahnar', null, 5));
+		self::assertSame(['words zahnar 1'], $this->questions());
+
+		$this->requests = [];
+		$this->provider($this->paperless3(self::documentsWithIds(range(1, 500)), self::documentsWithIds([1])))
+			->search($this->user(), $this->query('invoice', null, 5));
+		self::assertCount(20, $this->requests);
+		self::assertSame([], array_filter($this->requests, static fn (array $query): bool => isset($query['text'])));
+	}
+
+	/**
+	 * The date filter and the tags that a user may see narrow them as they narrow the others.
+	 */
+	public function testTheDateFilterNarrowsTheWordsInsideOthersToo(): void {
+		$this->provider($this->paperless3(self::documentsWithIds([2]), self::documentsWithIds([1, 2])), $this->files([1, 2]))
+			->search($this->user(), $this->query('zahnarzt', null, 5, ['since' => new DateTimeImmutable('2026-07-01T04:00:00Z')]));
+
+		self::assertSame(['2026-07-01', '2026-07-01'], array_map(static fn (array $query): ?string => $query['created__date__gte'] ?? null, array_slice($this->requests, 0, 2)));
+	}
+
+	/**
+	 * @return array<string, array{string, array<string, mixed>, string}>
+	 */
+	public static function linesThatSayWhy(): array {
+		$scan = ['title' => 'Scan_20250314_0001', 'created' => '2025-03-14', 'correspondent' => 3, 'document_type' => 1, 'tags' => [4]];
+		$text = 'Dear Ms Example, for your treatment of March 11 we take the liberty to send you the following <b>invoice</b> of your <b>dentist</b>';
+
+		return [
+			'neither the title nor the names say it' => ['invoice dentist', $scan + ['__search_hit__' => ['highlights' => $text]], 'Mar 14, 2025 · Dr. Summer — … send you the following invoice of your dentist — Bill · unpaid'],
+			'the title says it' => ['invoice dentist', ['title' => 'Dentist, Invoice 17'] + $scan + ['__search_hit__' => ['highlights' => $text]], 'Mar 14, 2025 · Dr. Summer · Bill · unpaid — … send you the following invoice of your dentist'],
+			'the title and the names say it' => ['scan summer 2025', $scan + ['__search_hit__' => ['highlights' => $text]], 'Mar 14, 2025 · Dr. Summer · Bill · unpaid — … send you the following invoice of your dentist'],
+			'the term has only fields' => ['tag:unpaid', $scan + ['__search_hit__' => ['highlights' => $text]], 'Mar 14, 2025 · Dr. Summer · Bill · unpaid — … send you the following invoice of your dentist'],
+			'without the text, the file' => ['invoice', $scan, 'Mar 14, 2025 · Dr. Summer · Bill · unpaid — Scan [P7].pdf'],
+			'without anything else' => ['invoice', ['title' => 'Scan', '__search_hit__' => ['highlights' => 'An <b>invoice</b>']], 'An invoice'],
+		];
+	}
+
+	/**
+	 * Nextcloud shows about 50 characters of the line below a title. Where the title doesn't
+	 * say why a document is a result, they are the ones that Paperless found.
+	 *
+	 * @param array<string, mixed> $document
+	 */
+	#[DataProvider('linesThatSayWhy')]
+	public function testTheLineSaysFirstWhatTheTitleDoesNot(string $term, array $document, string $subline): void {
+		$client = $this->paperlessWithLists(['count' => 1, 'next' => null, 'results' => [['id' => 7] + $document]], [
+			'correspondents' => [3 => 'Dr. Summer'],
+			'document_types' => [1 => 'Bill'],
+			'tags' => [4 => 'unpaid'],
+		]);
+
+		$result = $this->provider($client, [7 => $this->file(7, 'Scan [P7].pdf')])->search($this->user(), $this->query($term))->jsonSerialize();
+
+		self::assertSame([$subline], self::sublines($result['entries']));
 	}
 
 	/**

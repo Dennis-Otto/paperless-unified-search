@@ -47,6 +47,12 @@ trait AppServices {
 	 */
 	private IResponse|Throwable|null $privileges = null;
 
+	/**
+	 * What Paperless 3 answers to the question of a search for the documents that hold the
+	 * words inside longer ones, or the error of that request: by default, nothing more.
+	 */
+	private IResponse|Throwable|null $insideWords = null;
+
 	/** The headers with which Paperless-ngx 3.3.0 names its version. */
 	private const VERSION_HEADERS = ['X-Version' => '3.3.0', 'X-Api-Version' => '10'];
 
@@ -93,16 +99,19 @@ trait AppServices {
 	/**
 	 * A Paperless that gives these answers to the requests in turn, and throws an error
 	 * instead of answering for a Throwable; it answers the question of the test of the
-	 * connection for what the account of the token may do with $this->privileges. The
-	 * requests land in $this->requests.
+	 * connection for what the account of the token may do with $this->privileges, and the
+	 * one of a search for the words inside longer ones with $this->insideWords. The requests
+	 * land in $this->requests.
 	 */
 	private function paperless(IResponse|Throwable ...$answers): IClient {
 		$client = $this->createStub(IClient::class);
 		$client->method('get')->willReturnCallback(function (string $url, array $options) use (&$answers): IResponse {
 			$this->requests[] = [$url, $options];
-			$answer = str_ends_with($url, '/api/ui_settings/')
-				? $this->privileges ?? $this->uiSettings(['view_document', 'view_correspondent', 'view_documenttype', 'view_tag', 'view_note', 'view_user'])
-				: array_shift($answers);
+			$answer = match (true) {
+				str_ends_with($url, '/api/ui_settings/') => $this->privileges ?? $this->uiSettings(['view_document', 'view_correspondent', 'view_documenttype', 'view_tag', 'view_note', 'view_user']),
+				isset($options['query']['text']) => $this->insideWords ?? $this->documents([]),
+				default => array_shift($answers),
+			};
 			self::assertNotNull($answer, 'Paperless got more requests than the test expects.');
 			if ($answer instanceof Throwable) {
 				throw $answer;

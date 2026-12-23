@@ -18,6 +18,7 @@ use OCA\PaperlessUnifiedSearch\Service\AlwaysSearch;
 use OCA\PaperlessUnifiedSearch\Service\ConfigService;
 use OCA\PaperlessUnifiedSearch\Service\CreatedDate;
 use OCA\PaperlessUnifiedSearch\Service\DocumentOwners;
+use OCA\PaperlessUnifiedSearch\Service\Excerpt;
 use OCA\PaperlessUnifiedSearch\Service\FilePictures;
 use OCA\PaperlessUnifiedSearch\Service\NextcloudFileLocator;
 use OCA\PaperlessUnifiedSearch\Service\PaperlessApiService;
@@ -71,8 +72,12 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 		IFilter::BUILTIN_UNTIL => PaperlessApiService::CREATED_UNTIL,
 	];
 
-	/** The most characters of the excerpt of a document. */
-	private const EXCERPT_LENGTH = 180;
+	/**
+	 * What a cursor holds beside the filters of the search when its page goes on among the
+	 * documents that hold the words of the term inside longer ones: another question than the
+	 * one for the words themselves, so neither takes the cursor of the other.
+	 */
+	private const INSIDE_WORDS = ['inside_words' => '1'];
 
 	/** @psalm-suppress PossiblyUnusedMethod */
 	public function __construct(
@@ -161,6 +166,9 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 	 * page holds, and only a result that it found that way makes a next page, whose
 	 * cursor, sealed, starts with it.
 	 *
+	 * Behind the documents that the words of the term find come those that hold them inside
+	 * longer words, where Paperless can look for them (decision 0631).
+	 *
 	 * After a request to Paperless that got no answer, the searches rest for a while and
 	 * find nothing without asking Paperless, so that they don't hold the PHP workers of
 	 * Nextcloud while it is down (decision 0018).
@@ -178,6 +186,11 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 		// user, or one past the end.
 		$dateFilters = $this->getDateFilters($user, $query);
 		$offset = $this->cursors->open($query->getCursor(), $user->getUID(), $term, $dateFilters);
+		$insideWords = false;
+		if ($offset === null && $this->paperlessApi->searchesInsideWords($term)) {
+			$offset = $this->cursors->open($query->getCursor(), $user->getUID(), $term, $dateFilters + self::INSIDE_WORDS);
+			$insideWords = $offset !== null;
+		}
 		$pager = PaperlessPager::at($offset ?? PaperlessPager::MAX_OFFSET, $query->getLimit());
 		if ($pager->isPastTheEnd()) {
 			return $this->nothing();
@@ -203,16 +216,9 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 
 		$filters = $dateFilters + ($tagIds === null ? [] : [PaperlessApiService::TAGS_ANY => implode(',', $tagIds)]);
 		$started = $this->timeFactory->now();
-		$entries = [];
-		$pages = 0;
-		$leftOut = 0;
-		$entryError = null;
-		$fileError = null;
-		// Where the next page of results starts, once the search found a result for it.
-		$nextPage = null;
+		$page = new ResultPage($pager, $insideWords);
 		$failedLater = false;
 		$rejected = false;
-		$step = SearchEvent::STEP_PAPERLESS;
 		try {
 			// Documents similar to one tell something about that one, so a user learns of them
 			// only with a file of it, by the same rule as for a hit (#403); without one, the
@@ -220,44 +226,15 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 			$similarTo = PaperlessApiService::similarTo($term);
 			if ($similarTo !== null) {
 				$source = $this->paperlessApi->findSimilarSource($similarTo);
-				$step = SearchEvent::STEP_FILES;
+				$page->step = SearchEvent::STEP_FILES;
 				if ($source === null || !$this->shows($user, $source, $archiveOwner)) {
 					return $this->nothing();
 				}
 			}
 
-			do {
-				$step = SearchEvent::STEP_PAPERLESS;
-				$response = $this->paperlessApi->searchDocuments($term, $pager->getPage(), PaperlessPager::PAGE_SIZE, $filters);
-				$hits = $pager->getHitsFromOffset($response['results']);
-				$step = SearchEvent::STEP_FILES;
-				// The files of all documents of the page that the user may see, in one search
-				// of the file cache, of the archive account or of the user whom Paperless Sync
-				// gives the owner, or the user's own for a user with tags. The tags of each
-				// document decide again, whatever Paperless made of the filter.
-				[$documentIds, $documentUsers] = $this->documentOwners->forUser($user, $this->getDocumentIds($hits), $hits);
-				$found = $this->fileLocator->findAllForUser($user, $documentIds, $archiveOwner, $documentUsers);
-
-				// The names of the correspondents, the types and the tags of the documents with
-				// a file, with one request per kind at most, which never fails the search.
-				$names = $this->names->of(self::withFiles($hits, $found->files));
-
-				$pages++;
-				[$pageEntries, $used, $pageLeftOut, $pageError] = $this->createEntries($user, $hits, $found->files, $names, $pager->limit + 1 - count($entries));
-				$entries = [...$entries, ...$pageEntries];
-				$leftOut += $pageLeftOut;
-				$entryError ??= $pageError;
-				$fileError ??= $found->error ?? $pageError;
-				if (count($entries) > $pager->limit) {
-					// One result more than the page holds: the next page of the search
-					// starts with its hit, the last one that this page went through.
-					$nextPage = $pager->advance($used - 1);
-				} else {
-					$pager = $pager->nextPage();
-				}
-			} while ($nextPage === null && $response['next'] !== null && !$pager->isPastTheEnd()
-				&& $pages < ($entries === [] ? self::EMPTY_PAGE_BUDGET : self::PAGE_BUDGET)
-				&& $this->getElapsedMs($started) < self::TIME_BUDGET_MS);
+			if (!$page->insideWords) {
+				$this->fill($page, $user, $term, $archiveOwner, $filters, $started);
+			}
 		} catch (PaperlessQueryRejected $rejection) {
 			// A query that the user is still typing, or a page past the last one: Paperless
 			// works, and there is nothing more to find.
@@ -273,11 +250,11 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 			]);
 			// A Paperless that gave no answer gets no search for a while; one that answered,
 			// with any status, does, and so does one whose files failed.
-			if ($step === SearchEvent::STEP_PAPERLESS) {
+			if ($page->step === SearchEvent::STEP_PAPERLESS) {
 				$this->rest->restAfter($url, $exception);
 			}
-			if ($entries === []) {
-				$this->recordFailure($step, $exception, $started, $term);
+			if ($page->entries === []) {
+				$this->recordFailure($page->step, $exception, $started, $term);
 
 				return $this->nothing();
 			}
@@ -286,27 +263,29 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 			$failedLater = true;
 		}
 
-		$entries = array_slice($entries, 0, $pager->limit);
+		if ($page->insideWords || ($page->ended && $page->next === null && $this->paperlessApi->searchesInsideWords($term))) {
+			$this->fillFromInsideWords($page, $user, $term, $archiveOwner, $filters, $started);
+		}
 
-		if ($entryError !== null) {
+		if ($page->entryError !== null) {
 			$this->logger->warning('Paperless unified search left out {count} result(s) it could not show ({errorType})', [
 				'app' => AppConstants::APP_ID,
-				'count' => $leftOut,
-				'errorType' => $entryError::class,
+				'count' => $page->leftOut,
+				'errorType' => $page->entryError::class,
 			]);
 		}
 
 		// A search whose query Paperless refused is no search for the diagnostics: what
 		// users type can neither fill the history nor end a failure in it.
 		if ($rejected) {
-			return SearchResult::complete($this->getName(), $entries);
+			return SearchResult::complete($this->getName(), $page->results());
 		}
 
 		// However many pages of Paperless it took, this is one search for the diagnostics.
-		if ($entries === [] && $fileError !== null) {
+		if ($page->entries === [] && $page->fileError !== null) {
 			// Files failed to answer and the search shows nothing, maybe for that reason: to
 			// the user, the search failed, and an earlier failure has not recovered.
-			$this->recordFailure(SearchEvent::STEP_FILES, $fileError, $started, $term);
+			$this->recordFailure(SearchEvent::STEP_FILES, $page->fileError, $started, $term);
 		} else {
 			$this->diagnostics->recordSuccess();
 		}
@@ -315,13 +294,98 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 		// complete, with or without results, so that its answer tells nothing about the
 		// documents that the user can't open. After a failed later page of Paperless, the
 		// next page of results asks for it again.
-		$nextOffset = $nextPage->offset ?? ($failedLater ? $pager->offset : null);
-		$cursor = $nextOffset === null ? null : $this->cursors->seal($nextOffset, $user->getUID(), $term, $dateFilters);
+		$nextOffset = $page->next->offset ?? ($failedLater ? $page->pager->offset : null);
+		$cursor = $nextOffset === null ? null : $this->cursors->seal($nextOffset, $user->getUID(), $term, $dateFilters + ($page->insideWords ? self::INSIDE_WORDS : []));
 		if ($cursor !== null) {
-			return SearchResult::paginated($this->getName(), $entries, $cursor);
+			return SearchResult::paginated($this->getName(), $page->results(), $cursor);
 		}
 
-		return SearchResult::complete($this->getName(), $entries);
+		return SearchResult::complete($this->getName(), $page->results());
+	}
+
+	/**
+	 * Fills the page of results from the pages of Paperless, from where its pager is, in the
+	 * ranking of the words of the term or in the one of the documents that hold them inside
+	 * longer words, until a result for the next page is found, the ranking ends or the budget
+	 * of the search is spent.
+	 *
+	 * @param array<string, string> $filters the filters of Paperless of the search
+	 * @throws PaperlessQueryRejected when Paperless refuses the term or the page
+	 * @throws Throwable the error of the request or of the lookup of the files
+	 */
+	private function fill(ResultPage $page, IUser $user, string $term, string $archiveOwner, array $filters, DateTimeImmutable $started): void {
+		// Which of the documents that hold the words inside longer ones the words themselves
+		// found, and so showed before, Paperless says by their IDs; none when they found none.
+		$repeats = $page->insideWords && ($page->asked === 0 || $page->found > 0);
+		do {
+			$page->step = SearchEvent::STEP_PAPERLESS;
+			$response = $page->insideWords
+				? $this->paperlessApi->searchInsideWords($term, $page->pager->getPage(), PaperlessPager::PAGE_SIZE, $filters)
+				: $this->paperlessApi->searchDocuments($term, $page->pager->getPage(), PaperlessPager::PAGE_SIZE, $filters);
+			$hits = $page->pager->getHitsFromOffset($response['results']);
+			$page->step = SearchEvent::STEP_FILES;
+			// The files of all documents of the page that the user may see, in one search
+			// of the file cache, of the archive account or of the user whom Paperless Sync
+			// gives the owner, or the user's own for a user with tags. The tags of each
+			// document decide again, whatever Paperless made of the filter.
+			[$documentIds, $documentUsers] = $this->documentOwners->forUser($user, $this->getDocumentIds($hits), $hits);
+			$found = $this->fileLocator->findAllForUser($user, $documentIds, $archiveOwner, $documentUsers);
+			$files = $found->files;
+			if ($repeats && $files !== []) {
+				$page->step = SearchEvent::STEP_PAPERLESS;
+				$files = array_diff_key($files, array_flip($this->paperlessApi->findMatchingDocuments($term, array_keys($files), PaperlessApiService::INSIDE_WORDS_TIMEOUT)));
+				$page->step = SearchEvent::STEP_FILES;
+			}
+
+			// The names of the correspondents, the types and the tags of the documents with
+			// a file, with one request per kind at most, which never fails the search.
+			$names = $this->names->of(self::withFiles($hits, $files));
+
+			$page->asked++;
+			$page->found = $response['count'];
+			$page->ended = $response['next'] === null;
+			[$entries, $used, $leftOut, $error] = $this->createEntries($user, $term, $hits, $files, $names, $page->wanted());
+			$page->entries = [...$page->entries, ...$entries];
+			$page->leftOut += $leftOut;
+			$page->entryError ??= $error;
+			$page->fileError ??= $found->error ?? $error;
+			if ($page->wanted() === 0) {
+				// One result more than the page holds: the next page of the search
+				// starts with its hit, the last one that this page went through.
+				$page->next = $page->pager->advance($used - 1);
+			} else {
+				$page->pager = $page->pager->nextPage();
+			}
+		} while ($page->next === null && !$page->ended && !$page->pager->isPastTheEnd()
+			&& $page->asked < ($page->entries === [] ? self::EMPTY_PAGE_BUDGET : self::PAGE_BUDGET)
+			&& $this->getElapsedMs($started) < self::TIME_BUDGET_MS);
+	}
+
+	/**
+	 * Fills what is left of the page with the documents that hold every word of the term
+	 * inside their own, such as Zahnarztrechnung for "Rechnung Zahnarzt", behind those that
+	 * the words themselves found (decision 0631). They only add to an answer that stands
+	 * without them, so their failure costs nothing else: no failed search in the history and
+	 * no rest for the searches.
+	 *
+	 * @param array<string, string> $filters the filters of Paperless of the search
+	 */
+	private function fillFromInsideWords(ResultPage $page, IUser $user, string $term, string $archiveOwner, array $filters, DateTimeImmutable $started): void {
+		if (!$page->insideWords) {
+			if ($page->asked >= self::EMPTY_PAGE_BUDGET || $this->getElapsedMs($started) >= self::TIME_BUDGET_MS) {
+				return;
+			}
+			$page->goOnInsideWords();
+		}
+
+		try {
+			$this->fill($page, $user, $term, $archiveOwner, $filters, $started);
+		} catch (Throwable $exception) {
+			$this->logger->debug('Paperless did not say which documents hold the words of a search inside longer ones ({errorType})', [
+				'app' => AppConstants::APP_ID,
+				'errorType' => $exception::class,
+			]);
+		}
 	}
 
 	/**
@@ -439,6 +503,7 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 	 * document with a file. A file that fails to answer costs only its own entry, not the
 	 * search.
 	 *
+	 * @param string $term the term of the search, for the line of each entry
 	 * @param list<array<array-key, mixed>> $hits
 	 * @param array<int, File> $files by document ID
 	 * @param array<string, array<int, string>> $names the names of correspondents, types and tags, as PaperlessNames finds them
@@ -446,7 +511,7 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 	 *                                                              hits they went through, how many entries their files cost, and the
 	 *                                                              error of the first of these files
 	 */
-	private function createEntries(IUser $user, array $hits, array $files, array $names, int $wanted): array {
+	private function createEntries(IUser $user, string $term, array $hits, array $files, array $names, int $wanted): array {
 		$entries = [];
 		$used = 0;
 		$leftOut = 0;
@@ -463,7 +528,7 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 			}
 
 			try {
-				$entries[] = $this->createEntry($user, $hit, $files[$documentId], $names);
+				$entries[] = $this->createEntry($user, $term, $hit, $files[$documentId], $names);
 			} catch (Throwable $error) {
 				$leftOut++;
 				$firstError ??= $error;
@@ -481,7 +546,7 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 	 * @param array<array-key, mixed> $document
 	 * @param array<string, array<int, string>> $names
 	 */
-	private function createEntry(IUser $user, array $document, File $file, array $names): SearchResultEntry {
+	private function createEntry(IUser $user, string $term, array $document, File $file, array $names): SearchResultEntry {
 		$title = isset($document['title']) && is_string($document['title']) ? trim($document['title']) : '';
 		if ($title === '') {
 			$title = $file->getName();
@@ -493,7 +558,7 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 		$entry = new SearchResultEntry(
 			$this->pictures->urlOf($file),
 			$title,
-			$this->getSubline($document, $file, $names),
+			$this->getSubline($term, $title, $document, $file, $names),
 			$this->getResourceUrl($user, $file),
 			'',
 			false,
@@ -524,26 +589,30 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 
 	/**
 	 * The line below the title: what Paperless knows of the document, its date, its
-	 * correspondent, its type and its tags, then the text that Paperless found, or else the
+	 * correspondent, its type and its tags, and the text that Paperless found, or else the
 	 * name of the file, such as "Aug 12, 2026 · ACME Energy · Invoice · unpaid — Electricity
 	 * invoice …". It is text without any tag of HTML, also where Paperless or the document
 	 * has one.
 	 *
+	 * Nextcloud shows the start of the line alone, so the text comes right after the date and
+	 * the correspondent where the title and the rest don't say why the document is a result,
+	 * as for a scan whose title is the number of its file: "Mar 14, 2025 · Dr. Summer — …
+	 * your invoice for the cleaning … — Invoice · unpaid" (decision 0631).
+	 *
 	 * @param array<array-key, mixed> $document
 	 * @param array<string, array<int, string>> $names
 	 */
-	private function getSubline(array $document, File $file, array $names): string {
+	private function getSubline(string $term, string $title, array $document, File $file, array $names): string {
 		$date = CreatedDate::of($document, $this->dateTimeFormatter);
+		$sender = [...($date === '' ? [] : [$date]), ...PaperlessNames::namesOf($document, PaperlessNames::CORRESPONDENT, $names)];
 		$facts = [...($date === '' ? [] : [$date]), ...PaperlessNames::shownOf($document, $names)];
+		$excerpt = $this->getExcerpt($document);
 
-		$text = $this->getExcerpt($document);
-		if ($text === '') {
-			$text = $file->getName();
-		}
+		$parts = $excerpt === '' || PaperlessApiService::holdsTheWords($term, implode(' ', [$title, ...$facts]))
+			? [implode(' · ', $facts), $excerpt === '' ? $file->getName() : $excerpt]
+			: [implode(' · ', $sender), $excerpt, implode(' · ', array_slice($facts, count($sender)))];
 
-		$subline = $facts === [] ? $text : implode(' · ', $facts) . ' — ' . $text;
-
-		return PlainText::withoutMarkup($subline);
+		return PlainText::withoutMarkup(implode(' — ', array_filter($parts, static fn (string $part): bool => $part !== '')));
 	}
 
 	/**
@@ -556,33 +625,13 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 		/** @psalm-suppress MixedAssignment JSON value is validated before use. */
 		$searchHit = $document['__search_hit__'] ?? [];
 		$searchHit = is_array($searchHit) ? $searchHit : [];
-		$excerpt = self::plainText($searchHit['highlights'] ?? null);
+		$excerpt = Excerpt::of($searchHit['highlights'] ?? null);
 		if ($excerpt !== '') {
 			return $excerpt;
 		}
 
-		$note = self::plainText($searchHit['note_highlights'] ?? null);
+		$note = Excerpt::of($searchHit['note_highlights'] ?? null);
 
 		return $note === '' ? '' : $this->l10n->t('Note: %s', [$note]);
-	}
-
-	/**
-	 * Highlights of Paperless as text on one line, cut to EXCERPT_LENGTH characters.
-	 * Paperless marks the words of the term with tags, <b> in Paperless-ngx 3 and
-	 * <span class="match"> in 2, and escapes the text of the document as HTML around them:
-	 * the tags go, then the entities become characters again. What looks like a tag
-	 * after that, such as <GmbH>, is text of the document, which getSubline() keeps.
-	 */
-	private static function plainText(mixed $highlights): string {
-		if (is_array($highlights)) {
-			$highlights = implode(' ', array_filter($highlights, 'is_string'));
-		}
-		if (!is_string($highlights)) {
-			return '';
-		}
-
-		$text = PlainText::oneLine(html_entity_decode(strip_tags($highlights), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-
-		return mb_strimwidth($text, 0, self::EXCERPT_LENGTH, '…', 'UTF-8');
 	}
 }

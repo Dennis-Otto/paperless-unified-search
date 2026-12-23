@@ -42,7 +42,7 @@ const TITLE = 'Mobile viewer test'
 // The date of the document in the language of the user, its correspondent, its type and
 // its tag paid, without the tag of the inbox, and its excerpt, which Paperless sends marked
 // up and escaped as HTML, as text without a tag.
-const SUBLINE = 'Aug 26, 2026 · Example Mobile · Letter · paid — Synthetic OCR mobiletest result for O\'Brien & "Sons" < GmbH>'
+const SUBLINE = 'Aug 26, 2026 · Example Mobile — Synthetic OCR mobiletest result for O\'Brien & "Sons" < GmbH> — Letter · paid'
 // The name of the result, as a screen reader reads it.
 const RESULT = `${TITLE} ${SUBLINE}`
 const FILE = 'Mobile viewer test [P123].pdf'

@@ -162,6 +162,13 @@ final class PaperlessApiService {
 	private const RECENT_TIMEOUT = 5;
 
 	/**
+	 * The seconds that a request may take in all for the documents that hold the words of a
+	 * term inside longer ones: the user waits for it with the results of the words already
+	 * found, which stand without it.
+	 */
+	public const INSIDE_WORDS_TIMEOUT = 3;
+
+	/**
 	 * A first try that failed within this many milliseconds failed before Paperless had the
 	 * request: within the time to connect, with half a second to spare. One that failed
 	 * later had a connection, and Paperless took too long to answer, as while it consumes
@@ -174,6 +181,22 @@ final class PaperlessApiService {
 	 * longer one it refuses in its simple mode as well.
 	 */
 	private const LONGEST_TERM = 4096;
+
+	/**
+	 * A plain word of a term: letters and digits alone, so that nothing of the syntax of
+	 * Paperless, such as a field, a quote or a wildcard, loses its meaning. Two characters are
+	 * the fewest, as a single one is inside nearly every document.
+	 */
+	private const PLAIN_WORD = '/^[\p{L}\p{M}\p{N}]{2,}$/u';
+
+	/** The words of the syntax of Paperless, in capitals. */
+	private const OPERATORS = ['AND', 'OR', 'NOT'];
+
+	/**
+	 * The fewest characters of the longest word of a term that is looked for inside longer
+	 * ones: shorter ones alone are inside too many.
+	 */
+	private const SHORTEST_INSIDE_WORD = 3;
 
 	/**
 	 * A term that asks for the documents similar to one, as More like this in the web
@@ -489,6 +512,52 @@ final class PaperlessApiService {
 	}
 
 	/**
+	 * Whether Paperless can look for the words of a term inside longer ones, as
+	 * searchInsideWords() asks it to: only plain words, of which one has three characters or
+	 * more, and only the simple mode of Paperless 3 does it.
+	 */
+	public function searchesInsideWords(string $term): bool {
+		if ($this->configService->getPaperlessVersion()?->hasSimpleSearch() !== true) {
+			return false;
+		}
+
+		$longest = 0;
+		foreach (explode(' ', PlainText::oneLine($term)) as $word) {
+			if (preg_match(self::PLAIN_WORD, $word) !== 1 || in_array($word, self::OPERATORS, true)) {
+				return false;
+			}
+			$longest = max($longest, mb_strlen($word));
+		}
+
+		return $longest >= self::SHORTEST_INSIDE_WORD;
+	}
+
+	/**
+	 * The documents that hold every word of a term in their title or their text, also inside
+	 * a longer word, such as Zahnarztrechnung for "Rechnung Zahnarzt", or one that is still
+	 * being typed (decision 0631): the simple mode of Paperless 3, with which its own web
+	 * interface searches. The words themselves have found their documents before it, in a
+	 * request of its own, so it gets one try, a shorter time and no place in the history of
+	 * the problems of the search. Only for a term that searchesInsideWords() lets through.
+	 *
+	 * @param array<string, string> $filters the filters of the search, as for searchDocuments()
+	 * @return array{count: int, next: ?string, results: list<array<array-key, mixed>>}
+	 * @throws PaperlessQueryRejected when Paperless refuses the term or the page
+	 * @throws PaperlessRequestException when Paperless answers, but not with documents
+	 * @throws Throwable the error of a request without answer
+	 */
+	public function searchInsideWords(string $term, int $page, int $pageSize, array $filters = []): array {
+		[$documents] = $this->search([
+			'text' => PlainText::oneLine($term),
+			'page' => max(1, $page),
+			'page_size' => max(1, min(50, $pageSize)),
+			'fields' => self::SEARCH_FIELDS,
+		] + $filters, $term, false, self::INSIDE_WORDS_TIMEOUT);
+
+		return $documents;
+	}
+
+	/**
 	 * The documents that Paperless added last, newest first, as many as asked for, with
 	 * the fields that the dashboard shows: as far as the account of the token may view
 	 * them, also those that a user can't open, and with a page after the first the next
@@ -654,17 +723,19 @@ final class PaperlessApiService {
 	}
 
 	/**
-	 * Which of these documents a saved search finds, as a search for its term would: for the
-	 * job of the notifications, with one try and no place in the history of the problems of
-	 * the search, as findNewestDocuments().
+	 * Which of these documents a saved search finds, as a search for its term would, by its
+	 * words alone and not inside longer ones: for the job of the notifications, with one try
+	 * and no place in the history of the problems of the search, as findNewestDocuments(); and
+	 * for the search itself, to tell which documents its words found before.
 	 *
 	 * @param non-empty-list<int> $documentIds
+	 * @param int $timeout the seconds that each request may take in all
 	 * @return list<int> the IDs of the documents that the term finds
 	 * @throws PaperlessQueryRejected when Paperless refuses the term
 	 * @throws PaperlessRequestException when Paperless answers, but not with documents
 	 * @throws Throwable the error of a request without answer, or without the settings
 	 */
-	public function findMatchingDocuments(string $term, array $documentIds): array {
+	public function findMatchingDocuments(string $term, array $documentIds, int $timeout = self::TIMEOUT): array {
 		// Such a term asks for its document alone: Paperless takes one list of IDs, not two.
 		$named = self::documentNamedBy($term);
 		if ($named !== null) {
@@ -676,7 +747,7 @@ final class PaperlessApiService {
 			'page' => 1,
 			'page_size' => count($documentIds),
 			'fields' => self::MATCH_FIELDS,
-		], false);
+		], false, timeout: $timeout);
 
 		$found = [];
 		foreach ($documents['results'] as $document) {
@@ -821,6 +892,23 @@ final class PaperlessApiService {
 		}
 
 		throw PaperlessRequestException::notPaperless(sprintf('Paperless lists more than %d documents.', self::OWNERS_PAGE_SIZE * self::MOST_OWNER_PAGES));
+	}
+
+	/**
+	 * Whether a text, such as the title of a document with what Paperless knows of it, holds
+	 * every plain word of a term, in any case and also inside a longer word: then it says by
+	 * itself why the document is a result. So it does for a term without plain words, such as
+	 * tag:unpaid.
+	 */
+	public static function holdsTheWords(string $term, string $text): bool {
+		foreach (explode(' ', self::wordsOf($term)) as $word) {
+			$plain = trim($word, '*?.,;!+-~^');
+			if ($plain !== '' && mb_stripos($text, $plain) === false) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**
