@@ -170,9 +170,12 @@ final class NewDocumentAlerts {
 			$progress = self::waitingForCopies($progress, $this->withoutTheirCopy($choices, array_keys($files), $waiting, $archiveOwner), $now);
 			// A document whose copies are on their way waits for them, with everyone who asked for it.
 			$files = array_filter($files, static fn (int $id): bool => $now - ($progress->waiting[$id]['arrived'] ?? 0) >= self::LONGEST_COPY_WAIT, ARRAY_FILTER_USE_KEY);
+			// Who can't get a notification costs Paperless no search either.
+			$accounts = $files === [] ? [] : $this->enabledAccountsOf($choices);
+			$choices = array_intersect_key($choices, $accounts);
 			$found = $files === [] ? [] : $this->findTerms($choices, array_keys($files));
 			$documents = self::arrived($waiting, $files);
-			$sources = $files === [] ? [] : $this->sourcesOf($choices);
+			$sources = $this->sourcesOf($choices);
 		} catch (Throwable $error) {
 			$this->rest($progress, $now, $error);
 
@@ -192,14 +195,34 @@ final class NewDocumentAlerts {
 		if ($next->differsFrom($stored, self::CHECKED_AT_STEP)) {
 			$this->store($next);
 		}
-		if ($files === []) {
-			return;
+		foreach ($accounts as $userId => $user) {
+			$this->notifyUser($user, $choices[$userId], array_keys($files), $found, $sources, $progress, $archiveOwner, $documents);
+		}
+	}
+
+	/**
+	 * The accounts of these users that can get a notification now. A disabled one keeps its
+	 * searches for the day it comes back. One that fails to answer costs only its own
+	 * notification.
+	 *
+	 * @param array<array-key, AlertChoice> $choices by the ID of the user
+	 * @return array<array-key, IUser> by the ID of the user as well
+	 */
+	private function enabledAccountsOf(array $choices): array {
+		$accounts = [];
+		foreach (array_keys($choices) as $userId) {
+			try {
+				// PHP keeps the ID of a user like 12345 as a number in the keys of the array.
+				$user = $this->userManager->get((string)$userId);
+				if ($user !== null && $user->isEnabled()) {
+					$accounts[$userId] = $user;
+				}
+			} catch (Throwable $error) {
+				$this->missedNotification($error);
+			}
 		}
 
-		foreach ($choices as $userId => $choice) {
-			// PHP keeps the ID of a user like 12345 as a number in the keys of the array.
-			$this->notifyUser((string)$userId, $choice, array_keys($files), $found, $sources, $progress, $archiveOwner, $documents);
-		}
+		return $accounts;
 	}
 
 	/**
@@ -679,13 +702,8 @@ final class NewDocumentAlerts {
 	 * @param list<array<array-key, mixed>> $documents the documents with files, with their
 	 *                                                 owners and tags
 	 */
-	private function notifyUser(string $userId, AlertChoice $choice, array $documentIds, array $found, array $sources, AlertProgress $progress, string $archiveOwner, array $documents): void {
+	private function notifyUser(IUser $user, AlertChoice $choice, array $documentIds, array $found, array $sources, AlertProgress $progress, string $archiveOwner, array $documents): void {
 		try {
-			$user = $this->userManager->get($userId);
-			if ($user === null || !$user->isEnabled()) {
-				return;
-			}
-
 			$wanted = $choice->everyDocument
 				? array_fill_keys($documentIds, null)
 				: self::wantedOf($this->answeredTermsOf($user, $choice->terms, $sources, $archiveOwner), $documentIds, $found);
@@ -695,11 +713,15 @@ final class NewDocumentAlerts {
 				$this->notify($user, $files, $progress, $wanted);
 			}
 		} catch (Throwable $error) {
-			$this->logger->warning('A user got no notification about new Paperless documents ({errorType})', [
-				'app' => AppConstants::APP_ID,
-				'errorType' => $error::class,
-			]);
+			$this->missedNotification($error);
 		}
+	}
+
+	private function missedNotification(Throwable $error): void {
+		$this->logger->warning('A user got no notification about new Paperless documents ({errorType})', [
+			'app' => AppConstants::APP_ID,
+			'errorType' => $error::class,
+		]);
 	}
 
 	/**

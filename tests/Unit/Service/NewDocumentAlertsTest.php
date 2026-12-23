@@ -1421,6 +1421,49 @@ final class NewDocumentAlertsTest extends TestCase {
 	}
 
 	/**
+	 * The searches of an account that can't get a notification cost Paperless nothing, neither
+	 * the words nor the document of a search for similar ones, and stay for its return.
+	 */
+	public function testTheSearchesOfADisabledAccountAreNotAsked(): void {
+		$this->wants('sam', false, 'tax', 'like:55');
+		$this->wants('gone', false, 'insurance');
+		$this->wants('jamie', false, 'electricity');
+		$this->disabled = ['sam'];
+		$this->seen(100);
+		$this->file('/archive/files/A [P101].pdf');
+		$this->file('/jamie/files/A [P101].pdf');
+
+		$this->runJob($this->paperless($this->documents([['id' => 101, 'title' => 'A']]), $this->documents([['id' => 101]])));
+
+		self::assertSame([null, 'electricity'], array_map(static fn (array $request): ?string => $request[1]['query']['query'] ?? null, $this->requests));
+		self::assertSame(['jamie'], array_column($this->sent, 'user'));
+		self::assertSame(['tax', 'like:55'], $this->preferences['sam.' . AppConstants::APP_ID . '.' . SavedSearches::PREFERENCE]['terms']);
+	}
+
+	/**
+	 * An account that fails to answer, as one of a directory that is down, costs only its own
+	 * notification.
+	 */
+	public function testAnAccountThatFailsCostsOnlyItsOwnNotification(): void {
+		$this->wants('sam', true);
+		$this->wants('jamie', true);
+		$this->seen(100);
+		$this->file('/archive/files/A [P101].pdf');
+		$this->file('/jamie/files/A [P101].pdf');
+		$enabled = $this->enabledAccounts('archive', 'jamie');
+		$accounts = $this->createStub(IUserManager::class);
+		$accounts->method('get')->willReturnCallback(static fn (string $id): ?IUser => $id === 'sam' ? throw new RuntimeException('The directory is down.') : $enabled->get($id));
+
+		$this->runJob($this->paperless($this->documents([['id' => 101, 'title' => 'A']])), accounts: $accounts);
+
+		self::assertSame(['jamie'], array_column($this->sent, 'user'));
+		self::assertSame([['warning', 'A user got no notification about new Paperless documents ({errorType})', [
+			'app' => AppConstants::APP_ID,
+			'errorType' => RuntimeException::class,
+		]]], $this->logged);
+	}
+
+	/**
 	 * A user whose files fail to answer costs only their own notification, and the log names
 	 * only the kind of the failure.
 	 */
