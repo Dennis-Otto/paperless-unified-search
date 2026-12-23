@@ -165,12 +165,9 @@ jobs:
           done
       # Never check out or run pull request code in this privileged workflow; the
       # title only reaches the script through an environment variable.
-      - name: Check the title and set the label
+      - name: Check the title
         id: title
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          NUMBER: ${{ github.event.pull_request.number }}
           TITLE: ${{ github.event.pull_request.title }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
         run: |
@@ -195,19 +192,64 @@ jobs:
           if [[ "$TITLE" =~ ^chore(\(release\))?:\ release\ v?[0-9]+\.[0-9]+\.[0-9]+ ]]; then wanted=(release); fi
           if [[ "$BRANCH" == release-please--* ]]; then wanted=(release); fi
           if [[ -n "$breaking" ]]; then wanted+=(breaking-change); fi
-          managed=(enhancement bug documentation maintenance dependencies release breaking-change security translations)
-          current="$(gh pr view "$NUMBER" --json labels --jq '.labels[].name')"
-          for label in "${managed[@]}"; do
-            want=false
-            for item in "${wanted[@]}"; do
-              if [[ "$item" == "$label" ]]; then want=true; fi
+          echo "labels=${wanted[*]}" >> "$GITHUB_OUTPUT"
+      # The labels are the work of a bot, not what the check is about: when GitHub keeps
+      # failing, as in an outage, they stay as they are until the next push or edit of
+      # the title, and the check passes for a title that is right. On 3 and 29 November
+      # 2026, an HTTP 504 failed it, and the PR coach blamed the title.
+      - name: Set the labels of the title
+        id: labels
+        if: ${{ !cancelled() && steps.blocks.outcome != 'failure' && steps.title.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          LABELS: ${{ steps.title.outputs.labels }}
+        run: |
+          # A call that GitHub fails runs three times at most; 75 says that GitHub kept
+          # failing. Any other error, such as a label that the repository lacks, stays
+          # one. What gh prints then is what no_answer of After the checks has.
+          no_answer='HTTP 5[0-9]{2}|time(d )?out|deadline exceeded|connection (reset|refused)|unexpected EOF|: EOF$'
+          no_answer+='|^error connecting to |network is unreachable|no route to host|http2: |stream error: '
+          no_answer+='|something went wrong while executing your query|non-200 OK status code: 5'
+          no_answer+='|invalid character .+ looking for beginning of value|unexpected end of JSON input'
+          tried() {
+            local attempt
+            for attempt in 1 2 3; do
+              if "$@" 2> "$RUNNER_TEMP/gh-errors"; then
+                return 0
+              fi
+              cat "$RUNNER_TEMP/gh-errors" >&2
+              grep -qiE "$no_answer" "$RUNNER_TEMP/gh-errors" || return 1
+              ((attempt == 3)) || sleep $((attempt * 10))
             done
-            has=false
-            if grep -qx "$label" <<<"$current"; then has=true; fi
-            if [[ "$want" == true && "$has" == false ]]; then gh pr edit "$NUMBER" --add-label "$label"; fi
-            if [[ "$want" == false && "$has" == true ]]; then gh pr edit "$NUMBER" --remove-label "$label"; fi
-          done
-          echo "Labels: ${wanted[*]}" >> "$GITHUB_STEP_SUMMARY"
+            return 75
+          }
+          set_labels() {
+            local current label add=() remove=() change=()
+            # The labels that the title sets; a test of a repository may read them here.
+            local managed=(enhancement bug documentation maintenance dependencies release breaking-change security translations)
+            current="$(tried gh pr view "$NUMBER" --json labels --jq '.labels[].name')" || return
+            for label in "${managed[@]}"; do
+              if [[ " $LABELS " == *" $label "* ]]; then
+                grep -qx "$label" <<<"$current" || add+=("$label")
+              elif grep -qx "$label" <<<"$current"; then
+                remove+=("$label")
+              fi
+            done
+            local IFS=,
+            ((${#add[@]} == 0)) || change+=(--add-label "${add[*]}")
+            ((${#remove[@]} == 0)) || change+=(--remove-label "${remove[*]}")
+            ((${#change[@]} == 0)) || tried gh pr edit "$NUMBER" "${change[@]}"
+          }
+          status=0
+          set_labels || status=$?
+          if ((status == 75)); then
+            echo "::notice title=GitHub is unavailable::GitHub kept failing ($(head -n 1 "$RUNNER_TEMP/gh-errors")), as in an outage of GitHub (https://www.githubstatus.com), so the labels of the pull request stay as they are; the next push or edit of the title sets them. Nothing to do for a person."
+            exit 0
+          fi
+          ((status == 0)) || exit "$status"
+          echo "Labels: $LABELS" >> "$GITHUB_STEP_SUMMARY"
       # The files of the pull request come from the API.
       - name: Require an entry in the changelog for a change for users
         id: entry
@@ -346,8 +388,18 @@ jobs:
           folder="$RUNNER_TEMP/changelog.d"
           mkdir -p "$folder"
           while read -r path; do
-            gh api --header "$API_VERSION_HEADER" -H "Accept: application/vnd.github.raw+json" \
-              "repos/$GH_REPO/contents/$path?ref=$HEAD_SHA" > "$folder/${path#changelog.d/}"
+            # Three times, as for the list of the files above.
+            for attempt in 1 2 3; do
+              if gh api --header "$API_VERSION_HEADER" -H "Accept: application/vnd.github.raw+json" \
+                "repos/$GH_REPO/contents/$path?ref=$HEAD_SHA" > "$folder/${path#changelog.d/}"; then
+                break
+              fi
+              if ((attempt == 3)); then
+                echo "::error::GitHub did not give the text of $path. Run the check again."
+                exit 1
+              fi
+              sleep $((attempt * 10))
+            done
           done < "$RUNNER_TEMP/fragments"
           # The parser of the text that the pull request controls runs without the token.
           if env -u GH_TOKEN python3 "$script" fragments --folder "$folder" > "$RUNNER_TEMP/report"; then
@@ -383,6 +435,7 @@ jobs:
           CHECK: "conventional title"
           FAILED: |
             ${{ steps.title.outcome == 'failure' && 'conventional title' || '' }}
+            ${{ steps.labels.outcome == 'failure' && 'labels of the title' || '' }}
             ${{ (steps.entry.outcome == 'failure' || steps.fragments.outcome == 'failure') && 'changelog' || '' }}
         run: |
           script=.github/blueprint.py

@@ -39,6 +39,7 @@ from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from http.client import HTTPException
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -85,8 +86,8 @@ class Undated(Exception):
 
 class Unanswered(Undated, NoAnswer):
     """The registry gave no answer about a version, also at the last attempt: an
-    OSError or a 5xx, which a later run may not get, unlike a refusal such as a 404 or
-    an answer without a date (decision 1130)."""
+    OSError, an answer that broke off or is no JSON, or a 5xx, which a later run may not
+    get, unlike a refusal such as a 404 or an answer without a date (decision 1130)."""
 
 
 def show(root: Path, revision: str, name: str) -> str | None:
@@ -264,7 +265,7 @@ def added(
             Added(name, manager, package, version)
             for package, version in sorted(new - old)
         ]
-        if manager not in RELEASED:
+        if manager not in REGISTRIES:
             continue
         # npm's refresh resolves each range anew from the versions a week old, and
         # takes back a young version that main got within the range, such as the fix
@@ -290,7 +291,9 @@ def ask(url: str, opener: Callable[..., Any] | None = None) -> Any:
             # The opener of urllib unless a test names another, at the time of the call.
             with (opener or urllib.request.urlopen)(url, timeout=TIMEOUT) as response:
                 return json.load(response)
-        except OSError as error:
+        except (OSError, HTTPException, ValueError) as error:
+            # A connection can break off in the middle of an answer, which is no OSError,
+            # and a gateway can answer with a page of its own instead of the JSON.
             # A refusal of the registry, such as 404, stays the same when asked again;
             # a timeout (408) or a limit of the rate (429) passes like an error of 5xx.
             passing = True
@@ -317,16 +320,17 @@ def moment(text: object) -> datetime:
     return found if found.tzinfo else found.replace(tzinfo=UTC)
 
 
-def pypi_released(
-    name: str, version: str, opener: Callable[..., Any] | None
-) -> datetime:
-    """When PyPI received the first file of a version."""
-    quoted = f"{urllib.parse.quote(name)}/{urllib.parse.quote(version)}"
-    answer = ask(f"{PYPI}{quoted}/json", opener)
+def pypi_address(name: str, version: str) -> str:
+    """Where PyPI names the files of a version."""
+    return f"{PYPI}{urllib.parse.quote(name)}/{urllib.parse.quote(version)}/json"
+
+
+def uploads(answer: Any) -> list[datetime]:
+    """When PyPI received each file of a version, by its answer about it."""
     files = answer.get("urls") if isinstance(answer, dict) else None
     if not files:
         raise Undated("PyPI names no file of it")
-    return min(moment(file.get("upload_time_iso_8601")) for file in files)
+    return [moment(file.get("upload_time_iso_8601")) for file in files]
 
 
 def pypi_uploaded(
@@ -338,41 +342,87 @@ def pypi_uploaded(
     file on its own: a version whose wheels came after the cutoff, hours after its
     sdist, would reach the lock with its sdist alone, so the refresh takes it as young
     as its last file."""
-    quoted = f"{urllib.parse.quote(name)}/{urllib.parse.quote(version)}"
     try:
-        answer = ask(f"{PYPI}{quoted}/json", opener)
-        files = answer.get("urls") if isinstance(answer, dict) else None
-        if not files:
-            return None
-        return max(moment(file.get("upload_time_iso_8601")) for file in files)
+        return max(uploads(ask(pypi_address(name, version), opener)))
     except Unanswered:
         raise
     except Undated:
         return None
 
 
-def npm_released(
-    name: str, version: str, opener: Callable[..., Any] | None
-) -> datetime:
-    """When the registry of npm received a version, by the times of its package."""
-    answer = ask(NPM_REGISTRY + urllib.parse.quote(name, safe="@"), opener)
+def npm_address(name: str, _version: str = "") -> str:
+    """Where the registry of npm names the times of every version of a package."""
+    return NPM_REGISTRY + urllib.parse.quote(name, safe="@")
+
+
+def npm_time(answer: Any, version: str) -> datetime:
+    """When the registry of npm received a version, by its answer about the package."""
     times = answer.get("time") if isinstance(answer, dict) else None
     if not isinstance(times, dict) or version not in times:
         raise Undated("the registry of npm names no time of it")
     return moment(times[version])
 
 
-RELEASED: dict[str, Callable[[str, str, Callable[..., Any] | None], datetime]] = {
-    "pip": pypi_released,
-    "npm": npm_released,
+def npm_released(
+    name: str, version: str, opener: Callable[..., Any] | None
+) -> datetime:
+    """When the registry of npm received a version, by the times of its package."""
+    return npm_time(ask(npm_address(name), opener), version)
+
+
+@dataclass(frozen=True)
+class Registry:
+    """A registry that dates the versions of a package manager: the address at which it
+    tells of a version, and when that version came out, by its answer there. A version
+    counts from its first file."""
+
+    address: Callable[[str, str], str]
+    released: Callable[[Any, str], datetime]
+
+
+REGISTRIES = {
+    "pip": Registry(pypi_address, lambda answer, _: min(uploads(answer))),
+    "npm": Registry(npm_address, npm_time),
 }
 
 
-def released(version: Added, opener: Callable[..., Any] | None = None) -> datetime:
-    """When the registry received the version; Undated when the check can't learn."""
-    if not version.version:
-        raise Undated("it comes from no registry but by an address of its own")
-    return RELEASED[version.manager](version.name, version.version, opener)
+def releases(
+    versions: Iterable[Added], opener: Callable[..., Any] | None = None
+) -> dict[Added, datetime | Undated]:
+    """When the registry of each version received it, or why the check can't learn it.
+    Each address is asked once: npm answers with the times of every version of a
+    package, in an answer of up to tens of megabytes, and a refresh moves a package
+    from one version to another, often in several lock files."""
+    found: dict[Added, datetime | Undated] = {}
+    places: dict[str, list[Added]] = {}
+    for version in versions:
+        if version.version:
+            place = REGISTRIES[version.manager].address(version.name, version.version)
+            places.setdefault(place, []).append(version)
+        else:
+            found[version] = Undated(
+                "it comes from no registry but by an address of its own"
+            )
+
+    def dated(place: str) -> dict[Added, datetime | Undated]:
+        dates: dict[Added, datetime | Undated] = {}
+        try:
+            answer = ask(place, opener)
+        except Undated as error:
+            return dict.fromkeys(places[place], error)
+        for version in places[place]:
+            try:
+                dates[version] = REGISTRIES[version.manager].released(
+                    answer, version.version
+                )
+            except Undated as error:
+                dates[version] = error
+        return dates
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for dates in pool.map(dated, places):
+            found |= dates
+    return found
 
 
 def major(version: str) -> str:
@@ -409,15 +459,8 @@ def holds(
     replaces only with versions released before it, however old it is, since the
     refresh would take it back, such as the fix of a vulnerability."""
 
-    def dated(version: Added) -> datetime | Undated:
-        try:
-            return released(version, opener)
-        except Undated as error:
-            return error
-
     unique = sorted(set(versions))
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        dates = dict(zip(unique, pool.map(dated, unique), strict=True))
+    dates = releases(unique, opener)
 
     def judge(version: Added) -> Hold | None:
         found = dates[version]
@@ -494,13 +537,13 @@ def check(
     registry dates, what holds the refresh, and the versions that nothing dates, which
     only the refresh of Composer, on a branch of its own, may bring."""
     versions, problems = added(root, base, branch.startswith(COMPOSER_BRANCH))
-    dated = [version for version in versions if version.manager in RELEASED]
+    dated = [version for version in versions if version.manager in REGISTRIES]
     held = holds(dated, now, opener)
     old = [hold.old for hold in held if hold.old is not None]
     return Found(
         dated=sum(not version.replaced for version in dated),
         problems=problems + [hold.text for hold in held],
-        undated=[version for version in versions if version.manager not in RELEASED],
+        undated=[version for version in versions if version.manager not in REGISTRIES],
         # A file that the check can't read, and a version that it can't date, hold
         # the refresh for as long as they are there.
         ready=max(old) if held and not problems and len(old) == len(held) else None,

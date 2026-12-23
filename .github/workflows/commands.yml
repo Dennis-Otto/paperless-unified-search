@@ -15,7 +15,8 @@ name: Commands
 # .github/ or scripts/ or pyproject.toml, whose fix stays with a person. Whether GitHub
 # lets the app push onto the branch of a fork isn't settled, so a refusal is no failure:
 # the bot suggests the fixes at their lines, as a fork gets them without the command,
-# and so it does on a fork that allows no edits. One comment answers each command, with
+# and so it does on a fork that allows no edits or whose auto-merge is on, which would
+# merge the commit unread. One comment answers each command, with
 # what the bot did and why; the label no-bot-fixes stops the bot's own commits, not
 # those that a person asks for. Nothing of the pull request runs here: the job checks
 # out main alone.
@@ -284,7 +285,8 @@ jobs:
           PULL: ${{ github.event.issue.number }}
           ACTION: ${{ steps.decide.outputs.action }}
           READY: ${{ steps.release-app.outputs.ready }}
-          FAILED: ${{ job.status == 'failure' }}
+          # A job that runs out of its time ends as cancelled.
+          FAILED: ${{ job.status != 'success' }}
           URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           answer="$RUNNER_TEMP/answer.md"
@@ -300,7 +302,7 @@ jobs:
             fi
             if [[ "$FAILED" == true ]]; then
               echo
-              echo "The fix bot failed ($URL); its summary says why. The PR coach names the command of each check that failed, which makes the fixes on your machine."
+              echo "The fix bot failed or ran out of its time ($URL); its summary says why. The PR coach names the command of each check that failed, which makes the fixes on your machine."
             fi
           } > "$RUNNER_TEMP/comment.md"
           gh pr comment "$PULL" --body-file "$RUNNER_TEMP/comment.md"

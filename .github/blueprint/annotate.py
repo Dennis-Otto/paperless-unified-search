@@ -22,7 +22,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import BinaryIO
-from urllib.parse import unquote, urlparse
+from urllib.parse import urlparse
 from urllib.request import url2pathname
 from xml.etree import ElementTree
 
@@ -260,7 +260,7 @@ def fixed(change: Change, path: str, fixers: str) -> Annotation:
 
 def frame_path(url: str) -> str:
     """The path of a file:// address of a frame of a stack."""
-    return url2pathname(unquote(urlparse(url).path))
+    return url2pathname(urlparse(url).path)
 
 
 def node_test(lines: Iterable[str], root: Path) -> Iterator[Annotation]:

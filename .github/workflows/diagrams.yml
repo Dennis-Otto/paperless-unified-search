@@ -9,11 +9,11 @@ name: Diagrams
 # diagrams with scripts/diagrams.sh --extract and keeps one pull request with the fix
 # from the branch bot/diagrams, as the release app, which merges itself once every
 # check passes. It runs after every change of main that touches a diagram or a page
-# of Markdown, and every week; when main is fixed otherwise, it closes the pull
-# request. Drawing runs without secrets; only the job of the pull request has the
-# release app, and runs nothing that it drew; without the release app, the run warns
-# and names the command that fixes main. A failed run opens an issue, which the next
-# weekly run closes once the bot passes again.
+# of Markdown, but the changelog and its fragments, and every week; when main is fixed
+# otherwise, it closes the pull request. Drawing runs without secrets; only the job of
+# the pull request has the release app, and runs nothing that it drew; without the release app, the run warns
+# and names the command that fixes main. A failed run opens an issue, which its second
+# try or the next weekly run closes once the bot passes again.
 # https://github.com/Dennis-Otto/repo-blueprint
 
 on:
@@ -21,6 +21,9 @@ on:
     branches: [main]
     paths:
       - "**.md"
+      # Nearly every merge brings an entry of the changelog; the weekly run reads those.
+      - "!CHANGELOG.md"
+      - "!changelog.d/**"
       - docs/diagrams/**
       - docs/images/diagrams/**
       - scripts/diagrams.sh
@@ -41,6 +44,12 @@ env:
   # Each call of its API asks for the version of the REST API that the steps are
   # written for (decision 0125).
   API_VERSION_HEADER: "X-GitHub-Api-Version: 2022-11-28"
+  # The open issue that a bot keeps, for the --jq of the list of the open issues: the one
+  # with the title in TITLE that a bot opened, or a person who belongs to the repository.
+  # An issue of anybody else with that title is theirs, and the bot leaves it alone.
+  OWN_ISSUE: >-
+    .[] | select(.pull_request == null and .title == env.TITLE and (.user.type == "Bot"
+    or (.author_association | IN("OWNER", "MEMBER", "COLLABORATOR")))) | .number
   # The branch of the pull request, and the first line of its commit and its title.
   BRANCH: bot/diagrams
   HEADLINE: "docs: draw the diagrams anew"
@@ -312,7 +321,10 @@ jobs:
           SHA: ${{ github.sha }}
           URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          open="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          # Only the app's own pull request from the branch of this repository: a fork
+          # may open one from a branch of the same name.
+          open="$(gh pr list --head "$BRANCH" --state open --json number,isCrossRepository,author \
+            --jq "map(select(.isCrossRepository == false and .author.login == \"app/$APP_SLUG\"))[0].number // empty")"
           if [[ "$STALE" != true ]]; then
             if [[ -n "$open" ]]; then
               gh pr close "$open" --delete-branch \
@@ -376,13 +388,15 @@ jobs:
           echo "::warning::Harden-Runner still removes Docker after two minutes; the job may hang until its timeout."
 
   # The issue of a failed run of the bot: a failure opens it or brings it up to date,
-  # and the weekly run closes it once the bot passes again.
+  # and the weekly run, or the second try of a push that failed, closes it once the bot
+  # passes again. A job that its time limit ended counts as cancelled, not as failed.
   report:
     name: report
     needs: [draw, pull-request]
     if: >-
       !cancelled() && !github.event.repository.fork &&
-      (contains(needs.*.result, 'failure') || github.event_name != 'push')
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') ||
+      github.event_name != 'push' || github.run_attempt > 1)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -492,12 +506,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          FAILED: ${{ contains(needs.*.result, 'failure') }}
+          TITLE: The diagram bot fails
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
           URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          title="The diagram bot fails"
-          number="$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
-            --jq "map(select(.title == \"$title\"))[0].number // empty")"
+          numbers="$(gh api --header "$API_VERSION_HEADER" --paginate \
+            "repos/$GH_REPO/issues?state=open&per_page=100" --jq "$OWN_ISSUE")"
+          number="${numbers%%$'\n'*}"
           if [[ "$FAILED" != true ]]; then
             if [[ -n "$number" ]]; then
               gh issue close "$number" --comment "The diagram bot passes again: $URL"
@@ -505,12 +520,12 @@ jobs:
             exit 0
           fi
           body="$(printf '%s\n\n%s\n' \
-            "The Diagrams workflow failed on main, so a \`mermaid\` block or a stale picture may stay there. Its log says why; the weekly run closes this issue once the bot passes again." \
+            "The Diagrams workflow failed on main, so a \`mermaid\` block or a stale picture may stay there. Its log says why; the next weekly run closes this issue once the bot passes again." \
             "The latest failure: $URL")"
           if [[ -n "$number" ]]; then
             gh issue edit "$number" --body "$body"
           else
-            gh issue create --title "$title" --label maintenance --body "$body"
+            gh issue create --title "$TITLE" --label maintenance --body "$body"
           fi
       - name: Wait until Harden-Runner has removed Docker
         # Harden-Runner removes Docker with apt-get in the background; a job that ends

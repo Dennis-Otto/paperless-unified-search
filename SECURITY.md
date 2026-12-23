@@ -12,6 +12,9 @@ Please do not open a public issue, discussion or pull request for a suspected vu
 
 Include the affected release, the set-up, reproduction steps and the potential impact. Reports in English or German are welcome.
 
+<!-- The text of this project about its security starts below this line, and every update of the blueprint keeps it. -->
+<!-- The text of this project about its security ends above this line. -->
+
 ## What happens next
 
 | Step | Target |
@@ -46,7 +49,7 @@ How the project selects, obtains and tracks what it depends on: the packages of 
 
 - **Selecting.** A new dependency comes in a pull request that says why the project needs it. The maintainer takes it only when the project can't do as well without it, when it is maintained and when its license allows its use here; the dependency review of the pull request refuses one with a known vulnerability or with a license that `.github/dependency-review.yml` doesn't allow, and a new action runs only once the settings as code allow it.
 - **Obtaining.** Every package comes through the package manager of its ecosystem from its registry, installed from a lock file that pins it by version and hash. Every action is pinned by its commit hash, every image by its digest, and every tool that a workflow downloads by its SHA-256 checksum, which the workflow checks before it runs the tool.
-- **Tracking.** Renovate proposes every update as a pull request, a week after its release unless it fixes a vulnerability, and refreshes the lock files every week. OSV-Scanner checks every lock file against the known vulnerabilities in each pull request that changes one, after every change of `main` and every week, and the SBOMs of every release list each component that it ships, with its version.
+- **Tracking.** Renovate proposes every update as a pull request, a week after its release unless it fixes a vulnerability or its registry names no date, and refreshes the lock files every week. OSV-Scanner checks every lock file against the known vulnerabilities in each pull request that changes one, after every change of `main` and every week, and the SBOMs of every release list each component that it ships, with its version.
 
 ## Secrets and credentials
 
@@ -113,8 +116,8 @@ An attacker would most likely try to bring malicious code into `main`, through a
 1. **Outside contributors → pull requests.** Their code is untrusted. The workflows of their pull requests run only after the maintainer approves them, with a read-only token and without secrets; the branch bot approves only a head that it made itself on top of commits that the maintainer approved, which runs nothing new.
 2. **Pull requests → `main`.** A change reaches `main` only through a pull request that passes every required check, squashed into one signed commit; nobody can push to `main` directly, force-push it or delete it. The rules of `main` and of the release tags have no exceptions, not even for administrators, but one: only the release app may create a release tag, which the release workflow signs.
 3. **`main` → secrets.** Every secret lives in an environment that only workflows on `main` can use, and the jobs that use one run no code of a pull request.
-4. **Third-party code → the build.** Dependencies are pinned by version and hash, actions by commit hash and images by digest. An update waits a week after its release, unless it fixes a vulnerability, and passes the same checks as every other change. Updates of the [blueprint](https://github.com/Dennis-Otto/repo-blueprint) come only from a release that is immutable, on the blueprint's `main` and signed by its release workflow, which the blueprint bot verifies first; the workflows of the [issue assistant](https://github.com/Dennis-Otto/issue-assistant) come with them, from a release of the issue assistant that the blueprint verified the same way.
-5. **The release → its users.** The release workflow builds every release from its tagged commit, once it has checked that it signed the tag itself, at the commit of the release; GitHub keeps it immutable, and its signatures let users check it, as [Verify a release](#verify-a-release) shows.
+4. **Third-party code → the build.** Dependencies are pinned by version and hash, actions by commit hash and images by digest. An update waits a week after its release, unless it fixes a vulnerability or its registry names no date of the release, as for some images, and passes the same checks as every other change; then it merges by itself, without a person who reads it. Updates of the [blueprint](https://github.com/Dennis-Otto/repo-blueprint) come only from a release that is immutable, on the blueprint's `main` and signed by its release workflow, which the blueprint bot verifies first; the workflows of the [issue assistant](https://github.com/Dennis-Otto/issue-assistant) come with them, from a release of the issue assistant that the blueprint verified the same way.
+5. **The release → its users.** The release workflow builds every release from its tagged commit, once it has checked that it signed the tag itself, at the commit of the release, and publishes it only when each of its files carries the provenance of that build; GitHub keeps it immutable, and its signatures let users check it, as [Verify a release](#verify-a-release) shows.
 6. **Issues → the issue assistant.** Anyone can write an issue, so its text is data for an AI that only reads; a job without the AI checks the answer before anything is posted.
 
 ### Secure design principles

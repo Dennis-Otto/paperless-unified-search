@@ -6,8 +6,10 @@ name: Upstream
 # and says so in a fragment of the changelog, changelog.d/nextcloud-<version>.md, so
 # that every check, the end-to-end tests of the newest version included, runs against
 # it. It merges itself once they pass, unless the repository variable
-# UPSTREAM_AUTOMERGE is off. Started by hand as a dry run, it only shows the pull
-# request it would open, and changes nothing.
+# UPSTREAM_AUTOMERGE is off. A maintainer who doesn't want that version yet closes the
+# pull request: the bot opens no second one for it, and goes on with the next version.
+# Started by hand as a dry run, it only shows the pull request it would open, and
+# changes nothing.
 # https://github.com/Dennis-Otto/repo-blueprint
 
 on:
@@ -201,6 +203,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           GH_REPO: ${{ github.repository }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
           AUTOMERGE: ${{ vars.UPSTREAM_AUTOMERGE }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
@@ -208,18 +211,47 @@ jobs:
           latest="$(gh api --header "$API_VERSION_HEADER" repos/nextcloud/server/releases/latest --jq .tag_name)"
           newest="${latest#v}"
           newest="${newest%%.*}"
-          current="$(python3 -c 'import xml.etree.ElementTree as t; print(t.parse("appinfo/info.xml").getroot().find("dependencies/nextcloud").get("max-version"))')"
+          if [[ ! "$newest" =~ ^[0-9]+$ ]]; then
+            echo "::error::The newest release of Nextcloud has the tag ${latest//%/%25}, which begins with no version."
+            exit 1
+          fi
+          supported() {
+            python3 -c 'import xml.etree.ElementTree as t; print(t.parse("appinfo/info.xml").getroot().find("dependencies/nextcloud").get("max-version"))'
+          }
+          current="$(supported)"
           echo "Nextcloud $latest is the newest release; the app supports up to $current."
           if ((newest <= current)); then
             exit 0
           fi
           branch="upstream/nextcloud-$newest"
-          if [[ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]]; then
-            echo "The pull request for Nextcloud $newest is open already."
-            exit 0
-          fi
+          # The newest pull request for this version from this repository, as its number,
+          # its state and whether it is the bot's own and waits without auto-merge. A
+          # fork may name its branch as it likes, so its pull request doesn't count.
+          earlier="$(gh pr list --head "$branch" --state all --json number,state,autoMergeRequest,isCrossRepository,author \
+            --jq "map(select(.isCrossRepository == false)) | max_by(.number) // empty
+              | \"\(.number) \(.state) \(.autoMergeRequest == null and .author.login == \"app/$APP_SLUG\")\"")"
+          read -r number state waits <<<"$earlier"
+          case "$state" in
+            OPEN)
+              echo "The pull request for Nextcloud $newest is open already: #$number."
+              # A run that failed after it opened the pull request left it waiting.
+              if [[ "$waits" == true && "$AUTOMERGE" != "off" && "$DRY_RUN" != true ]]; then
+                gh pr merge "$number" --auto --squash
+                echo "#$number merges itself now once every check passes."
+              fi
+              exit 0
+              ;;
+            CLOSED | MERGED)
+              echo "::notice::The pull request for Nextcloud $newest, #$number, is ${state,,}, and the app still supports up to $current: that was a person's decision, so the bot opens no second one. Once the app supports Nextcloud $newest, raise max-version in appinfo/info.xml by hand, or reopen a closed pull request."
+              exit 0
+              ;;
+          esac
 
           sed -i -E "s/(<nextcloud [^>]*max-version=\")[0-9]+(\")/\1$newest\2/" appinfo/info.xml
+          if [[ "$(supported)" != "$newest" ]]; then
+            echo "::error::max-version in appinfo/info.xml stays $current: the bot changes it only where <nextcloud … max-version=\"$current\"/> stands on one line. Write it so, and run the bot again."
+            exit 1
+          fi
           # The entry of the release notes in a fragment of the changelog of its own, so
           # that neither a release nor another pull request conflicts with it.
           fragment="changelog.d/nextcloud-$newest.md"
@@ -240,10 +272,14 @@ jobs:
           else
             gh api --header "$API_VERSION_HEADER" --method POST "repos/$GH_REPO/git/refs" -f ref="refs/heads/$branch" -f sha="$base" >/dev/null
           fi
+          # Both files go to jq by their path, as jq on Windows, where the tests run too,
+          # can't open the /proc/…/fd/… of a <( … ) of Git Bash.
+          base64 --wrap=0 appinfo/info.xml > "$RUNNER_TEMP/info.b64"
+          base64 --wrap=0 "$fragment" > "$RUNNER_TEMP/entry.b64"
           jq --null-input --arg repo "$GH_REPO" --arg branch "$branch" --arg head "$base" \
             --arg headline "feat: support Nextcloud $newest" \
-            --rawfile info <(base64 --wrap=0 appinfo/info.xml) \
-            --arg fragment "$fragment" --rawfile entry <(base64 --wrap=0 "$fragment") \
+            --rawfile info "$RUNNER_TEMP/info.b64" \
+            --arg fragment "$fragment" --rawfile entry "$RUNNER_TEMP/entry.b64" \
             '{query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
               variables: {input: {
                 branch: {repositoryNameWithOwner: $repo, branchName: $branch},

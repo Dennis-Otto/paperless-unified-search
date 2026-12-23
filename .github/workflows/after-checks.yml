@@ -42,7 +42,9 @@ name: After the checks
 # run of the head of its pull request, or of its branch, runs again: just before the
 # rerun, the bot asks GitHub for the head, as a run of a commit that a newer push
 # replaced shares the concurrency group of the run for the head and would cancel it,
-# as in Dennis-Otto/paperless-sync#486; the bot for stopped checks asks the same. The
+# as in Dennis-Otto/paperless-sync#486; the bot for stopped checks asks the same. A run
+# of a pull request from a fork gets its one more try as well: GitHub holds it until a
+# person approves it, and its first try is its second attempt then. The
 # Downstream workflow of the blueprint updates the repositories that take it as they
 # are at that moment, so one of its jobs that passes when it runs again found a
 # repository that changed in between, such as one that merged what the pull request
@@ -91,9 +93,9 @@ name: After the checks
 # A run of a commit that a newer push replaced, or whose pull request has closed, starts
 # no job here that would only find that out, as the concurrency of a workflow and the
 # bot for replaced commits cancel such runs by the hundred on a busy day. The event names
-# the open pull requests of the branch of a run from this repository, so that their
-# heads tell it before a runner starts; a run from a fork names none, and its jobs ask
-# GitHub, as before.
+# the open pull requests of the branch of a run from this repository, and the head of
+# main as github.sha, so that they tell it before a runner starts; a run from a fork
+# names none, and its jobs ask GitHub, as before.
 #
 # The bot for failed releases: when the release that a merge started fails, such as
 # at a push of its tag that GitHub refused for a moment, it runs the failed jobs once
@@ -163,12 +165,13 @@ name: After the checks
 # check of each artifact names in writes of the catalog of main. It commits at most twice in a row onto its own commits,
 # and leaves a pull request with the label no-bot-fixes alone. When the bot fails, it
 # says so on the pull request; on main, it keeps one issue open until it passes again.
-# A check still running after the wait, such as long end-to-end tests, leaves the commit
-# to the job after its own end, however it ends: so that job starts after every run of a
-# check for the head of a pull request from a branch of this repository, and ends at
-# once when the commit has no fix. A commit before would cancel that run and use up one
-# of the two commits. A fork and main act on what has ended, since a suggestion and the
-# pull request of main cancel no run.
+# A check that still runs, such as long end-to-end tests, leaves the commit to the job
+# after its own end, however it ends: so that job starts after every run of a check for
+# the head of a pull request from a branch of this repository, and ends at once, without
+# a wait that would hold its runner, when the commit has no fix or another check still
+# runs (decisions 0112 and 1453). A commit before would cancel that run and use up one
+# of the two commits. A fork and main wait up to a quarter of an hour and act on what
+# has ended, since a suggestion and the pull request of main cancel no run.
 #
 # The title and the entry of the changelog fix themselves in a job of their own, after a
 # failed run of the check of the title, on a branch of this repository: the bot sets the
@@ -205,6 +208,12 @@ env:
   # Each call of its API asks for the version of the REST API that the steps are
   # written for (decision 0125).
   API_VERSION_HEADER: "X-GitHub-Api-Version: 2022-11-28"
+  # The open issue that a bot keeps, for the --jq of the list of the open issues: the one
+  # with the title in TITLE that a bot opened, or a person who belongs to the repository.
+  # An issue of anybody else with that title is theirs, and the bot leaves it alone.
+  OWN_ISSUE: >-
+    .[] | select(.pull_request == null and .title == env.TITLE and (.user.type == "Bot"
+    or (.author_association | IN("OWNER", "MEMBER", "COLLABORATOR")))) | .number
   # What every step of a bot here that calls GitHub runs first, with eval "$OUTAGE":
   # one copy for every step, which needs no checkout, as a checkout fails in an outage
   # too (decision 0155). GitHub answers a call now and then with an error of its own,
@@ -230,6 +239,16 @@ env:
       fi
     }
     trap unavailable EXIT
+    # What gh prints when GitHub failed or gave no answer, as NO_ANSWER of
+    # blueprint/github.py has it: a lookup of its address that failed comes in words of
+    # gh's own, "error connecting to api.github.com", and GraphQL fails with a 200.
+    # The page of a gateway, which GitHub gives in place of JSON in an outage, has no
+    # status in the error of gh api with --jq, which fails on its first character or on
+    # its missing body, and another name in that of gh pr merge and gh release view.
+    no_answer='HTTP 5[0-9]{2}|time(d )?out|deadline exceeded|connection (reset|refused)|unexpected EOF|: EOF$'
+    no_answer+='|^error connecting to |network is unreachable|no route to host|http2: |stream error: '
+    no_answer+='|something went wrong while executing your query|non-200 OK status code: 5'
+    no_answer+='|invalid character .+ looking for beginning of value|unexpected end of JSON input'
     calls() {
       local waits="$1" wait output
       shift
@@ -239,7 +258,7 @@ env:
           printf '%s\n' "$output"
           return 0
         fi
-        if ! grep -qiE 'HTTP 5[0-9]{2}|timeout|timed out|connection reset|unexpected EOF' "$RUNNER_TEMP/gh-errors"; then
+        if ! grep -qiE "$no_answer" "$RUNNER_TEMP/gh-errors"; then
           cat "$RUNNER_TEMP/gh-errors" >&2
           return 1
         fi
@@ -255,6 +274,19 @@ env:
     tried() { calls "10 20 40 0" "$@"; }
     once() { calls 0 "$@"; }
     given_up() { [[ -e "$outage" ]]; }
+  # What a step runs next that treats the first try of a run apart, with
+  # eval "$FIRST_TRY": GitHub holds each run of a pull request from a fork until a
+  # person approves it, and starts it then as its second attempt, so that its first try
+  # is attempt 2, whose attempt 1 ended as action_required (decision 0099). It prints the
+  # attempt of the first try of the run $RUN of $HEAD_REPO, which is at attempt $ATTEMPT.
+  FIRST_TRY: |
+    first_try() {
+      local held=""
+      if ((ATTEMPT > 1)) && [[ "$HEAD_REPO" != "$GH_REPO" ]]; then
+        held="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/actions/runs/$RUN/attempts/1" --jq .conclusion)" || return 1
+      fi
+      if [[ "$held" == action_required ]]; then echo 2; else echo 1; fi
+    }
 
 jobs:
   rerun:
@@ -266,7 +298,11 @@ jobs:
       !github.event.repository.fork &&
       !contains(fromJSON('["CodeQL", "Docs", "Lint", "Pull request title", "Quick checks", "Fuzzing", "Links", "OSV-Scanner", "Workflow security", "Release"]'), github.event.workflow_run.name) &&
       contains(fromJSON('["failure", "cancelled"]'), github.event.workflow_run.conclusion) &&
-      github.event.workflow_run.run_attempt == 1 &&
+      (github.event.workflow_run.run_attempt == 1 ||
+      (github.event.workflow_run.run_attempt == 2 && github.event.workflow_run.head_repository.full_name != github.repository)) &&
+      (github.event.workflow_run.event != 'push' ||
+      github.event.workflow_run.head_branch != github.event.repository.default_branch ||
+      github.event.workflow_run.head_sha == github.sha) &&
       (!contains(fromJSON('["pull_request", "pull_request_target"]'), github.event.workflow_run.event) ||
       (github.event.workflow_run.head_repository.full_name != github.repository ||
       contains(github.event.workflow_run.pull_requests.*.head.sha, github.event.workflow_run.head_sha)))
@@ -410,6 +446,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           NAME: ${{ github.event.workflow_run.name }}
           WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
@@ -419,6 +456,12 @@ jobs:
           SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           eval "$OUTAGE"
+          eval "$FIRST_TRY"
+          first="$(first_try)"
+          if ((ATTEMPT > first)); then
+            echo "$NAME ran again already, and its failed jobs get one more try only." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           # The jobs of an attempt that failed or ran out of time, by name, given the
           # conclusion of the attempt: GitHub cancels a job at its time limit and says
           # so in an annotation. An attempt that a newer run cancelled broke nothing; it
@@ -461,7 +504,7 @@ jobs:
             done 4<<<"$jobs"
             printf '%s' "$found"
           }
-          now="$(broken "$RUN/attempts/1" "$CONCLUSION")"
+          now="$(broken "$RUN/attempts/$first" "$CONCLUSION")"
           if [[ -z "$now" && "$CONCLUSION" == failure ]]; then
             # Another try while GitHub fails would fail too, and mail again.
             echo "::notice title=GitHub is unavailable::GitHub couldn't start the failed jobs of $NAME, as in an outage of GitHub (https://www.githubstatus.com), so the bot leaves the run alone instead of trying again while GitHub fails. Nothing of the code failed."
@@ -481,11 +524,18 @@ jobs:
             if [[ "$EVENT" != pull_request && ("$EVENT" != pull_request_target || "$HEAD_REPO" != "$GH_REPO") ]]; then
               return 0
             fi
-            if ! tried gh workflow run update-branches.yml --field after="$RUN" --field attempt=1 >/dev/null; then
-              echo "::error title=The branch bot didn't start::GitHub didn't start Update branches after $NAME failed for good; its next run, after a merge or on its schedule, moves the line on."
+            if ! tried gh workflow run update-branches.yml --field after="$RUN" --field attempt="$first" >/dev/null; then
+              given_up || echo "::error title=The branch bot didn't start::GitHub didn't start Update branches after $NAME failed for good; its next run, after a merge or on its schedule, moves the line on."
               exit 1
             fi
             echo "$NAME failed for good, so the branch bot moves its line on." >> "$GITHUB_STEP_SUMMARY"
+          }
+          # The name of a job as code, without backticks of its own: a pull request, also one
+          # of a fork, names its jobs as it likes.
+          named() {
+            # The backticks are Markdown, not the shell's.
+            # shellcheck disable=SC2016
+            printf '`%s`' "${1//\`/}"
           }
           # A job that failed in a step of scripts/check.sh that can't pass without a
           # change, such as Psalm or Files of the project, would only fail the same way
@@ -499,7 +549,7 @@ jobs:
           settled() {
             local jobs id conclusion name titles title step steps found=""
             [[ -s "$RUNNER_TEMP/final-steps" ]] || return 1
-            jobs="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/actions/runs/$RUN/attempts/1/jobs" --paginate \
+            jobs="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/actions/runs/$RUN/attempts/$first/jobs" --paginate \
               --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | [.id, .conclusion, .name] | @tsv')" ||
               return 1
             while IFS=$'\t' read -r -u 8 id conclusion name; do
@@ -518,7 +568,7 @@ jobs:
                 grep -Fxq -- "$step" "$RUNNER_TEMP/final-steps" || return 1
                 steps+="${steps:+, }$step"
               done <<<"$titles"
-              found+="$name, in $steps"$'\n'
+              found+="$(named "$name"), in $steps"$'\n'
             done 8<<<"$jobs"
             printf '%s' "$found"
           }
@@ -568,7 +618,7 @@ jobs:
           # GitHub that lasts over several commits, failed for none of them (decision 0134).
           stopped() {
             local ids id messages
-            ids="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/actions/runs/$RUN/attempts/1/jobs" --paginate \
+            ids="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/actions/runs/$RUN/attempts/$first/jobs" --paginate \
               --jq '.jobs[] | select(.conclusion == "failure") | .id')" || return 1
             while read -r -u 7 id; do
               if [[ -z "$id" ]]; then
@@ -588,7 +638,9 @@ jobs:
             mapfile -t jobs <<<"$now"
             {
               echo "The same jobs of $NAME broke for the commit before, so they don't run again:"
-              printf -- '- %s\n' "${jobs[@]}"
+              for job in "${jobs[@]}"; do
+                echo "- $(named "$job")"
+              done
             } >> "$GITHUB_STEP_SUMMARY"
             for_good
             exit 0
@@ -615,7 +667,10 @@ jobs:
               fi
               ;;
             pull_request | pull_request_target)
-              number="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/commits/$SHA/pulls" \
+              # By its branch, which finds one from a fork too: GitHub names no pull request
+              # of a fork for its commit.
+              number="$(tried gh api --header "$API_VERSION_HEADER" --method GET "repos/$GH_REPO/pulls" \
+                -f state=open -f head="${HEAD_REPO%%/*}:$BRANCH" -f per_page=100 \
                 --jq "map(select(.state == \"open\" and .head.sha == \"$SHA\")) | .[0].number // empty")"
               if [[ -z "$number" ]]; then
                 echo "${SHA:0:7} is not the head of an open pull request any more, so the failed jobs of its run of $NAME don't run again." >> "$GITHUB_STEP_SUMMARY"
@@ -765,7 +820,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          TITLE: Flaky tests
           RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           NAME: ${{ github.event.workflow_run.name }}
           URL: ${{ github.event.workflow_run.html_url }}
           WHEN: ${{ github.event.workflow_run.updated_at }}
@@ -788,8 +845,14 @@ jobs:
           MARKER: ""
         run: |
           eval "$OUTAGE"
+          eval "$FIRST_TRY"
           # Lengths in characters, not bytes, so that a cut keeps every character whole.
           export LC_ALL=C.UTF-8
+          try="$(first_try)"
+          if ((ATTEMPT == try)); then
+            echo "$NAME passed at its first try, which a person approved; nothing to report." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           # A cell of the table, as code: the names and the logs of a pull request reach
           # it, so it keeps no backtick, line break or pipe of their own, and no more
           # than a line.
@@ -1268,13 +1331,13 @@ jobs:
               times=$((times + 1))
             done <<<"$earlier"
           }
-          first="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/actions/runs/$RUN/attempts/1" --jq .conclusion)"
+          first="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/actions/runs/$RUN/attempts/$try" --jq .conclusion)"
           # The steps that broke come twice: as GitHub lists them, for the table, and
           # in their order by name, as the runs before are compared by.
           fields='[.id, .conclusion, ([.steps[]?] | length > 0 and all(.conclusion == "success" or .conclusion == "skipped")), .html_url, .name,
             (.name | split(" (")[0]), ([.steps[]? | select(.conclusion == "failure" or .conclusion == "cancelled") | .name] | join(", ")),
             ([.steps[]? | select(.conclusion == "failure" or .conclusion == "cancelled") | .name] | sort | join(", "))] | @tsv'
-          jobs="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/actions/runs/$RUN/attempts/1/jobs" --paginate \
+          jobs="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/actions/runs/$RUN/attempts/$try/jobs" --paginate \
             --jq ".jobs[] | select(.conclusion == \"failure\" or .conclusion == \"cancelled\") | $fields")"
           # The names of the jobs that failed or were cancelled in the attempt, for a
           # job that only sums them up.
@@ -1348,9 +1411,9 @@ jobs:
               echo
             } >> "$GITHUB_STEP_SUMMARY"
           fi
-          title="Flaky tests"
-          number="$(tried gh issue list --state open --search "in:title \"$title\"" --json number,title \
-            --jq "map(select(.title == \"$title\")) | .[0].number // empty")"
+          numbers="$(tried gh api --header "$API_VERSION_HEADER" --paginate \
+            "repos/$GH_REPO/issues?state=open&per_page=100" --jq "$OWN_ISSUE")"
+          number="${numbers%%$'\n'*}"
           # The issue of an older bot counted every failure as a test. The body of one
           # that this bot opened or has judged carries the mark, and its first
           # sentence says what it counts.
@@ -1499,7 +1562,7 @@ jobs:
           if [[ -n "$number" ]]; then
             tried gh issue edit "$number" --body-file "$RUNNER_TEMP/issue.md"
           else
-            created="$(once gh issue create --title "$title" --label maintenance --body-file "$RUNNER_TEMP/issue.md")"
+            created="$(once gh issue create --title "$TITLE" --label maintenance --body-file "$RUNNER_TEMP/issue.md")"
             once gh issue comment "$created" --body "$report"
           fi
           {
@@ -1867,13 +1930,13 @@ jobs:
           # The pull request of the head of a run from a branch of this repository.
           NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
           SHA: ${{ github.event.workflow_run.head_sha }}
-          INSTEAD: the branch bot didn't start; its next run, after a merge or on its schedule, merges what Renovate merges itself
+          INSTEAD: the branch bot didn't start
         # The bot runs on the default branch, with the run that failed: when GitHub
         # couldn't start that run, the line stays as it is (decision 0136). A run that
         # passed it doesn't name, as it merges what passed. GitHub starts a workflow
-        # that the token of a job dispatches. A call that GitHub fails, as in an outage,
-        # tries again twice.
+        # that the token of a job dispatches.
         run: |
+          eval "$OUTAGE"
           fields=(--field after="$RUN" --field attempt="$ATTEMPT")
           ended=failed
           what="failed for good, so the branch bot moves its line on"
@@ -1887,7 +1950,6 @@ jobs:
           # merges it starts the bot, which merges it once every check of its head
           # passed.
           if [[ "$CONCLUSION" == success && "$REVIEWS" != on ]]; then
-            eval "$OUTAGE"
             itself="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/pulls/$NUMBER" \
               --jq 'select(.state == "open" and .auto_merge == null and .head.sha == env.SHA and ([(.body // "") | match("\\*\\*Automerge\\*\\*: ([^\\n]*)"; "g") | .captures[0].string] | last == "Enabled.")) | .number')"
             if [[ -z "$itself" ]]; then
@@ -1896,17 +1958,11 @@ jobs:
             fi
             what="passed for #$NUMBER, which Renovate merges itself, so the branch bot merges it once every check of its head passed"
           fi
-          for wait in 10 20 0; do
-            if gh workflow run update-branches.yml "${fields[@]}"; then
-              echo "$NAME $what." >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            ((wait)) || break
-            echo "GitHub didn't start the branch bot, so the job tries again in $wait seconds."
-            sleep "$wait"
-          done
-          echo "::error title=The branch bot didn't start::GitHub didn't start Update branches after $NAME $ended; its next run, after a merge or on its schedule, moves the line on."
-          exit 1
+          if ! tried gh workflow run update-branches.yml "${fields[@]}"; then
+            given_up || echo "::error title=The branch bot didn't start::GitHub didn't start Update branches after $NAME $ended; its next run, after a merge or on its schedule, moves the line on."
+            exit 1
+          fi
+          echo "$NAME $what." >> "$GITHUB_STEP_SUMMARY"
       - name: Wait until Harden-Runner has removed Docker
         # Harden-Runner removes Docker with apt-get in the background; a job that ends
         # before it finishes hangs in "Cleaning up orphan processes" until its timeout.
@@ -2091,7 +2147,8 @@ jobs:
       contains(github.event.workflow_run.pull_requests.*.head.sha, github.event.workflow_run.head_sha))) ||
       (github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == github.event.repository.default_branch &&
-      github.event.workflow_run.head_repository.full_name == github.repository)) &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_sha == github.sha)) &&
       github.event.workflow_run.run_attempt < 3
     concurrency:
       group: ${{ github.workflow }}-cancelled-${{ github.event.workflow_run.id }}
@@ -2217,8 +2274,10 @@ jobs:
           SHA: ${{ github.event.workflow_run.head_sha }}
           EVENT: ${{ github.event.workflow_run.event }}
           BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
         run: |
           eval "$OUTAGE"
+          eval "$FIRST_TRY"
           # Only the runs for the head of a pull request report its checks, and only
           # those for the head of main tell the state of main.
           if [[ "$EVENT" == push ]]; then
@@ -2229,7 +2288,10 @@ jobs:
             fi
             head="$BRANCH"
           else
-            number="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/commits/$SHA/pulls" \
+            # By its branch, which finds one from a fork too: GitHub names no pull request
+            # of a fork for its commit.
+            number="$(tried gh api --header "$API_VERSION_HEADER" --method GET "repos/$GH_REPO/pulls" \
+              -f state=open -f head="${HEAD_REPO%%/*}:$BRANCH" -f per_page=100 \
               --jq "map(select(.state == \"open\" and .head.sha == \"$SHA\")) | .[0].number // empty")"
             if [[ -z "$number" ]]; then
               echo "${SHA:0:7} is not the head of an open pull request; its run of $NAME stays cancelled." >> "$GITHUB_STEP_SUMMARY"
@@ -2271,11 +2333,15 @@ jobs:
           # A job can hang behind Harden-Runner until its time limit, even after its last
           # step, and leave a required check cancelled: the jobs get one more try. The
           # flaky-test bot does that for the tests.
-          if [[ "$late" == true && "$ATTEMPT" == 1 && "$TESTS" != true ]]; then
+          first=""
+          if [[ "$late" == true && "$TESTS" != true ]]; then
+            first="$(first_try)"
+          fi
+          if [[ "$ATTEMPT" == "$first" ]]; then
             # The bot-health bot watches some of these workflows too and may have run it
             # again first: then the run is its own, and GitHub refuses a rerun while it runs.
             state="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/actions/runs/$RUN" --jq '"\(.status) \(.run_attempt)"')"
-            if [[ "$state" != "completed 1" ]]; then
+            if [[ "$state" != "completed $first" ]]; then
               echo "$NAME for the head of $head ran again already; the bot leaves it alone." >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
@@ -2317,7 +2383,11 @@ jobs:
       contains(fromJSON('["CodeQL", "Docs", "Lint", "Pull request title", "Quick checks", "Fuzzing", "Links", "OSV-Scanner", "Workflow security", "Release"]'), github.event.workflow_run.name) &&
       github.event.workflow_run.name != 'Release' &&
       github.event.workflow_run.conclusion == 'failure' &&
-      github.event.workflow_run.run_attempt == 1 &&
+      (github.event.workflow_run.run_attempt == 1 ||
+      (github.event.workflow_run.run_attempt == 2 && github.event.workflow_run.head_repository.full_name != github.repository)) &&
+      (github.event.workflow_run.event != 'push' ||
+      github.event.workflow_run.head_branch != github.event.repository.default_branch ||
+      github.event.workflow_run.head_sha == github.sha) &&
       (!contains(fromJSON('["pull_request", "pull_request_target"]'), github.event.workflow_run.event) ||
       (github.event.workflow_run.head_repository.full_name != github.repository ||
       contains(github.event.workflow_run.pull_requests.*.head.sha, github.event.workflow_run.head_sha)))
@@ -2437,13 +2507,21 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           NAME: ${{ github.event.workflow_run.name }}
           EVENT: ${{ github.event.workflow_run.event }}
           BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
           SHA: ${{ github.event.workflow_run.head_sha }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           eval "$OUTAGE"
+          eval "$FIRST_TRY"
+          first="$(first_try)"
+          if ((ATTEMPT > first)); then
+            echo "$NAME ran again already, and its failed jobs get one more try only." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           rule=""
           # The website of a push to the default branch that GitHub Pages or Sigstore
           # kept from being published: each job that failed publishes it or asks for
@@ -2451,7 +2529,7 @@ jobs:
           # Pages, the second time too. Any other failure of Docs, such as a broken
           # link, is one of the change, and a run of a pull request publishes nothing.
           if [[ "$NAME" == Docs && "$EVENT" == push && "$BRANCH" == "$DEFAULT_BRANCH" ]]; then
-            failed="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/actions/runs/$RUN/attempts/1/jobs" --paginate \
+            failed="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/actions/runs/$RUN/attempts/$first/jobs" --paginate \
               --jq '.jobs[] | select(.conclusion == "failure") | [.name, ([.steps[]? | select(.conclusion == "failure") | .name] | join("|"))] | @tsv')"
             [[ -z "$failed" ]] || rule=published
             while IFS=$'\t' read -r job steps; do
@@ -2470,7 +2548,7 @@ jobs:
           # A job that the step "Make sure that Harden-Runner blocks" stopped says so in
           # an annotation; any other failure is one of the change.
           if [[ -z "$rule" ]]; then
-            jobs="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/actions/runs/$RUN/attempts/1/jobs" --paginate \
+            jobs="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/actions/runs/$RUN/attempts/$first/jobs" --paginate \
               --jq '.jobs[] | select(.conclusion == "failure") | .id')"
             for job in $jobs; do
               messages="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/check-runs/$job/annotations" --paginate --jq '.[].message')"
@@ -2487,7 +2565,7 @@ jobs:
           # The bot-health bot watches some of these workflows too and may have run it
           # again first: then the run is its own, and GitHub refuses a rerun while it runs.
           state="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/actions/runs/$RUN" --jq '"\(.status) \(.run_attempt)"')"
-          if [[ "$state" != "completed 1" ]]; then
+          if [[ "$state" != "completed $first" ]]; then
             echo "$NAME ran again already; the bot leaves it alone." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -2513,7 +2591,10 @@ jobs:
               fi
               ;;
             pull_request | pull_request_target)
-              number="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/commits/$SHA/pulls" \
+              # By its branch, which finds one from a fork too: GitHub names no pull request
+              # of a fork for its commit.
+              number="$(tried gh api --header "$API_VERSION_HEADER" --method GET "repos/$GH_REPO/pulls" \
+                -f state=open -f head="${HEAD_REPO%%/*}:$BRANCH" -f per_page=100 \
                 --jq "map(select(.state == \"open\" and .head.sha == \"$SHA\")) | .[0].number // empty")"
               if [[ -z "$number" ]]; then
                 echo "${SHA:0:7} is not the head of an open pull request any more, so the failed jobs of its run of $NAME don't run again." >> "$GITHUB_STEP_SUMMARY"
@@ -2560,7 +2641,14 @@ jobs:
     # for main alone (decision 1043). The Issue assistant sync moves the pin with that
     # of findings.yml. The reusable workflow keeps its group for the branch of the pull
     # request, in which the newest scan dismisses every accepted alert of it.
+    # Not when the coach found no open alert, as in nearly every pull request. Where a
+    # newer end took the place of the coach of this one, which GitHub cancels then, the
+    # job runs all the same: that end may be one of the title, after which the reusable
+    # workflow dismisses nothing.
+    needs: coach
     if: >-
+      always() &&
+      needs.coach.outputs.alerts != 'false' &&
       !github.event.repository.fork &&
       contains(fromJSON('["CodeQL", "OSV-Scanner", "Workflow security"]'), github.event.workflow_run.name) &&
       github.event.workflow_run.event == 'pull_request' &&
@@ -2756,6 +2844,11 @@ jobs:
       checks: read
       contents: read
       pull-requests: write
+      security-events: read # whether an alert of the pull request is open
+    # What the jobs fixes and findings have to do, or nothing where the look couldn't tell.
+    outputs:
+      fixes: ${{ steps.look.outputs.fixes }}
+      alerts: ${{ steps.look.outputs.alerts }}
     steps:
       - name: Block every host that the job doesn't need
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -2868,6 +2961,23 @@ jobs:
           sparse-checkout: |
             .github
             blueprint
+      # One look for the other bots, whose jobs start only when a check kept a fix or an
+      # alert of the pull request is open: nine of ten of them took a runner to find
+      # nothing. What it can't tell, it leaves out, and they look themselves.
+      - name: Look what the other bots have to do
+        id: look
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          # The run that ended, when it failed: GitHub's list may not say so yet.
+          FAILED: ${{ github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.id || '' }}
+        run: |
+          script=.github/blueprint.py
+          [[ -f "$script" ]] || script=blueprint.py
+          python3 "$script" --repo "$GH_REPO" coach look "$SHA" --pull "$NUMBER" \
+            ${FAILED:+--failed "$FAILED"} --output "$GITHUB_OUTPUT" >> "$GITHUB_STEP_SUMMARY"
       # Every run of the coach reads them anew, as a newer run takes the place of one
       # that waits: the run after the tests may never come. It runs for every run,
       # also one a bot started: the bots push to pull requests of people too. The
@@ -2936,25 +3046,24 @@ jobs:
 
   fixes:
     name: the fix bot
-    # After a run of any workflow of the list above that failed, for a pull request,
-    # also one from a fork, or on main, by a push, its schedule or by hand: on a pull
-    # request, a commit whose failed runs kept no fix ends it at once, and a quiet week
-    # starts no job of it. After every run of a check for the head of a pull request from
-    # a branch of this repository as well, however it ended: a fix waits for the job after
-    # the run that ends last, when that run took longer than the bot's wait. The list
-    # leaves out the workflows that never keep a fix on a pull request; it is no list of
-    # those that do, since a project adds its own.
-    # After every run of the same checks that a push to main started and that passed,
-    # which also closes the pull request of the fixes of main once main needs none, and
-    # after Docs, whose first run of the accessibility check keeps the violations that it
-    # accepted. Both lists are the same, as a test keeps them.
+    # For a pull request, also one from a fork, after the end of any workflow of the list
+    # above once the coach found that a check of its head kept a fix: whichever run ended,
+    # as a newer end takes the place of a coach that still waits for a runner, and that
+    # one then sees every fix. A fix waits for the job after the run that ends last, and
+    # no job waits for that run. Where the coach couldn't tell, or failed, the job starts
+    # and looks itself; where a newer end took its place, or the commit is no longer the
+    # head, it doesn't.
+    # On main, by a push, its schedule or by hand, after a run that failed, and after
+    # every run of the checks that a push started and that passed, which also closes the
+    # pull request of the fixes of main once main needs none, and after Docs, whose first
+    # run of the accessibility check keeps the violations that it accepted. The list
+    # leaves out the workflows that never keep a fix; it is no list of those that do,
+    # since a project adds its own.
+    needs: coach
     if: >-
+      !cancelled() &&
       !github.event.repository.fork &&
-      ((github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'failure') ||
-      (github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      contains(github.event.workflow_run.pull_requests.*.head.sha, github.event.workflow_run.head_sha) &&
-      !contains(fromJSON('["Variants", "Windows", "Issue assistant sync", "Downstream", "CodeQL", "Docs", "Pull request title", "Quick checks", "Fuzzing", "Links", "OSV-Scanner", "Workflow security", "Release"]'), github.event.workflow_run.name)) ||
+      ((contains(fromJSON('["success", "failure"]'), needs.coach.result) && needs.coach.outputs.fixes != 'false') ||
       (contains(fromJSON('["push", "schedule", "workflow_dispatch"]'), github.event.workflow_run.event) &&
       github.event.workflow_run.head_branch == github.event.repository.default_branch &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
@@ -2966,7 +3075,8 @@ jobs:
       group: ${{ github.workflow }}-fixes-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    # It waits up to a quarter of an hour for the other checks of the commit that fix.
+    # On a pull request from a fork and on main, it waits up to a quarter of an hour for
+    # the other checks of the commit that fix.
     timeout-minutes: 20
     # The environment holds the private key of the release app; only main may use it.
     environment:
@@ -3096,7 +3206,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RUN: ${{ github.event.workflow_run.id }}
           SHA: ${{ github.event.workflow_run.head_sha }}
-          EVENT: ${{ github.event.workflow_run.event }}
+          # The checks that keep fixes run on pull_request, also when the end of the check
+          # of the title, on pull_request_target, started the job.
+          EVENT: ${{ github.event.workflow_run.event == 'pull_request_target' && 'pull_request' || github.event.workflow_run.event }}
           BRANCH: ${{ github.event.workflow_run.head_branch }}
           # A pull request from a fork isn't named in the run; its commit finds it.
           NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
@@ -3236,8 +3348,9 @@ jobs:
       # decided anything, has no finding to speak of.
       - name: Say on the pull request that the fix bot failed
         if: >-
-          failure() && github.event.workflow_run.event == 'pull_request' &&
-          (github.event.workflow_run.conclusion == 'failure' ||
+          failure() && startsWith(github.event.workflow_run.event, 'pull_request') &&
+          (needs.coach.outputs.fixes == 'true' ||
+          github.event.workflow_run.conclusion == 'failure' ||
           steps.collect.outputs.stopped == 'true' ||
           steps.collect.outputs.action != '') &&
           steps.blocks.outcome != 'failure'
@@ -3260,23 +3373,25 @@ jobs:
       # The issue of a failing bot of main: a failure opens it or brings it up to
       # date, and the next run that passes closes it.
       - name: Keep the issue of the fix bot of main current
-        if: always() && github.event.workflow_run.event != 'pull_request' && steps.blocks.outcome != 'failure'
+        if: always() && !startsWith(github.event.workflow_run.event, 'pull_request') && steps.blocks.outcome != 'failure'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          FAILED: ${{ job.status == 'failure' }}
+          TITLE: The fix bot fails on main
+          STATUS: ${{ job.status }}
           URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           eval "$OUTAGE"
           # A job that sat out an outage of GitHub did nothing, so it passed nothing
-          # either: the issue stays as it is (decision 0155).
-          if [[ "$FAILED" != true && -e "$RUNNER_TEMP/github-sat-out" ]]; then
+          # either: the issue stays as it is (decision 0155). So it does after one that
+          # was cancelled, by a person or at its time limit.
+          if [[ "$STATUS" == cancelled || ("$STATUS" == success && -e "$RUNNER_TEMP/github-sat-out") ]]; then
             exit 0
           fi
-          title="The fix bot fails on main"
-          number="$(tried gh issue list --state open --search "\"$title\" in:title" --json number,title \
-            --jq "map(select(.title == \"$title\"))[0].number // empty")"
-          if [[ "$FAILED" != true ]]; then
+          numbers="$(tried gh api --header "$API_VERSION_HEADER" --paginate \
+            "repos/$GH_REPO/issues?state=open&per_page=100" --jq "$OWN_ISSUE")"
+          number="${numbers%%$'\n'*}"
+          if [[ "$STATUS" == success ]]; then
             if [[ -n "$number" ]]; then
               once gh issue close "$number" --comment "The fix bot passes again: $URL"
             fi
@@ -3288,7 +3403,7 @@ jobs:
           if [[ -n "$number" ]]; then
             tried gh issue edit "$number" --body "$body"
           else
-            once gh issue create --title "$title" --label maintenance --body "$body"
+            once gh issue create --title "$TITLE" --label maintenance --body "$body"
           fi
       - name: Wait until Harden-Runner has removed Docker
         # Harden-Runner removes Docker with apt-get in the background; a job that ends
@@ -3560,7 +3675,8 @@ jobs:
       github.event.workflow_run.name == 'Lint' &&
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'failure' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      contains(github.event.workflow_run.pull_requests.*.head.sha, github.event.workflow_run.head_sha)
     concurrency:
       group: ${{ github.workflow }}-diagrams-${{ github.event.workflow_run.head_branch }}
       cancel-in-progress: true
@@ -3784,9 +3900,15 @@ jobs:
           URL: ${{ github.event.workflow_run.html_url }}
         run: |
           eval "$OUTAGE"
-          head="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/git/ref/heads/$BRANCH" --jq .object.sha)"
-          if [[ "$head" != "$SHA" ]]; then
+          # The head of the pull request, never of the branch by its name in an address,
+          # which ends at a "#", as in fix/#12.
+          moved_on() {
+            local head
+            head="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/pulls/$NUMBER" --jq .head.sha)" || exit 1
+            [[ "$head" != "$SHA" ]] || return 1
             echo "$BRANCH moved on from ${SHA:0:7}; the checks of its new head draw the diagrams again." >> "$GITHUB_STEP_SUMMARY"
+          }
+          if moved_on; then
             exit 0
           fi
           tool=.github/blueprint.py
@@ -3803,11 +3925,18 @@ jobs:
           python3 "$tool" --repo "$GH_REPO" diagrams commit "$kept" --branch "$BRANCH" \
             --head "$SHA" --headline "$HEADLINE" --body "$body" > "$RUNNER_TEMP/commit.json"
           # A commit that GitHub failed may have landed: the next run of the check sees.
-          commit="$(once gh api --header "$API_VERSION_HEADER" graphql --input "$RUNNER_TEMP/commit.json" --jq .data.createCommitOnBranch.commit.oid)"
+          # GitHub refuses one when the branch moved on since the look, as after a commit
+          # of the fix bot, whose job runs beside this one: that is no failure.
+          if ! commit="$(once gh api --header "$API_VERSION_HEADER" graphql --input "$RUNNER_TEMP/commit.json" --jq .data.createCommitOnBranch.commit.oid)"; then
+            if ! given_up && moved_on; then
+              exit 0
+            fi
+            exit 1
+          fi
           echo "Committed the diagrams onto $BRANCH: $commit" >> "$GITHUB_STEP_SUMMARY"
           python3 "$tool" diagrams report "$kept" --for comment > "$RUNNER_TEMP/comment.md"
           if [[ -s "$RUNNER_TEMP/comment.md" ]]; then
-            once gh pr comment "${NUMBER:-$BRANCH}" --body-file "$RUNNER_TEMP/comment.md"
+            once gh pr comment "$NUMBER" --body-file "$RUNNER_TEMP/comment.md"
           fi
       # The check promises the bot's commit wherever the repository names the release
       # app, which it can't see the private key of: a bot without the key says so on
@@ -3828,18 +3957,18 @@ jobs:
           URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           eval "$OUTAGE"
-          head="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/git/ref/heads/$BRANCH" --jq .object.sha)"
+          head="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/pulls/$NUMBER" --jq .head.sha)"
           if [[ "$head" != "$SHA" ]]; then
             echo "$BRANCH moved on from ${SHA:0:7}; the checks of its new head draw the diagrams again." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           marker="<!-- the diagram bot has no private key -->"
-          comments="$(tried gh pr view "${NUMBER:-$BRANCH}" --json comments --jq '.comments[].body')"
+          comments="$(tried gh pr view "$NUMBER" --json comments --jq '.comments[].body')"
           if grep -qF "$marker" <<<"$comments"; then
             echo "The pull request already says that the diagram bot has no private key." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          once gh pr comment "${NUMBER:-$BRANCH}" --body "The diagram bot can't commit the diagrams of this pull request ($URL): this repository names its release app, but has no private key of it in the secret \`RELEASE_AUTOMATION_PRIVATE_KEY\` of the environment \`release\`, which \`python3 .github/blueprint.py app connect --key-file FILE\` sets. Until then, run \`bash scripts/diagrams.sh --extract\` with Docker and commit what it changes, or take the files from the artifact \`diagrams\` of the check *diagrams*.$marker"
+          once gh pr comment "$NUMBER" --body "The diagram bot can't commit the diagrams of this pull request ($URL): this repository names its release app, but has no private key of it in the secret \`RELEASE_AUTOMATION_PRIVATE_KEY\` of the environment \`release\`, which \`python3 .github/blueprint.py app connect --key-file FILE\` sets. Until then, run \`bash scripts/diagrams.sh --extract\` with Docker and commit what it changes, or take the files from the artifact \`diagrams\` of the check *diagrams*.$marker"
       - name: Wait until Harden-Runner has removed Docker
         # Harden-Runner removes Docker with apt-get in the background; a job that ends
         # before it finishes hangs in "Cleaning up orphan processes" until its timeout.
@@ -3857,9 +3986,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          BRANCH: ${{ github.event.workflow_run.head_branch }}
           NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
           URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           eval "$OUTAGE"
-          once gh pr comment "${NUMBER:-$BRANCH}" --body "The diagram bot couldn't commit the diagrams of this pull request; the summary of its run says why ($URL). Run \`bash scripts/diagrams.sh --extract\` with Docker and commit what it changes, or take the files from the artifact \`diagrams\` of the check *diagrams*."
+          once gh pr comment "$NUMBER" --body "The diagram bot couldn't commit the diagrams of this pull request; the summary of its run says why ($URL). Run \`bash scripts/diagrams.sh --extract\` with Docker and commit what it changes, or take the files from the artifact \`diagrams\` of the check *diagrams*."

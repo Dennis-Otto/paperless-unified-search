@@ -20,8 +20,9 @@ from pathlib import Path
 from typing import Protocol
 
 from blueprint import dependabot
+from blueprint.coach import escape_data
 from blueprint.dependabot import Acceptance, acceptances
-from blueprint.github import Json
+from blueprint.github import Json, own_issue
 
 # How long before its end an acceptance is named: two weeks, the time to take the
 # update that moves the version or to look at the advisories again. The job that warns
@@ -64,30 +65,62 @@ def dated(root: Path) -> list[Acceptance]:
     return acceptances(root, UNEXPLAINED)[0]
 
 
-def accepted(acceptance: Acceptance) -> str:
-    """What the entry accepts, in words."""
-    if acceptance.advisory:
-        return f"the advisory {acceptance.advisory}"
-    return f"every advisory of {acceptance.name} {acceptance.version}"
+@dataclass(frozen=True)
+class Group:
+    """The acceptances of one file that end on one date for one reason, which are one
+    piece of work: a package without a fixed version may have two dozen advisories."""
+
+    config: str
+    until: datetime.date
+    reason: str
+    members: list[Acceptance]
+
+    @property
+    def accepted(self) -> str:
+        """What the entries accept, in words."""
+        versions = [f"{one.name} {one.version}" for one in self.members if one.name]
+        ids = [one.advisory for one in self.members if one.advisory]
+        said = []
+        if versions:
+            said.append(f"every advisory of {listed(versions)}")
+        if ids:
+            count = "advisory" if len(ids) == 1 else f"{len(ids)} advisories"
+            said.append(f"the {count} {listed(ids)}")
+        return " and ".join(said)
+
+    def when(self, day: datetime.date) -> str:
+        """The end, as near as it is: OSV-Scanner reports the advisories again on the
+        date itself."""
+        date = self.until.isoformat()
+        days = (self.until - day).days
+        if days <= 0:
+            what = "it" if len(self.members) == 1 else "them"
+            return f"until {date}, which has come: OSV-Scanner reports {what} again"
+        if days == 1:
+            return f"until {date}, tomorrow"
+        return f"until {date}, in {days} days"
+
+    def line(self, day: datetime.date) -> str:
+        return f"{self.config} accepts {self.accepted} {self.when(day)}: {self.reason}"
 
 
-def when(acceptance: Acceptance, day: datetime.date) -> str:
-    """The end, as near as it is: OSV-Scanner reports the advisories again on the
-    date itself."""
-    date = acceptance.until.isoformat()
-    days = (acceptance.until - day).days
-    if days <= 0:
-        return f"until {date}, which has come: OSV-Scanner reports it again"
-    if days == 1:
-        return f"until {date}, tomorrow"
-    return f"until {date}, in {days} days"
+def listed(words: list[str]) -> str:
+    """Words as a list in a sentence: a, b and c."""
+    return " and ".join(filter(None, [", ".join(words[:-1]), words[-1]]))
 
 
-def line(acceptance: Acceptance, day: datetime.date) -> str:
-    return (
-        f"{acceptance.config} accepts {accepted(acceptance)} "
-        f"{when(acceptance, day)}: {acceptance.reason}"
-    )
+def groups(soon: list[Acceptance]) -> list[Group]:
+    """The acceptances in their order, those that share the file, the date and the
+    reason together at the place of the first."""
+    found: dict[tuple[str, datetime.date, str], list[Acceptance]] = {}
+    for item in soon:
+        found.setdefault((item.config, item.until, item.reason), []).append(item)
+    return [Group(*shared, members) for shared, members in found.items()]
+
+
+def lines(root: Path, day: datetime.date) -> list[str]:
+    """What ends soon in the repository, a line for each group."""
+    return [group.line(day) for group in groups(ending(dated(root), day))]
 
 
 def body(soon: list[Acceptance]) -> str:
@@ -96,9 +129,9 @@ def body(soon: list[Acceptance]) -> str:
     # A list, not a table: the GitHub app squeezes a table of reasons into narrow
     # columns.
     items = [
-        f"- `{item.config}` accepts {accepted(item)} until "
-        f"**{item.until.isoformat()}**: {item.reason}"
-        for item in soon
+        f"- `{group.config}` accepts {group.accepted} until "
+        f"**{group.until.isoformat()}**: {group.reason}"
+        for group in groups(soon)
     ]
     days = WINDOW.days
     return "\n".join(
@@ -127,16 +160,6 @@ def body(soon: list[Acceptance]) -> str:
     )
 
 
-def own_issue(client: Client, repo: str) -> Json:
-    """The open issue of the command, or None. It is found by its mark alone, so that
-    a label that someone takes away, or that the repository lacks, opens no second
-    one."""
-    for item in client.get_all(f"repos/{repo}/issues?state=open"):
-        if "pull_request" not in item and MARKER in str(item.get("body") or ""):
-            return item
-    return None
-
-
 @dataclass(frozen=True)
 class Outcome:
     """The acceptances that end soon, and what the command did with the issue."""
@@ -153,14 +176,16 @@ def keep_issue(
     current, and closes it once none does; with dry_run, only says so."""
     day = dependabot.today()
     soon = ending(dated(root), day)
+    said = [group.line(day) for group in groups(soon)]
+    # GitHub shows at most ten warnings of a step, so each group is one.
     warnings = [
-        f"::warning title=An accepted advisory ends soon::{line(item, day)}"
-        for item in soon
+        f"::warning title=An accepted advisory ends soon::{escape_data(text)}"
+        for text in said
     ]
-    summary = [f"- {line(item, day)}" for item in soon] or [
+    summary = [f"- {text}" for text in said] or [
         f"No acceptance of an osv-scanner.toml ends within {WINDOW.days} days."
     ]
-    issue = own_issue(client, repo)
+    issue = own_issue(client, repo, MARKER)
     if not soon and issue is None:
         return Outcome(soon, warnings, summary)
     if not soon:

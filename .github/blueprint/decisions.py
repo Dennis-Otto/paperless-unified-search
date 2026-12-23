@@ -53,7 +53,13 @@ ROW = re.compile(
 SEPARATOR = re.compile(r"\|(?:\s*:?-+:?\s*\|)+\s*")
 # The title of a record, its first heading, and its status, a line of the list below it.
 HEADING = re.compile(r"^#[ \t]+(?P<title>.+?)[ \t]*$", re.MULTILINE)
-STATUS = re.compile(r"^[-*][ \t]+Status:[ \t]*(?P<status>.+?)[ \t]*$", re.MULTILINE)
+# The status may wrap onto the next lines, until a blank one, an item of a list or a
+# heading.
+STATUS = re.compile(
+    r"^[-*][ \t]+Status:[ \t]*(?P<status>\S.*"
+    r"(?:\n(?![ \t]*(?:$|#|[-*+][ \t]|\d+[.)][ \t])).*)*)",
+    re.MULTILINE,
+)
 # A row of the index with its three cells, the last one the status, in which a | is
 # \|, such as | [0001](0001-a.md) | A decision | accepted |.
 CELLS = re.compile(r"(?P<head>\|[^|\n]*\|(?:[^|\\\n]|\\.)*\|)(?:[^|\\\n]|\\.)*\|[ \t]*")
@@ -67,9 +73,22 @@ CLOSING = re.compile(
     r"|#)(?P<number>\d+)\b",
     re.IGNORECASE,
 )
+# A comment of HTML, which the description doesn't show, such as the hints of the
+# template of a pull request.
+HTML_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
 # The ref that GitHub checks out for the CI of a pull request: its merge into the
 # branch that it goes into.
 MERGE_REF = re.compile(r"refs/pull/(?P<number>\d+)/merge")
+# What the index of a repository made before release 1.23.0 says of the number of a new
+# record, which the check of its pull request then refuses (decision 1033), with any
+# address of the template; the index belongs to the project, so no update changes it.
+NEXT_FREE = re.compile(
+    r"(?P<copy>Copy \[the template\]\([^)\n]+\)) to the next free number,?"
+)
+OWN_NUMBER = (
+    r"\g<copy> to a file named after the number of your pull request, or of the issue"
+    " that the pull request fixes, such as `0312-the-new-way.md`,"
+)
 # The table of the template's index, for an index that has none.
 TABLE = "| Record | Decision | Status |\n| --- | --- | --- |\n"
 
@@ -227,10 +246,10 @@ def closed_issues(description: str, repository: str = "") -> set[int]:
     """The issues of the repository, such as owner/repo, that the description of a
     pull request closes: 12 of Fixes #12, of Fixes owner/repo#12 and of Fixes
     https://github.com/owner/repo/issues/12; an issue of another repository is none
-    of them."""
+    of them, and neither is the example in a comment of HTML of the template."""
     return {
         int(match["number"])
-        for match in CLOSING.finditer(description)
+        for match in CLOSING.finditer(HTML_COMMENT.sub("", description))
         if (match["repository"] or match["link"] or repository).casefold()
         == repository.casefold()
     }
@@ -326,9 +345,13 @@ def row_of(name: str, text: str) -> str:
     else:
         words = words.replace("-", " ")
         title = words[:1].upper() + words[1:]
+    return f"| [{number}]({name}) | {cell(title)} | {cell(status_of(text))} |\n"
+
+
+def status_of(text: str) -> str:
+    """The status of a record on one line, or nothing for a record without one."""
     status = STATUS.search(text)
-    status_cell = cell(status["status"]) if status else ""
-    return f"| [{number}]({name}) | {cell(title)} | {status_cell} |\n"
+    return " ".join(status["status"].split()) if status else ""
 
 
 def parts_of(name: str) -> tuple[str, str]:
@@ -352,12 +375,12 @@ def renamed(line: str, row: re.Match[str], file: str) -> str:
 def restated(line: str, text: str) -> str:
     """A row of the index with the status of its record, from the text of the record,
     where the record has one; a row of other cells stays as it is."""
-    status = STATUS.search(text)
+    status = status_of(text)
     body = line.rstrip("\r\n")
     cells = CELLS.fullmatch(body)
-    if status is None or cells is None:
+    if not status or cells is None:
         return line
-    return f"{cells['head']} {cell(status['status'])} |{line[len(body) :]}"
+    return f"{cells['head']} {cell(status)} |{line[len(body) :]}"
 
 
 def fixed(
@@ -374,7 +397,7 @@ def fixed(
     release writes it and the website shows it, the index also has a row of each
     record that it misses, from the text that read gives for its name, and each row
     the status of its record, so that a pull request that amends a record changes
-    only the record."""
+    only the record, and it asks for the number that the check takes."""
     records, _ = numbered(names)
     recorded = {file for files in records.values() for file in files}
     lines = index.splitlines(keepends=True)
@@ -430,7 +453,8 @@ def fixed(
     if rest and out:
         out[-1] = ended(out[-1])
         out.append("\n")
-    return "".join(out + ([TABLE, *rest] if rest else []))
+    text = "".join(out + ([TABLE, *rest] if rest else []))
+    return NEXT_FREE.sub(OWN_NUMBER, text) if complete else text
 
 
 def ended(line: str) -> str:

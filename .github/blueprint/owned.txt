@@ -21,6 +21,7 @@
 .github/blueprint/__init__.py
 .github/blueprint/adopt.py
 .github/blueprint/advisories.py
+.github/blueprint/after_checks.py
 .github/blueprint/annotate.py
 .github/blueprint/app.py
 .github/blueprint/best_practices.py

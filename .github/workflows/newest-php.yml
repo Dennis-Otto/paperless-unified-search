@@ -2,33 +2,42 @@ name: Newest PHP
 
 # The tests of a Nextcloud app with the newest PHP and with its oldest, while the CI
 # runs them with the PHP of the tools, config.platform.php of composer.json, and only
-# parses the code with the oldest (decision 1119): after every change of main and
-# every week. Not in pull requests: a new PHP breaks main and every pull request
-# alike, and the resolve for the oldest PHP depends on Packagist on the day. A
+# parses the code with the oldest (decision 1119): three times a week on main, and by
+# hand. Not in pull requests nor after a merge: a new PHP breaks main and every pull
+# request alike, the resolve for the oldest PHP depends on Packagist on the day, and a
+# change that only one of them refuses shows a few days later (decision 1458). A
 # workflow of its own, so that its warning leaves the CI of main green. Since no pull
 # request shows the warning, a failure of the tests keeps one issue open, which names
-# each PHP that failed and which the weekly run closes once the tests pass again. A
+# each PHP that failed and which the next run closes once the tests pass again. A
 # failure before the tests is none of the app's and opens no issue.
 # https://github.com/Dennis-Otto/repo-blueprint
 
 on:
-  push:
-    branches: [main]
   schedule:
-    - cron: "28 3 * * 6"
+    - cron: "28 3 * * 1,3,6"
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A newer commit of main makes the run for an older one moot.
+# A run by hand on main takes the place of one of the schedule while that still goes; one
+# on another branch leaves it alone.
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# The GitHub CLI of the jobs sends no telemetry to GitHub.
 env:
+  # The GitHub CLI of the jobs sends no telemetry to GitHub.
   GH_TELEMETRY: "false"
+  # Each call of its API asks for the version of the REST API that the steps are
+  # written for (decision 0125).
+  API_VERSION_HEADER: "X-GitHub-Api-Version: 2022-11-28"
+  # The open issue that a bot keeps, for the --jq of the list of the open issues: the one
+  # with the title in TITLE that a bot opened, or a person who belongs to the repository.
+  # An issue of anybody else with that title is theirs, and the bot leaves it alone.
+  OWN_ISSUE: >-
+    .[] | select(.pull_request == null and .title == env.TITLE and (.user.type == "Bot"
+    or (.author_association | IN("OWNER", "MEMBER", "COLLABORATOR")))) | .number
 
 jobs:
   # The locked tools on the newest PHP: what the next PHP breaks, months before a
@@ -73,10 +82,12 @@ jobs:
           fi
           echo "php=$php" >> "$GITHUB_OUTPUT"
       # setup-php and Composer download from GitHub and Packagist, which fail now and
-      # then: a second try half a minute later, as for the uploads (decision 1096).
+      # then: a second try half a minute later, as for the uploads (decision 1096). A
+      # download that hangs ends after five minutes, which leave the job the time for it.
       - name: Set up the newest PHP
         id: setup
         continue-on-error: true
+        timeout-minutes: 5
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ steps.newest.outputs.php }}
@@ -89,6 +100,7 @@ jobs:
       - name: Set up the newest PHP once more
         id: setup_again
         if: steps.setup.outcome == 'failure'
+        timeout-minutes: 5
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ steps.newest.outputs.php }}
@@ -105,6 +117,7 @@ jobs:
         id: composer
         run: echo "files=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
       - name: Restore the packages of Composer from the cache
+        timeout-minutes: 5
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.composer.outputs.files }}
@@ -116,6 +129,7 @@ jobs:
       - name: Install the locked tools
         id: install
         continue-on-error: true
+        timeout-minutes: 5
         run: composer install --no-interaction --prefer-dist --no-progress
       - name: Give Composer half a minute
         if: steps.install.outcome == 'failure'
@@ -123,11 +137,16 @@ jobs:
       - name: Install the locked tools once more
         id: install_again
         if: steps.install.outcome == 'failure'
+        timeout-minutes: 5
         run: composer install --no-interaction --prefer-dist --no-progress
       # Without coverage, which pcov measures in the CI; each test that fails becomes an
       # annotation at the line where it failed.
       - name: Run the tests
         id: phpunit
+        # At this limit, GitHub fails the step, and the report names the PHP with which the
+        # tests hang. At the limit of the job, it would cancel the step, and the report
+        # leaves the issue alone for tests that were cancelled.
+        timeout-minutes: 12
         run: |
           if ! vendor/bin/phpunit --no-coverage --log-junit build/phpunit.xml; then
             script=.github/blueprint.py
@@ -212,6 +231,7 @@ jobs:
         id: setup
         if: steps.php.outputs.oldest != steps.php.outputs.tools
         continue-on-error: true
+        timeout-minutes: 5
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ steps.php.outputs.oldest }}
@@ -224,6 +244,7 @@ jobs:
       - name: Set up the oldest PHP of the app once more
         id: setup_again
         if: steps.setup.outcome == 'failure'
+        timeout-minutes: 5
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: ${{ steps.php.outputs.oldest }}
@@ -236,6 +257,7 @@ jobs:
         run: echo "files=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
       - name: Restore the packages of Composer from the cache
         if: steps.php.outputs.oldest != steps.php.outputs.tools
+        timeout-minutes: 5
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.composer.outputs.files }}
@@ -295,6 +317,8 @@ jobs:
       - name: Run the tests
         id: phpunit
         if: steps.php.outputs.oldest != steps.php.outputs.tools
+        # As with the newest PHP, before the limit of the job.
+        timeout-minutes: 12
         run: |
           if ! vendor/bin/phpunit --no-coverage --log-junit build/phpunit.xml; then
             script=.github/blueprint.py
@@ -320,7 +344,7 @@ jobs:
           python3 "$script" coach explain "$CHECK"
 
   # The issue of the warning: a failure of the tests on main opens it or brings it up
-  # to date, and the weekly run closes it once the tests pass with the newest PHP and
+  # to date, and the next run closes it once the tests pass with the newest PHP and
   # pass or have nothing to do with the oldest. A job that broke before its tests, or
   # didn't run, as in the blueprint itself, changes nothing.
   report:
@@ -330,7 +354,7 @@ jobs:
       !cancelled() && github.ref == 'refs/heads/main' &&
       (needs.newest.outputs.tests == 'failure' ||
       contains(fromJSON('["failure", "nothing"]'), needs.oldest.outputs.tests) ||
-      (github.event_name == 'schedule' && needs.newest.outputs.tests == 'success' &&
+      (needs.newest.outputs.tests == 'success' &&
       contains(fromJSON('["success", "same"]'), needs.oldest.outputs.tests)))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -441,6 +465,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TITLE: The tests fail with the newest or the oldest PHP
           NEWEST: ${{ needs.newest.outputs.tests }}
           NEWEST_PHP: ${{ needs.newest.outputs.version }}
           OLDEST: ${{ needs.oldest.outputs.tests }}
@@ -448,9 +473,9 @@ jobs:
           PHPUNIT: ${{ needs.oldest.outputs.phpunit }}
           URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          title="The tests fail with the newest or the oldest PHP"
-          number="$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
-            --jq "map(select(.title == \"$title\"))[0].number // empty")"
+          numbers="$(gh api --header "$API_VERSION_HEADER" --paginate \
+            "repos/$GH_REPO/issues?state=open&per_page=100" --jq "$OWN_ISSUE")"
+          number="${numbers%%$'\n'*}"
           failed=()
           if [[ "$NEWEST" == failure ]]; then
             failed+=("- The tests fail with PHP $NEWEST_PHP, the newest PHP that setup-php sets up, which the users of the app get with a later version of Nextcloud. The versions of Nextcloud in appinfo/info.xml may not accept PHP $NEWEST_PHP yet, which leaves time, but make the tests pass with it before one does.")
@@ -471,12 +496,12 @@ jobs:
           fi
           body="$(printf '%s\n' "${failed[@]}")"
           body="$(printf '%s\n\n%s\n\n%s\n' "$body" \
-            "Make the tests pass with each PHP above; the weekly run closes this issue then." \
+            "Make the tests pass with each PHP above; the next run that passes closes this issue." \
             "The latest failure: $URL")"
           if [[ -n "$number" ]]; then
             gh issue edit "$number" --body "$body"
           else
-            gh issue create --title "$title" --label maintenance --body "$body"
+            gh issue create --title "$TITLE" --label maintenance --body "$body"
           fi
       - name: Wait until Harden-Runner has removed Docker
         # Harden-Runner removes Docker with apt-get in the background; a job that ends

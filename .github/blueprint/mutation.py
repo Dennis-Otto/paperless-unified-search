@@ -1506,12 +1506,10 @@ def accepted_levels(api: Api, repo: str) -> dict[tuple[str, str], dict[str, Any]
     """The scores that a maintainer accepted, by the run before each drop and the run of
     each mark that it fell below: an issue of a drop closed as not planned keeps the
     latest run that it showed, which later runs compare with in place of those runs.
-    The newest issue counts for a run."""
-    listed = api.get(
-        f"repos/{repo}/issues?labels={LABELS[0]}&state=closed&per_page=100"
-    )
+    The newest issue counts for a run. Every closed issue of the label counts, however
+    many the other bots closed since: only a run below the mark asks for them."""
     levels: dict[tuple[str, str], dict[str, Any]] = {}
-    for item in listed or []:
+    for item in api.get_all(f"repos/{repo}/issues?labels={LABELS[0]}&state=closed"):
         match = MARKER.search(str(item.get("body") or ""))
         if (
             "pull_request" in item
@@ -1597,11 +1595,14 @@ def issue_body(
         },
         sort_keys=True,
     ).replace("--", "-\\u002d")
-    before = kept(baseline)["logic_by_function"]
+    before = dict(baseline.get("logic_by_function") or {})
+    # The marker of an issue keeps the first MOST_KEPT functions of its baseline alone,
+    # the most survivors first: one that they lack had as many as the last at most.
+    lacking = min(map(int, before.values())) if len(before) == MOST_KEPT else 0
     grown = {
-        function: int(count) - int(before.get(function, 0))
+        function: int(count) - int(before.get(function, lacking))
         for function, count in dict(now.get("logic_by_function") or {}).items()
-        if int(count) > int(before.get(function, 0))
+        if int(count) > int(before.get(function, lacking))
     }
     rows = sorted(grown.items(), key=lambda item: (-item[1], item[0]))[:MOST_ROWS]
     infection = now.get("tool") == INFECTION

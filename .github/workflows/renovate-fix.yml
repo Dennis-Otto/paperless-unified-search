@@ -14,8 +14,8 @@ name: Renovate fix
 #   that passes again, a head that the engine tried already, an open fix of the same
 #   update and the cap of the day leave the update to a person, and the summary says
 #   why. Otherwise it writes the context of the engine: the task and its rules, the
-#   pull request as Renovate wrote it, with the release notes, and the errors and the
-#   end of the log of each job that broke.
+#   updates of the pull request as Renovate lists them, without the release notes that
+#   it quotes, and the errors and the end of the log of each job that broke.
 # - engine reads the head of the pull request and that context with the AI engine of
 #   the issue assistant, in the environment issue-assistant, which holds the key of the
 #   engine and no other secret, with a token that only reads, behind Harden-Runner. The
@@ -98,6 +98,16 @@ env:
       fi
     }
     trap unavailable EXIT
+    # What gh prints when GitHub failed or gave no answer, as NO_ANSWER of
+    # blueprint/github.py has it: a lookup of its address that failed comes in words of
+    # gh's own, "error connecting to api.github.com", and GraphQL fails with a 200.
+    # The page of a gateway, which GitHub gives in place of JSON in an outage, has no
+    # status in the error of gh api with --jq, which fails on its first character or on
+    # its missing body, and another name in that of gh pr merge and gh release view.
+    no_answer='HTTP 5[0-9]{2}|time(d )?out|deadline exceeded|connection (reset|refused)|unexpected EOF|: EOF$'
+    no_answer+='|^error connecting to |network is unreachable|no route to host|http2: |stream error: '
+    no_answer+='|something went wrong while executing your query|non-200 OK status code: 5'
+    no_answer+='|invalid character .+ looking for beginning of value|unexpected end of JSON input'
     calls() {
       local waits="$1" wait output
       shift
@@ -107,7 +117,7 @@ env:
           printf '%s\n' "$output"
           return 0
         fi
-        if ! grep -qiE 'HTTP 5[0-9]{2}|timeout|timed out|connection reset|unexpected EOF' "$RUNNER_TEMP/gh-errors"; then
+        if ! grep -qiE "$no_answer" "$RUNNER_TEMP/gh-errors"; then
           cat "$RUNNER_TEMP/gh-errors" >&2
           return 1
         fi
@@ -521,6 +531,10 @@ jobs:
           mkdir -p "$out/files"
           : > "$out/deleted"
           : > "$out/other"
+          # Into a file first: a git that fails fails the job here, rather than leave the
+          # change of the engine out as if there was none.
+          git --git-dir="$RUNNER_TEMP/git" --work-tree=. -c core.fsmonitor=false -c core.hooksPath=/dev/null \
+            status --porcelain=v1 -z --untracked-files=all --no-renames > "$RUNNER_TEMP/changed"
           while IFS= read -r -d '' entry; do
             status="${entry:0:2}"
             path="${entry:3}"
@@ -537,7 +551,7 @@ jobs:
             else
               printf '%s\n' "$path" >> "$out/other"
             fi
-          done < <(git --git-dir="$RUNNER_TEMP/git" --work-tree=. -c core.fsmonitor=false -c core.hooksPath=/dev/null status --porcelain=v1 -z --untracked-files=all --no-renames)
+          done < "$RUNNER_TEMP/changed"
           if [[ -f .renovate-fix/summary.md && ! -L .renovate-fix/summary.md ]]; then
             head -c 20000 .renovate-fix/summary.md > "$out/summary.md"
           fi

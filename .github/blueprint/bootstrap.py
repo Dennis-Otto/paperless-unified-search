@@ -14,6 +14,9 @@ sign-in with the scopes of the steps, the owner, where its user has to be able t
 create the repository, and the name, which has to be free. It makes nothing while
 one of them would stop a step, and each such finding names what fixes it, a command
 where one does. All of it only asks: git and gh change nothing before the first step.
+A package that its releases bring to PyPI or npm needs a free name there as well,
+which its first release would otherwise find out: the preflight asks the registry and
+warns, but goes on, as the name may be one that the owner has already.
 
 A folder whose origin pushes to the repository, which GitHub has, is one that create
 made and that stopped midway, at the push or at the settings: create goes on from
@@ -31,9 +34,15 @@ import re
 import shlex
 import subprocess
 import sys
+import tomllib
+import urllib.error
+import urllib.parse
+import urllib.request
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from http.client import HTTPException
 from pathlib import Path
+from typing import Any
 
 from blueprint.github import API_VERSION_HEADER, MINIMUM_GH
 from blueprint.settings import BRANCH
@@ -82,9 +91,6 @@ ANSWER = re.compile(r"^(owner|project_slug): (['\"]?)([\w.-]+)\2$", re.MULTILINE
 REPO = re.compile(r"[\w.-]+/[\w.-]+")
 # The oldest Python that the tools of a new repository run on, such as its lock files.
 MINIMUM_PYTHON = (3, 12)
-# The scopes of the token of gh that the steps need: repo creates the repository and
-# pushes, workflow pushes .github/workflows/, and read:org reads the membership in an
-# organization that owns it, which write:org and admin:org include.
 # git as gh repo create --push runs it: signed in by gh, without a change of config.
 PUSH_AS_GH = (
     "git",
@@ -93,6 +99,9 @@ PUSH_AS_GH = (
     "-c",
     "credential.helper=!gh auth git-credential",
 )
+# The scopes of the token of gh that the steps need: repo creates the repository and
+# pushes, workflow pushes .github/workflows/, and read:org reads the membership in an
+# organization that owns it, which write:org and admin:org include.
 WORKFLOW_SCOPE = "workflow"
 SCOPES = ("repo", WORKFLOW_SCOPE)
 ORGANIZATION_SCOPE = "read:org"
@@ -118,6 +127,9 @@ SIGNING = (
     "troubleshooting.md#a-commit-has-no-verified-signature"
 )
 
+# How long the preflight waits for a registry of packages.
+TIMEOUT = 10
+
 Runner = Callable[[Sequence[str], Path], subprocess.CompletedProcess[str]]
 
 
@@ -134,6 +146,35 @@ class Finding:
     ok: bool | None
     text: str
     fix: str = ""
+
+
+@dataclass(frozen=True)
+class Registry:
+    """A registry that the releases of a package go to: the file of the project that
+    names the package, the address that has an answer once somebody has the name, and
+    the page that shows who."""
+
+    name: str
+    manifest: str
+    address: str
+    page: str
+
+
+# By the variable PUBLISH_TO of .github/repository.toml.
+REGISTRIES = {
+    "pypi": Registry(
+        "PyPI",
+        "pyproject.toml",
+        "https://pypi.org/pypi/{}/json",
+        "https://pypi.org/project/{}/",
+    ),
+    "npm": Registry(
+        "npm",
+        "package.json",
+        "https://registry.npmjs.org/{}",
+        "https://www.npmjs.com/package/{}",
+    ),
+}
 
 
 @dataclass
@@ -392,7 +433,8 @@ def signing_finding(run: Runner, root: Path) -> Finding:
     return Finding(True, "Git signs every commit, as the rules of main ask")
 
 
-def gh_finding(version: str) -> Finding:
+def gh_finding(version: str, command: str = "create") -> Finding:
+    """Whether the GitHub CLI is new enough for the command of blueprint.py."""
     match = VERSION.search(version)
     if match is None:
         return Finding(
@@ -404,7 +446,7 @@ def gh_finding(version: str) -> Finding:
         return Finding(True, f"GitHub CLI {shown}")
     return Finding(
         False,
-        f"GitHub CLI {shown}: create needs GitHub CLI {MINIMUM_GH} or later",
+        f"GitHub CLI {shown}: {command} needs GitHub CLI {MINIMUM_GH} or later",
         "update GitHub CLI: https://github.com/cli/cli#installation",
     )
 
@@ -515,6 +557,53 @@ def name_finding(run: Runner, root: Path, repo: str, resume: bool) -> Finding:
     return Finding(True, f"{repo} is free on GitHub")
 
 
+def table(file: Path) -> dict[str, Any]:
+    """A file of TOML or JSON of the project; empty when the folder doesn't have it or
+    when it can't be read, which the checks of the project say in their own words."""
+    try:
+        text = file.read_text(encoding="utf-8")
+        data = json.loads(text) if file.suffix == ".json" else tomllib.loads(text)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def package_finding(
+    root: Path, opener: Callable[..., Any] | None = None
+) -> Finding | None:
+    """Whether the registry that the releases go to has a package of this name
+    already; none for a project that no registry of packages carries. A name that is
+    taken only warns: it may be a package of the same owner."""
+    settings = table(root / ".github/repository.toml").get("variables", {})
+    registry = REGISTRIES.get(settings.get("PUBLISH_TO", ""))
+    if registry is None:
+        return None
+    manifest = table(root / registry.manifest)
+    name = manifest.get("project", manifest).get("name")
+    if not isinstance(name, str) or not name:
+        return None
+    unknown = f"{registry.name} didn't say whether the name {name} is free there"
+    address = registry.address.format(urllib.parse.quote(name, safe="@"))
+    try:
+        # The opener of urllib unless a test names another, at the time of the call.
+        with (opener or urllib.request.urlopen)(address, timeout=TIMEOUT):
+            pass
+    except urllib.error.HTTPError as error:
+        # The error is the answer too, and holds its body until it is closed.
+        error.close()
+        if error.code == 404:
+            return Finding(True, f"The name {name} is free on {registry.name}")
+        return Finding(None, f"{unknown}: HTTP {error.code}")
+    except (OSError, HTTPException) as error:
+        return Finding(None, f"{unknown}: {error}")
+    return Finding(
+        None,
+        f"The name {name} is taken on {registry.name}: {registry.page.format(name)}",
+        f"unless that package is yours, name this one otherwise in {registry.manifest}"
+        f" and README.md before the first release, which {registry.name} would refuse",
+    )
+
+
 def github_findings(run: Runner, root: Path, repo: str, resume: bool) -> list[Finding]:
     """The GitHub CLI, its sign-in and its scopes, the owner and the name."""
     version = installed(run, ["gh", "--version"], root)
@@ -577,7 +666,7 @@ def preflight(
     root: Path, repo: str, run: Runner, python: tuple[int, ...]
 ) -> tuple[list[Finding], Plan]:
     """What create needs, checked before its first step, and the steps in the folder;
-    git and gh only answer."""
+    git, gh and the registry of a package only answer."""
     git = git_finding(run, root)
     plan = local_plan(root, repo, run) if git.ok else Plan()
     findings = [python_finding(python), git]
@@ -585,7 +674,9 @@ def preflight(
         findings.append(identity_finding(run, root))
     if git.ok:
         findings.append(signing_finding(run, root))
-    return [*findings, *github_findings(run, root, repo, plan.resume)], plan
+    findings += github_findings(run, root, repo, plan.resume)
+    package = package_finding(root)
+    return [*findings, *([package] if package else [])], plan
 
 
 def describe(repo: str, findings: list[Finding]) -> str:

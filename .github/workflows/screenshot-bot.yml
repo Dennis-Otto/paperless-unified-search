@@ -761,8 +761,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
           SHA: ${{ needs.start.outputs.sha }}
         run: |
-          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$(gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/compare/$SHA...main" --jq .behind_by)" == 0 ]]
+          refuse() {
+            echo "::error::GitHub doesn't say that main has the commit that the job start names, so the bot makes no pull request of it. Run the job again if GitHub failed the look."
+            exit 1
+          }
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || refuse
+          [[ "$(gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/compare/$SHA...main" --jq .behind_by)" == 0 ]] || refuse
       # blueprint.py, which checks what the job collect kept, the settings, which name
       # the files besides pictures that it takes, and the Markdown of the pages, whose
       # named sizes it corrects; none of the pictures of main. Of the commit that the
