@@ -39,7 +39,7 @@ Sechs Fragen, eine nach der anderen, finden, warum ein Dokument für einen Benut
 - *In Paperless gehört es einem anderen Benutzer*: [Paperless Sync gibt jedem Benutzer ein eigenes Archiv](#paperless-sync-gibt-jedem-benutzer-ein-eigenes-archiv).
 - *Nicht unter den Tags, die jamie sehen darf*: Paperless Sync lässt den Benutzer nur die Dokumente mit [bestimmten Tags](configure.de.md#tags-die-ein-benutzer-sehen-darf) sehen.
 
-Fehlt Dokument 412 in der Liste, findet Paperless es für den Begriff nicht unter seinen ersten 20: Frage 4, oder ein genauerer Begriff. [`occ paperless_unified_search:search --explain`](reference.de.md#ein-verborgenes-dokument-erklären) beantwortet dasselbe auf der Befehlszeile.
+Fehlt Dokument 412 in der Liste, findet Paperless es für den Begriff nicht unter seinen ersten 20: Frage 4, oder ein genauerer Begriff. Um nach Dokument 412 allein zu fragen, gib statt des Begriffs seine Kennung ein, `[P412]`: Die Antwort sagt, warum es nicht angezeigt wird, oder dass das Konto des API-Tokens in Paperless kein solches Dokument findet, was Frage 4 erklärt. [`occ paperless_unified_search:search --explain`](reference.de.md#ein-verborgenes-dokument-erklären) beantwortet dasselbe auf der Befehlszeile.
 
 <figure markdown="span">
   ![Suche ausprobieren in den Einstellungen: Der Administrator sucht als Konto e2e-admin nach invoice, und eine Tabelle listet die drei Dokumente, die Paperless zuerst einordnet, mit ihren IDs, Titeln und Tags, die Stromrechnung angezeigt, die Verlängerung der Versicherung und die Internetrechnung nicht mit diesem Konto geteilt, über den Gründen, warum ein Dokument nicht angezeigt wird](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/10-try-a-search.png#only-light)

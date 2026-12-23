@@ -2459,7 +2459,7 @@ final class PaperlessApiServiceTest extends TestCase {
 			->method('get')
 			->with(
 				'https://paperless.example.com/api/documents/',
-				self::callback(static fn (array $options): bool => $options['query'] === ['ordering' => '-id', 'page' => 1, 'page_size' => 100, 'fields' => 'id,title,owner', 'added__date__gte' => '2026-10-07']
+				self::callback(static fn (array $options): bool => $options['query'] === ['ordering' => '-id', 'page' => 1, 'page_size' => 100, 'fields' => 'id,title,owner,added', 'added__date__gte' => '2026-10-07']
 					&& $options['timeout'] === 10),
 			)
 			->willReturn($this->response(200, (string)json_encode(['count' => 1, 'next' => null, 'results' => [['id' => 412, 'title' => 'Electricity invoice'], 'no document']]), self::PAPERLESS_3));
@@ -2485,7 +2485,7 @@ final class PaperlessApiServiceTest extends TestCase {
 		$client = $this->createMock(IClient::class);
 		$client->expects(self::once())
 			->method('get')
-			->with(self::anything(), self::callback(static fn (array $options): bool => $options['query'] === ['ordering' => '-id', 'page' => 1, 'page_size' => $pageSize, 'fields' => 'id,title,owner']))
+			->with(self::anything(), self::callback(static fn (array $options): bool => $options['query'] === ['ordering' => '-id', 'page' => 1, 'page_size' => $pageSize, 'fields' => 'id,title,owner,added']))
 			->willReturn($this->response(200, '{"results": []}'));
 
 		self::assertSame([], $this->service($client)->findNewestDocuments($count, null));
@@ -2519,6 +2519,117 @@ final class PaperlessApiServiceTest extends TestCase {
 			->willReturn($this->response(200, (string)json_encode(['count' => 3, 'next' => null, 'results' => [['id' => 413], ['id' => '412'], ['title' => 'no ID'], ['id' => 389]]])));
 
 		self::assertSame([413, 389], $this->service($client)->findMatchingDocuments('tag:unpaid', [413, 412, 389]));
+	}
+
+	/**
+	 * A saved search for the marker of a document finds that one among the new ones, without
+	 * a request: Paperless takes one list of IDs, not two.
+	 */
+	public function testASavedSearchForAMarkerAsksPaperlessNothing(): void {
+		$client = $this->createMock(IClient::class);
+		$client->expects(self::never())->method('get');
+		$service = $this->service($client);
+
+		self::assertSame([412], $service->findMatchingDocuments('[P412]', [413, 412]));
+		self::assertSame([], $service->findMatchingDocuments('[P412]', [413]));
+	}
+
+	/**
+	 * @return array<string, array{string, array<string, string>}>
+	 */
+	public static function markerTerms(): array {
+		return [
+			'the marker of a file' => ['[P412]', ['id__in' => '412']],
+			'in small letters, with spaces around it' => [' [p412] ', ['id__in' => '412']],
+			'the largest ID' => ['[P2147483647]', ['id__in' => '2147483647']],
+			'an ID that no document can have' => ['[P2147483648]', ['query' => '[P2147483648]']],
+			'a leading zero' => ['[P012]', ['query' => '[P012]']],
+			'without brackets, as the number of a part' => ['P412', ['query' => 'P412']],
+			'beside a word' => ['invoice [P412]', ['query' => 'invoice [P412]']],
+		];
+	}
+
+	/**
+	 * The whole marker of a document asks Paperless for that one by its ID, with the fields
+	 * and the filters of a search; anything else is a search like any other.
+	 *
+	 * @param array<string, string> $asked
+	 */
+	#[DataProvider('markerTerms')]
+	public function testTheMarkerOfADocumentAsksForThatOneAlone(string $term, array $asked): void {
+		$queries = [];
+		$client = $this->createStub(IClient::class);
+		$client->method('get')->willReturnCallback(function (string $url, array $options) use (&$queries): IResponse {
+			$queries[] = $options['query'];
+
+			return $this->response(200, '{"count": 1, "results": [{"id": 412}]}');
+		});
+
+		self::assertSame([['id' => 412]], $this->service($client)->searchDocuments($term, 1, 25, ['tags__id__in' => '8'])['results']);
+
+		self::assertSame([$asked + ['page' => 1, 'page_size' => 25, 'fields' => 'id,title,created,correspondent,document_type,tags,owner,__search_hit__', 'tags__id__in' => '8']], $queries);
+	}
+
+	/**
+	 * The search of a user on the dashboard lists the latest documents first, in one try of
+	 * five seconds.
+	 */
+	public function testTheSearchOfTheDashboardListsTheLatestDocumentsFirst(): void {
+		$client = $this->createMock(IClient::class);
+		$client->expects(self::once())
+			->method('get')
+			->with(
+				'https://paperless.example.com/api/documents/',
+				self::callback(static fn (array $options): bool => $options['query'] === ['query' => 'tag:unpaid', 'page' => 2, 'page_size' => 25, 'fields' => 'id,title,created,correspondent,document_type,tags,owner', 'ordering' => '-created', 'tags__id__in' => '8']
+					&& $options['timeout'] === 5),
+			)
+			->willReturn($this->response(200, '{"count": 26, "next": null, "results": [{"id": 412, "__search_hit__": {"highlights": "Total due <b>84.30</b>"}}]}', self::PAPERLESS_3));
+
+		// Without the excerpt, which Paperless sends unasked: the cache would keep it.
+		self::assertSame(['count' => 26, 'next' => null, 'results' => [['id' => 412]]], $this->service($client)->findListedDocuments('tag:unpaid', 25, ['tags__id__in' => '8'], 2));
+		self::assertSame('3.3.0', $this->config->stored(AppConstants::APP_ID, 'paperless_version'));
+	}
+
+	/**
+	 * @return array<string, array{int, int}>
+	 */
+	public static function listedCounts(): array {
+		return ['none' => [0, 1], 'the most' => [100, 100], 'too many' => [101, 100]];
+	}
+
+	#[DataProvider('listedCounts')]
+	public function testTheSearchOfTheDashboardAsksForAPageAtMost(int $count, int $pageSize): void {
+		$client = $this->createMock(IClient::class);
+		$client->expects(self::once())
+			->method('get')
+			->with(self::anything(), self::callback(static fn (array $options): bool => $options['query']['page_size'] === $pageSize && $options['query']['page'] === 1))
+			->willReturn($this->response(200, '{"results": []}'));
+
+		$this->service($client)->findListedDocuments('tax', $count);
+	}
+
+	/**
+	 * A term that Paperless can't read stays one: the personal settings refuse it, and the
+	 * simple mode would list other documents than the user asked for.
+	 */
+	public function testTheSearchOfTheDashboardGoesToNoSimpleMode(): void {
+		$client = $this->createMock(IClient::class);
+		$client->expects(self::once())->method('get')->willReturn($this->response(400, '{"query": ["Invalid"]}', self::PAPERLESS_3));
+
+		$this->expectException(PaperlessQueryRejected::class);
+		$this->service($client)->findListedDocuments('tax created:[2026 to', 25);
+	}
+
+	public function testTheSearchOfTheDashboardGetsOneTryAndNoPlaceInTheHistory(): void {
+		$client = $this->createMock(IClient::class);
+		$client->expects(self::once())->method('get')->willThrowException(new RuntimeException('Connection refused'));
+
+		$this->expectException(RuntimeException::class);
+		try {
+			$this->service($client)->findListedDocuments('tax', 25);
+		} finally {
+			self::assertNull($this->history());
+		}
 	}
 
 	public function testASavedSearchGetsOneTryAndNoPlaceInTheHistory(): void {

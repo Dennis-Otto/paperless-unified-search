@@ -69,7 +69,7 @@ Nextcloud 33 to 35 with Paperless-ngx 2.16 or newer, 3.x included: [What it need
 
     ---
 
-    The dashboard lists the documents that Paperless added last and that you can open, and a notification tells you about those that your saved searches find. [How](usage.md#on-the-dashboard)
+    The dashboard lists the documents that Paperless added last and that you can open, and those of a search of your own, such as your unpaid bills, and a notification tells you about those that your saved searches find. [How](usage.md#on-the-dashboard)
 
 - :material-toggle-switch-outline:{ .lg .middle } **Search terms under control**
 
@@ -128,8 +128,8 @@ Each picture follows the light or dark theme of this website. Select one to enla
 </figure>
 
 <figure markdown="span">
-  ![The dashboard of Jamie with the widget New in Paperless: the car service, the electricity invoice, the home insurance renewal, the internet invoice and the property tax notice, newest first, each with the icon of its PDF file and a line with the day that Paperless added it, its correspondent, its type and its tags, such as Sep 3, 2026 · Example Motors · Receipt · warranty](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/11-dashboard.png#only-light){ width="1280" height="720" }
-  ![The dashboard of Jamie with the widget New in Paperless: the car service, the electricity invoice, the home insurance renewal, the internet invoice and the property tax notice, newest first, each with the icon of its PDF file and a line with the day that Paperless added it, its correspondent, its type and its tags, such as Sep 3, 2026 · Example Motors · Receipt · warranty](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/11-dashboard-dark.png#only-dark){ width="1280" height="720" }
+  ![The dashboard of Jamie with the widget New in Paperless: the car service, the electricity invoice, the home insurance renewal, the internet invoice and the property tax notice, newest first, each with the icon of its PDF file and a line with the day that Paperless added it, its correspondent, its type and its tags, such as Sep 3, 2026 · Example Motors · Receipt · warranty; beside it Unpaid bills](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/11-dashboard.png#only-light){ width="1280" height="720" }
+  ![The dashboard of Jamie with the widget New in Paperless: the car service, the electricity invoice, the home insurance renewal, the internet invoice and the property tax notice, newest first, each with the icon of its PDF file and a line with the day that Paperless added it, its correspondent, its type and its tags, such as Sep 3, 2026 · Example Motors · Receipt · warranty; beside it Unpaid bills](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/11-dashboard-dark.png#only-dark){ width="1280" height="720" }
   <figcaption>The newest documents on the dashboard</figcaption>
 </figure>
 

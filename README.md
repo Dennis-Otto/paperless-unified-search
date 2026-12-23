@@ -39,7 +39,7 @@ Paperless-ngx has already recognized the text of every document and keeps an ind
 - **No second index, no second OCR.** No Elasticsearch, no extra container and no copy of the text in Nextcloud. What Paperless finds, Nextcloud's search finds, as soon as the file of the document is in Nextcloud.
 - **Nextcloud decides who sees what.** A result appears only for someone who can open its file in Nextcloud, so the shares you already have are the permissions. Nobody needs an account in Paperless.
 - **Results open where people work.** In Nextcloud's viewer in the browser and in the Nextcloud apps for iOS and Android, ready to share, download or comment on.
-- **New documents come to you.** The dashboard lists the documents that Paperless added last, for everyone who can open them, without a search, and a notification tells you about those that your saved searches find.
+- **New documents come to you.** The dashboard lists the documents that Paperless added last, for everyone who can open them, without a search, a list of your own keeps what one of your searches finds in view, such as your unpaid bills, and a notification tells you about those that your saved searches find.
 - **The search of Paperless, not a copy of its words.** Its ranking, its highlights and its query syntax, such as `correspondent:acme` or `created:[2024 to 2025]`, which also look at the correspondent, the type and the tags of a document.
 
 ## Requirements
@@ -200,7 +200,7 @@ Type `/` in a note of Text and choose *Paperless documents*: the picker finds th
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/11-dashboard-dark.png">
-  <img alt="The dashboard of Jamie with the widget New in Paperless: the car service, the electricity invoice, the home insurance renewal, the internet invoice and the property tax notice, newest first, each with the icon of its PDF file and a line with the day that Paperless added it, its correspondent, its type and its tags, such as Sep 3, 2026 · Example Motors · Receipt · warranty" src="https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/11-dashboard.png">
+  <img alt="The dashboard of Jamie with the widget New in Paperless: the car service, the electricity invoice, the home insurance renewal, the internet invoice and the property tax notice, newest first, each with the icon of its PDF file and a line with the day that Paperless added it, its correspondent, its type and its tags, such as Sep 3, 2026 · Example Motors · Receipt · warranty; beside it Unpaid bills" src="https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/11-dashboard.png">
 </picture>
 
 *New in Paperless* on Nextcloud's dashboard lists the documents that Paperless added last and that you can open, without a search.
@@ -395,7 +395,7 @@ The settings can create the Paperless account of steps 1 and 2 themselves: below
 5. When Nextcloud reaches Paperless at an address of your local network or by the name of its Docker service, such as `http://192.168.1.20:8000` or `http://paperless:8000`, select **Paperless runs in my local network** ([below](#paperless-in-your-local-network)).
 6. Under **Archive account**, enter the Nextcloud account that owns the synchronized files, or leave it blank to use the account that Paperless Sync writes the archive with. The settings store the ID as Nextcloud spells it, whatever its case, and warn when the account doesn't exist, and when Paperless Sync also gives each user copies of the documents that they may view, which the search doesn't show.
 7. Optionally enable **Always include Paperless in global search** to treat the configured Paperless server as trusted.
-8. Leave **Let users include Paperless in all their searches** on to let each user include Paperless in every search of their own, in their personal settings, or turn it off.
+8. Leave **Let users include Paperless in all their searches** on to let each user include Paperless in every search of their own, and list the documents of a search on their dashboard, in their personal settings, or turn it off.
 9. Choose with **Let users ask for notifications about new documents** whether each user can save searches for notifications about new documents in their personal settings. Until you choose, it is on only where Nextcloud has a memory cache.
 10. Select **Test connection and save**. Nextcloud asks for your password when you haven't confirmed it in the last 30 minutes, as for its own settings of this kind; so does **Disconnect**.
 
@@ -413,7 +413,7 @@ Paperless says this only to an account that may view its UI settings; for any ot
 **When documents are missing,** the end of the settings helps, also where the hoster keeps the log of Nextcloud from administrators:
 
 - **Search problems** counts the failed searches and lists the latest 20 problems, each with its time, its step, its error and what to do. The users see no error: a search that fails shows them no Paperless documents. [Troubleshooting](https://dennis-otto.github.io/paperless-unified-search/troubleshooting.html#search-problems) explains each line.
-- **Try a search** says why a user doesn't see a document. Enter a term and the user ID, and it lists the first 20 documents that Paperless ranks for the term, with their titles and tags alone, and for each whether it shows to that user, or why not, such as *Not shared with jamie*. [`occ paperless_unified_search:search --explain`](https://dennis-otto.github.io/paperless-unified-search/reference.html#explain-a-hidden-document) answers the same on the command line.
+- **Try a search** says why a user doesn't see a document. Enter a term and the user ID, and it lists the first 20 documents that Paperless ranks for the term, with their titles and tags alone, and for each whether it shows to that user, or why not, such as *Not shared with jamie*. To ask about one document alone, enter the marker of its file instead of a term, such as `[P412]`. [`occ paperless_unified_search:search --explain`](https://dennis-otto.github.io/paperless-unified-search/reference.html#explain-a-hidden-document) answers the same on the command line.
 
 After a request that gets no answer at all, the searches of the next 30 seconds show no Paperless documents without asking Paperless, so that one that is down doesn't slow down all of Nextcloud. A test of the connection that Paperless answers ends that at once.
 
@@ -606,6 +606,18 @@ Add **New in Paperless** to your dashboard with **Customize** at the end of the 
 
 </details>
 
+<!-- --8<-- [start:dashboard-search] -->
+
+### Your own search on the dashboard
+
+Keep a list in view, such as your unpaid bills: under **Personal settings → Paperless**, enter a search in the [syntax of Paperless](#search-like-in-paperless), such as `tag:unpaid`, and a title for the list, such as *Unpaid bills*, and save them. Then add the list to your dashboard with **Customize**, where it has the name **My Paperless search** until you give it one.
+
+- **What it lists.** The documents that the search finds and that you can open, by the same rule as in the search, those with the latest date first. A tag that goes in Paperless takes the document off the list, which looks again every five minutes while the dashboard stays open.
+- **What goes to Paperless.** Your dashboard sends the search to the Paperless server of your Nextcloud whenever it shows the list, without the switch **Search connected services**, and at most once a minute for all users with the same search, given a memory cache.
+- **When it is empty,** it says why: the search finds no document that you can open, Paperless can't be reached or can't read the search, or the files in Nextcloud don't answer.
+- **Only where administrators allow it,** with **Let users include Paperless in all their searches**, which is on by default.
+
+<!-- --8<-- [end:dashboard-search] -->
 <!-- --8<-- [start:notifications] -->
 
 ### Notifications about new documents
@@ -660,6 +672,7 @@ Nextcloud hands the words of a search to Paperless-ngx as they are typed, so its
 | `path:binders` | Documents with this storage path, by its name |
 | `custom_fields:gold` | Documents with the word in the value of a custom field |
 | `original_filename:scan-0412.pdf` | The document of this file, as Paperless received it, by its whole name |
+| `[P412]` | The document with this marker in its file name, alone |
 | `like:[P412]` | Documents similar to the one with the marker `[P412]` in its file name |
 
 Paperless-ngx 2 also knows `owner:jamie`, the account that owns a document; Paperless-ngx 3 has no such field. [The contract tests](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/tests/e2e/README.md#against-a-real-paperless-ngx) check every row of this table against both.
@@ -670,7 +683,7 @@ A field or a quote that is still being typed, such as `tag:` alone, can find not
 
 `like:` finds the other letters of a case from one of them, as **More like this** does in the web interface of Paperless: the documents most similar to the one whose ID follows, alone or in the marker of its file, such as `like:412`, `like:P412` or `like:[P412]`. It works wherever the search does, with the date filter and every page of the results.
 
-- **From Files:** **Find similar documents in Paperless**, in the menu of a file whose name carries the marker of a document, finds the same without typing. A dialog shows the documents, ten at a time with **Show more**, also while **Search connected services** is off, and a click opens the file.
+- **From Files:** **Find similar documents in Paperless**, in the menu of a file whose name carries the marker of a document, finds the same without typing. A dialog shows the documents, ten at a time with **Show more**, also while **Search connected services** is off, and a click opens the file. While the search in Paperless fails, the dialog says so and offers another try.
 - **Only from a document that you may see:** you need a file of that document that you can open, and one of your tags when Paperless Sync lets you see only the documents with some tags. Documents similar to one tell something about it, so from any other document the search finds nothing, as from an ID that Paperless doesn't have.
 - **The term stands alone:** with a further word or anything else after the colon, such as `like:abc` or `like:[P012]`, it is a search like any other.
 - **No excerpt:** Paperless 3 sends none for a similar document, so its result names its file instead.
@@ -753,7 +766,7 @@ Five commands of `occ` do without a browser what the settings do, and more: they
 | `paperless_unified_search:setup` | Tests the connection with the URL and the token, then saves the settings, as **Test connection and save** does | 0 once saved, 1 when Paperless doesn't answer or a setting is wrong, 2 for a wrong call, such as a missing `--url` or an empty token source |
 | `paperless_unified_search:test` | Tests the connection with the stored settings, names the version of Paperless and warns about a token that may do too much or too little | 0 when Paperless answers, 1 otherwise |
 | `paperless_unified_search:search <user> <term>` | Searches as the user and says for each document whether it shows to them, with `--explain` why not | 0 once Paperless answered, 1 when it didn't or the user doesn't exist, 2 for an empty term or a wrong `--limit` |
-| `paperless_unified_search:check` | Tests the connection, the account of the API token and the archive account, counts the documents that have a file, and lists how the archive is shared | 0 when the search can show documents, 1 otherwise |
+| `paperless_unified_search:check` | Tests the connection, the account of the API token and the archive account, counts the documents that have a file, and lists how the archive is shared; with `--json` as one object for a monitoring | 0 when the search can show documents, 1 otherwise |
 | `paperless_unified_search:trusted-mounts [<mount>...]` | Lists or sets the Team folders and external storages whose files stand for documents besides those of the archive account, such as `team:3 external:7` | 0, or 2 for a name that is neither `team:<ID>` nor `external:<ID>` |
 
 <!-- --8<-- [end:automation] -->
@@ -854,6 +867,14 @@ Three more verdicts come with settings that not everyone uses:
 
 Without `--explain`, `search` decides as the search itself does, with one search of the file cache, and calls every document that doesn't show `hidden`; with it, a search of the file cache follows for each further question, for the documents that are still unexplained. `--json` writes the documents for scripts, each with its `id`, `title`, `verdict`, `path` and `owner`. In a Team folder or an external storage that you trust, as below, a file that the user may write shows as `writable mount` in the table and as `writable_mount` in `--json`: let the user only read the folder there.
 
+When you know the document, ask about it alone, with the marker of its file as the term, whatever its words:
+
+```sh
+occ paperless_unified_search:search jamie '[P412]' --explain
+```
+
+When the account of the API token sees no such document in Paperless, the command says so and exits with 1: no user can find it then.
+
 A term such as `like:[P412]` finds the documents similar to document 412 only for a user whom document 412 shows to, as in the search. For anyone else, `search` lists no document and says instead whether document 412 shows to them, with `--explain` why not, and `--json` names it in `hiddenSource`; *Try a search* in the settings does the same.
 
 ### Check the whole set-up
@@ -870,11 +891,50 @@ $ occ paperless_unified_search:check
 ! /Paperless/Inbox is shared with the user sam with write permission, so the search shows sam none of the documents in it. Share it read-only.
 ```
 
-Documents without a file are no failure, as long as the search can show others: the synchronization may not have written them yet, or leaves some out on purpose. The line names the first ten by their IDs, and `check --all` each of them; so does the line about files whose document the account of the API token doesn't see in Paperless, as after a document was deleted there. When not one document has a file, as with an archive account that owns none of the synchronized files, `check` exits with 1 and says what to correct. `search --explain` with a term of such a document says why it doesn't show.
+Documents without a file are no failure, as long as the search can show others: the synchronization may not have written them yet, or leaves some out on purpose. The line names the first ten by their IDs, and `check --all` each of them; so does the line about files whose document the account of the API token doesn't see in Paperless, as after a document was deleted there. When not one document has a file, as with an archive account that owns none of the synchronized files, `check` exits with 1 and says what to correct. `search --explain` with the marker of such a document, such as `[P412]`, says why it doesn't show.
 
 An account of the token that may change documents, or may not view correspondents, document types or tags, gets a line with `!` and what to change, and so does one of which Paperless doesn't say what it may do, without the permission to view its UI settings; a question for it that gets no answer in time only says to run the check again. None of them fails the check.
 
 Last, `check` lists with whom the archive account shares its files: the users, groups and teams, each once, other recipients such as conversations of Talk, and the public links. Each share that allows changes gets a warning with its path and its recipient, since whoever may write into the archive could give a file the marker of any document, and the search shows them none of the documents in it. `check` exits with 0 all the same, as the search still shows documents to the others.
+
+For a monitoring, `check --json` writes one object instead of the lines, with the same exit code:
+
+```console
+$ occ paperless_unified_search:check --json
+{
+    "showsDocuments": true,
+    "paperless": {
+        "url": "https://paperless.example.com",
+        "answers": true,
+        "version": "3.3.0",
+        "apiVersion": "10",
+        "failure": null
+    },
+    "archiveAccount": "paperless",
+    "documents": {
+        "count": 1234,
+        "withFile": 1232,
+        "withoutFile": [
+            1198,
+            1233
+        ],
+        "withoutDocument": []
+    },
+    "searchesFailSince": null,
+    "messages": [
+        {
+            "level": "ok",
+            "text": "Paperless 3.3.0 (API 10) answers at https://paperless.example.com."
+        }
+    ]
+}
+```
+
+- **`showsDocuments`** is what the exit code says: whether the search can show a document.
+- **`paperless`** holds the answer to the test of the connection, or in `failure` the [code of its failure](https://dennis-otto.github.io/paperless-unified-search/reference.html#the-routes-of-the-settings), such as `timeout` or `unauthorized`.
+- **`documents`** counts what Paperless has and how many of them have a file, and names each one without a file, and each file without a document, by its ID, also without `--all`. What Paperless doesn't tell is `null`.
+- **`searchesFailSince`** is the moment of the last failed search while none has worked since.
+- **`messages`** are the lines of `check`, each with its `level`: `ok`, `warning` or `error`. An error goes to the error output as well.
 
 ### Trust a Team folder or an external storage
 
@@ -885,7 +945,7 @@ $ occ paperless_unified_search:trusted-mounts team:3 external:7
 Trusted mounts: team:3, external:7. Their files stand for documents for each user who may only read them there.
 ```
 
-A file with the marker of a document in such a mount then stands for that document for each user who may only read it there, and the settings name the trusted mounts below the shares. A user who may change a file there, or add files to its folder, sees none of its documents, since that user could have given a file any marker. So trust only a mount that nobody but the synchronization writes, also outside Nextcloud, such as the media folder of Paperless, mounted read-only for a group. An external storage that a user adds in their personal settings never counts, and neither does a file that a user shares out of the mount. `--none` trusts none again. `check` can't count the files of a trusted mount, which belong to no account, and says so; it doesn't fail without a file of the archive account then.
+A file with the marker of a document in such a mount then stands for that document for each user who may only read it there, and the settings name the trusted mounts below the shares. A user who may change a file there, or add files to its folder, sees none of its documents, since that user could have given a file any marker. So trust only a mount that nobody but the synchronization writes, also outside Nextcloud, such as the media folder of Paperless, mounted read-only for a group. An external storage that a user adds in their personal settings never counts, and neither does a file that a user shares out of the mount. `--none` trusts none again. Both `trusted-mounts` and `check` warn about a trusted mount that the archive account sees nothing of, such as one with a mistyped ID. `check` can't count the files of a trusted mount, which belong to no account, and says so; it doesn't fail without a file of the archive account then.
 
 ### In the administration overview
 

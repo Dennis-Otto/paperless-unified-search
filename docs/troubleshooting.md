@@ -39,7 +39,7 @@ Six questions, one after the other, find why a document doesn't show for a user,
 - *Owned in Paperless by another user*: [Paperless Sync gives each user their own archive](#paperless-sync-gives-each-user-their-own-archive).
 - *Not among the tags that jamie may see*: Paperless Sync lets the user see only the documents with [some tags](configure.md#tags-that-a-user-may-see).
 
-When document 412 isn't in the list, Paperless doesn't find it for the term among its first 20: question 4, or a more specific term. [`occ paperless_unified_search:search --explain`](reference.md#explain-a-hidden-document) answers the same on the command line.
+When document 412 isn't in the list, Paperless doesn't find it for the term among its first 20: question 4, or a more specific term. To ask about document 412 alone, enter its marker, `[P412]`, in place of the term: the answer says why it doesn't show, or that the account of the API token finds no such document in Paperless, which question 4 explains. [`occ paperless_unified_search:search --explain`](reference.md#explain-a-hidden-document) answers the same on the command line.
 
 <figure markdown="span">
   ![Try a search in the settings: the administrator searches for invoice as the account e2e-admin, and a table lists the three documents that Paperless ranks first with their IDs, titles and tags, the electricity invoice shown, the insurance renewal and the internet invoice not shared with that account, above the reasons why a document does not show](https://github.com/Dennis-Otto/paperless-unified-search/raw/main/screenshots/10-try-a-search.png#only-light)

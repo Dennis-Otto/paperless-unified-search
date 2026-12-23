@@ -21,10 +21,10 @@ use OCA\PaperlessUnifiedSearch\Service\PaperlessApiService;
 use OCA\PaperlessUnifiedSearch\Service\SearchDiagnostics;
 use OCA\PaperlessUnifiedSearch\Service\SettingsMessages;
 use OCA\PaperlessUnifiedSearch\Service\TrustedMounts;
+use OCA\PaperlessUnifiedSearch\Service\UnseenMounts;
 use OCP\IUser;
 use OCP\IUserManager;
 use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -60,6 +60,7 @@ final class Check extends Command {
 		private ArchiveShares $archiveShares,
 		private DocumentOwners $documentOwners,
 		private TrustedMounts $trustedMounts,
+		private UnseenMounts $unseenMounts,
 	) {
 		parent::__construct();
 	}
@@ -67,26 +68,29 @@ final class Check extends Command {
 	protected function configure(): void {
 		$this->setName('paperless_unified_search:check')
 			->setDescription('Check the connection to Paperless-ngx, the API token, the archive account, how many documents have a file and how the archive is shared')
-			->setHelp('Tests the connection to Paperless, warns when the account of the API token may change documents or may not view correspondents, document types and tags, checks that the archive account exists, warns when Paperless Sync also puts the documents that each user may view into their own files, which the search does not show, compares the documents of Paperless with the files whose names carry their markers, such as [P412], of the archive account and, when Paperless Sync gives each user the documents that they own, of the user of their owner, and lists with whom the archive account shares its files, with a warning for each share that allows changes. It names ten of the documents without a file, and ten that have a file but that Paperless no longer shows, and with --all each of them. Exits with 1 when the search can show no Paperless document, and with 0 otherwise.')
-			->addOption('all', null, InputOption::VALUE_NONE, 'Name each document without a file, and each file without a document, not only ten');
+			->setHelp('Tests the connection to Paperless, warns when the account of the API token may change documents or may not view correspondents, document types and tags, checks that the archive account exists, warns when Paperless Sync also puts the documents that each user may view into their own files, which the search does not show, compares the documents of Paperless with the files whose names carry their markers, such as [P412], of the archive account and, when Paperless Sync gives each user the documents that they own, of the user of their owner, and lists with whom the archive account shares its files, with a warning for each share that allows changes. It names ten of the documents without a file, and ten that have a file but that Paperless no longer shows, and with --all each of them. With --json, it writes one object for a monitoring instead of the lines, which holds the same messages, the numbers of the documents and the IDs of each one without a file or without a document. Exits with 1 when the search can show no Paperless document, and with 0 otherwise.')
+			->addOption('all', null, InputOption::VALUE_NONE, 'Name each document without a file, and each file without a document, not only ten')
+			->addOption('json', null, InputOption::VALUE_NONE, 'Write what the check finds as JSON');
 	}
 
 	protected function execute(InputInterface $input, OutputInterface $output): int {
-		$status = $this->checkTheConnection($output);
-		$archive = $this->checkTheArchiveAccount($output);
-		$showsDocuments = $status !== null && $archive !== null
-			&& $this->checkTheCoverage($output, $status, $archive, $input->getOption('all') === true);
+		$report = new CheckReport($output, $input->getOption('json') === true, $this->configService->getUrl());
+		$status = $this->checkTheConnection($output, $report);
+		$archive = $this->checkTheArchiveAccount($report);
+		$report->showsDocuments = $status !== null && $archive !== null
+			&& $this->checkTheCoverage($report, $status, $archive, $input->getOption('all') === true);
 		if ($archive !== null) {
-			$this->checkTheShares($output, $archive);
+			$this->checkTheShares($report, $archive);
 		}
-		$this->checkTheHistory($output);
+		$this->checkTheHistory($report);
+		$report->finish();
 
-		return $showsDocuments ? self::SUCCESS : self::FAILURE;
+		return $report->showsDocuments ? self::SUCCESS : self::FAILURE;
 	}
 
-	private function checkTheConnection(OutputInterface $output): ?PaperlessStatus {
+	private function checkTheConnection(OutputInterface $output, CheckReport $report): ?PaperlessStatus {
 		if (!$this->configService->isConfigured()) {
-			self::notConfigured($output, $this->configService);
+			$report->failed(self::whyNotConfigured($this->configService));
 
 			return null;
 		}
@@ -96,15 +100,20 @@ final class Check extends Command {
 			$status = $this->paperlessApi->probeTheSettings(withDocumentIds: true);
 		} catch (PaperlessRequestException $exception) {
 			self::requestFailed($output, $this->messages, $exception, [$this->configService->getToken()]);
+			$report->found($this->messages->forFailure($exception));
+			$report->failure = $exception->reason->value;
 
 			return null;
 		}
 
+		$report->answers = true;
+		$report->paperlessVersion = $status->version?->version;
+		$report->apiVersion = $status->version?->apiVersion;
 		$url = $this->configService->getUrl();
-		self::passed($output, $status->version === null
+		$report->passed($status->version === null
 			? sprintf('Paperless answers at %s.', $url)
 			: sprintf('Paperless %s (API %s) answers at %s.', $status->version->version, $status->version->apiVersion, $url));
-		$this->checkTheToken($output, $status);
+		$this->checkTheToken($report, $status);
 
 		return $status;
 	}
@@ -113,9 +122,9 @@ final class Check extends Command {
 	 * What the account of the API token may do beyond what the search needs, or may not do
 	 * of what the results show, as Paperless named it after the test of the connection.
 	 */
-	private function checkTheToken(OutputInterface $output, PaperlessStatus $status): void {
+	private function checkTheToken(CheckReport $report, PaperlessStatus $status): void {
 		if ($status->tokenWarnings === null) {
-			self::noted($output, $status->privilegesRefused
+			$report->noted($status->privilegesRefused
 				? 'Paperless doesn\'t say what the account of the API token may do, so the check can\'t tell whether it may change documents. Give the account the permission View for UI Settings in Paperless, so that the check can tell.'
 				: 'Paperless didn\'t answer in time, or not as Paperless does, what the account of the API token may do, so the check can\'t tell this time whether it may change documents, and the overview keeps the warnings of the last test. Run the check again.');
 
@@ -124,30 +133,36 @@ final class Check extends Command {
 
 		$warnings = $this->configService->shownTokenWarnings($status->tokenWarnings);
 		if ($warnings === []) {
-			self::passed($output, 'The account of the API token may change no document, and may view correspondents, document types, tags and notes.');
+			$report->passed('The account of the API token may change no document, and may view correspondents, document types, tags and notes.');
 		}
 		foreach ($warnings as $warning) {
-			self::noted($output, $this->messages->forTokenWarning($warning));
+			$report->noted($this->messages->forTokenWarning($warning));
 		}
 	}
 
-	private function checkTheArchiveAccount(OutputInterface $output): ?IUser {
+	private function checkTheArchiveAccount(CheckReport $report): ?IUser {
 		$setting = $this->configService->getArchiveOwnerSetting();
 		$named = $setting !== '' ? $setting : $this->configService->getSyncAccount();
 		$archive = $named !== '' ? $this->userManager->get($named) : null;
 		if ($archive === null) {
-			self::error($output, $named === ''
+			$report->failed($named === ''
 				? 'No archive account is set, and Paperless Sync names none, so the search shows no Paperless documents. Name the account that owns the synchronized files with occ paperless_unified_search:setup --archive-account.'
 				: sprintf('The archive account "%s" does not exist, so the search shows no Paperless documents. Name the account that owns the synchronized files with occ paperless_unified_search:setup --archive-account.', $named));
 
 			return null;
 		}
 
-		self::passed($output, $setting !== ''
+		$report->archiveAccount = $archive->getUID();
+		$report->passed($setting !== ''
 			? sprintf('The archive account is %s.', $archive->getUID())
 			: sprintf('The archive account is %s, the account of Paperless Sync.', $archive->getUID()));
 		if ($this->configService->hasPerUserArchives()) {
-			self::noted($output, sprintf('%s See %s', $this->messages->forPerUserArchives(), $this->messages->perUserArchivesHelp()));
+			$report->noted(sprintf('%s See %s', $this->messages->forPerUserArchives(), $this->messages->perUserArchivesHelp()));
+		}
+
+		$unseen = $this->unseenMounts->warning($archive->getUID());
+		if ($unseen !== null) {
+			$report->noted($unseen);
 		}
 
 		return $archive;
@@ -165,24 +180,27 @@ final class Check extends Command {
 	 *                      Paperless, instead of the first ones
 	 * @return bool whether the search can show a document, or Paperless has none to show
 	 */
-	private function checkTheCoverage(OutputInterface $output, PaperlessStatus $status, IUser $archive, bool $nameAll): bool {
+	private function checkTheCoverage(CheckReport $report, PaperlessStatus $status, IUser $archive, bool $nameAll): bool {
 		$archived = $this->fileLocator->findArchivedDocumentIds($archive);
 		$eachOwner = $this->configService->hasArchivesOfEachOwner();
 		$owned = $eachOwner && $status->documentIds !== null && $status->documentIds !== [] ? $this->findTheFilesOfTheOwners() : null;
 		$others = ($eachOwner && $owned === null ? ' Paperless Sync puts the documents of each user into their own files, which this count leaves out.' : '') . $this->trustedMountsLeftOut();
+		$report->documents = $status->documentIds === null ? $status->documents : count($status->documentIds);
 		if ($status->documentIds === null) {
-			self::noted($output, sprintf(
+			$report->noted(sprintf(
 				'Coverage: %s document(s) have a file of the archive account; Paperless has %s document(s), without naming them.%s',
 				number_format(count($archived)),
 				number_format($status->documents),
 				$others,
 			));
 
-			return self::showsDocuments($output, $archive, $others !== '' || $archived !== [] || $status->documents === 0);
+			return self::showsDocuments($report, $archive, $others !== '' || $archived !== [] || $status->documents === 0);
 		}
 
 		$missing = array_diff($status->documentIds, $archived, $owned ?? []);
 		$covered = count($status->documentIds) - count($missing);
+		$report->withFile = $covered;
+		$report->withoutFile = self::inOrder($missing);
 		$coverage = sprintf(
 			'Coverage: %s of %s Paperless document(s) have a file of the archive account%s.',
 			number_format($covered),
@@ -190,21 +208,22 @@ final class Check extends Command {
 			$owned === null ? '' : ' or of the user of their owner',
 		);
 		if ($missing === []) {
-			self::passed($output, $coverage);
+			$report->passed($coverage);
 		} else {
-			self::noted($output, sprintf('%s Without one%s.%s', $coverage, self::named($missing, $nameAll), $others));
+			$report->noted(sprintf('%s Without one%s.%s', $coverage, self::named($missing, $nameAll), $others));
 		}
 
 		$unknown = array_diff($archived, $status->documentIds);
+		$report->withoutDocument = self::inOrder($unknown);
 		if ($unknown !== []) {
-			self::noted($output, sprintf(
+			$report->noted(sprintf(
 				'%s document(s) have a file of the archive account, but the account of the API token doesn\'t see them in Paperless, maybe because they were deleted there%s.',
 				number_format(count($unknown)),
 				self::named($unknown, $nameAll),
 			));
 		}
 
-		return self::showsDocuments($output, $archive, $others !== '' || $covered > 0 || $status->documentIds === [], $owned !== null);
+		return self::showsDocuments($report, $archive, $others !== '' || $covered > 0 || $status->documentIds === [], $owned !== null);
 	}
 
 	/**
@@ -214,12 +233,22 @@ final class Check extends Command {
 	 * @param array<int, int> $documentIds
 	 */
 	private static function named(array $documentIds, bool $all): string {
-		sort($documentIds);
+		$documentIds = self::inOrder($documentIds);
 		if ($all || count($documentIds) <= self::EXAMPLES) {
 			return ': ' . implode(', ', $documentIds);
 		}
 
 		return sprintf(', among others: %s; --all names each', implode(', ', array_slice($documentIds, 0, self::EXAMPLES)));
+	}
+
+	/**
+	 * @param array<int, int> $documentIds
+	 * @return list<int>
+	 */
+	private static function inOrder(array $documentIds): array {
+		sort($documentIds);
+
+		return $documentIds;
 	}
 
 	/**
@@ -281,9 +310,9 @@ final class Check extends Command {
 	 * @param bool $ofTheOwners whether the files of the users of the owners counted as well
 	 * @return bool the same, for the exit code of the check
 	 */
-	private static function showsDocuments(OutputInterface $output, IUser $archive, bool $shows, bool $ofTheOwners = false): bool {
+	private static function showsDocuments(CheckReport $report, IUser $archive, bool $shows, bool $ofTheOwners = false): bool {
 		if (!$shows) {
-			self::error($output, sprintf(
+			$report->failed(sprintf(
 				'No document of Paperless has a file of the archive account %s%s, so the search shows no Paperless documents. Name the account that owns the synchronized files with occ paperless_unified_search:setup --archive-account, and check that their names carry the markers of the documents, such as [P412].',
 				$archive->getUID(),
 				$ofTheOwners ? ' or of the user of its owner' : '',
@@ -298,17 +327,17 @@ final class Check extends Command {
 	 * document, and what is wrong with each share that allows changes: whoever may write
 	 * into the archive can give a file the marker of any document.
 	 */
-	private function checkTheShares(OutputInterface $output, IUser $archive): void {
+	private function checkTheShares(CheckReport $report, IUser $archive): void {
 		$overview = $this->archiveShares->of($archive->getUID());
 		$warnings = $this->archiveShares->warnings($overview);
 		$summary = $this->archiveShares->summarize($overview);
 		if ($overview->shares === [] || $warnings !== [] || $overview->error !== null) {
-			self::noted($output, $summary);
+			$report->noted($summary);
 		} else {
-			self::passed($output, $summary);
+			$report->passed($summary);
 		}
 		foreach ($warnings as $warning) {
-			self::noted($output, $warning);
+			$report->noted($warning);
 		}
 	}
 
@@ -316,24 +345,16 @@ final class Check extends Command {
 	 * Whether a search failed and none has worked since, as the history of the problems of
 	 * the search in the settings keeps it.
 	 */
-	private function checkTheHistory(OutputInterface $output): void {
+	private function checkTheHistory(CheckReport $report): void {
 		$history = $this->diagnostics->getHistory();
 		if ($history === null || $history->lastFailureAt === null || !$history->awaitsRecovery()) {
 			return;
 		}
 
-		$failedAt = (new DateTimeImmutable('@' . $history->lastFailureAt))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i');
-		self::noted($output, sprintf(
+		$report->failingSince = (new DateTimeImmutable('@' . $history->lastFailureAt))->setTimezone(new DateTimeZone('UTC'));
+		$report->noted(sprintf(
 			'The last search failed at %s UTC, and none has worked since. The settings list the problems of the search.',
-			$failedAt,
+			$report->failingSince->format('Y-m-d H:i'),
 		));
-	}
-
-	private static function passed(OutputInterface $output, string $message): void {
-		$output->writeln('<info>✓</info> ' . OutputFormatter::escape($message));
-	}
-
-	private static function noted(OutputInterface $output, string $message): void {
-		$output->writeln('<comment>!</comment> ' . OutputFormatter::escape($message));
 	}
 }

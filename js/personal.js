@@ -4,10 +4,10 @@
  */
 
 // The section Paperless of the personal settings: whether every search of the user
-// includes Paperless, without the switch Search connected services, and what the user wants
-// to be notified about. The checkbox of the search stores the choice as soon as it changes,
-// as the personal settings of Nextcloud do; the saved searches, which take some typing,
-// go with their button.
+// includes Paperless, without the switch Search connected services, the search whose
+// documents the dashboard of the user lists, and what the user wants to be notified about.
+// The checkbox of the search stores the choice as soon as it changes, as the personal
+// settings of Nextcloud do; the searches, which take some typing, go with their buttons.
 (function() {
 	'use strict'
 
@@ -192,6 +192,57 @@
 		})
 	}
 
+	function setUpDashboardSearch(root) {
+		const term = document.getElementById('paperless-unified-search-personal-dashboard-term')
+		if (!term) {
+			return
+		}
+		const title = document.getElementById('paperless-unified-search-personal-dashboard-title')
+		const button = document.getElementById('paperless-unified-search-personal-dashboard-save')
+		const status = document.getElementById('paperless-unified-search-personal-dashboard-status')
+
+		async function save() {
+			button.disabled = true
+			showStatus(status, translate('Saving…'), 'pending')
+			const sent = { term: term.value, title: title.value }
+			try {
+				const payload = await post(root.dataset.dashboardUrl, sent, (answer) => typeof answer?.term === 'string' && typeof answer?.title === 'string')
+				// The server asks Paperless whether it can read the search, which takes a while:
+				// what the user changed meanwhile stays, for the next save.
+				const changed = term.value !== sent.term || title.value !== sent.title
+				if (!changed) {
+					term.value = payload.term
+					title.value = payload.title
+				}
+				let message = translate('Saved. Your dashboard shows the list once you add it there with “Customize”.')
+				if (payload.term === '') {
+					message = translate('Saved. Your dashboard lists no search of yours.')
+				} else if (payload.checked === false) {
+					message = translate('Saved, but Paperless could not check your search. A search that Paperless can\'t read finds no documents.')
+				}
+				if (changed) {
+					message += ' ' + translate('What you changed meanwhile is not saved yet.')
+				}
+				showStatus(status, message, 'success')
+			} catch (error) {
+				showStatus(status, error.message, 'error')
+			} finally {
+				button.disabled = false
+			}
+		}
+
+		button.addEventListener('click', save)
+		// Enter saves, as in a form of one search; the button rests while a save runs.
+		for (const field of [term, title]) {
+			field.addEventListener('keydown', function(event) {
+				if (event.key === 'Enter' && !event.isComposing && !button.disabled) {
+					event.preventDefault()
+					save()
+				}
+			})
+		}
+	}
+
 	document.addEventListener('DOMContentLoaded', function() {
 		const root = document.getElementById('paperless-unified-search-personal')
 		if (!root) {
@@ -199,6 +250,7 @@
 		}
 
 		setUpAlwaysSearch(root)
+		setUpDashboardSearch(root)
 		setUpAlerts(root)
 	})
 })()

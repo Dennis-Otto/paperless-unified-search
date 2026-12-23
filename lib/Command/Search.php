@@ -15,6 +15,7 @@ use OCA\PaperlessUnifiedSearch\Model\Explanation;
 use OCA\PaperlessUnifiedSearch\Model\TriedSearch;
 use OCA\PaperlessUnifiedSearch\Model\Verdict;
 use OCA\PaperlessUnifiedSearch\Service\ConfigService;
+use OCA\PaperlessUnifiedSearch\Service\PaperlessApiService;
 use OCA\PaperlessUnifiedSearch\Service\SearchTrial;
 use OCA\PaperlessUnifiedSearch\Service\SettingsMessages;
 use OCA\PaperlessUnifiedSearch\Service\UserTags;
@@ -84,6 +85,9 @@ final class Search extends Command {
 				  not tagged   Paperless Sync lets the user see only the documents with some tags,
 				               and the document has none of them in Paperless
 
+				A term such as [P412], the marker in the name of its file, asks for document 412
+				alone, so with --explain it says why that one doesn't show to the user.
+
 				A term such as like:[P412] finds the documents similar to document 412 only for a
 				user whom document 412 shows to, as in the search. For anyone else, the command
 				says whether document 412 shows, and with --explain why not.
@@ -132,9 +136,11 @@ final class Search extends Command {
 		try {
 			$tried = $this->trial->run($user, $term, (int)$limit, $archiveOwner, $explain);
 		} catch (PaperlessQueryRejected $rejection) {
-			self::error($output, $rejection->refusesTheDocument()
-				? 'Paperless has no document with this ID that its account may view, so it can\'t find similar ones.'
-				: sprintf('Paperless refused the query (HTTP %d): it can\'t read it in its advanced syntax, as a range of dates that isn\'t complete, such as created:[2026 to.', (int)$rejection->status));
+			self::error($output, match (true) {
+				!$rejection->refusesTheDocument() => sprintf('Paperless refused the query (HTTP %d): it can\'t read it in its advanced syntax, as a range of dates that isn\'t complete, such as created:[2026 to.', (int)$rejection->status),
+				PaperlessApiService::documentNamedBy($term) !== null => sprintf('The account of the API token finds no document %s in Paperless, so it shows to nobody: it was deleted there, or belongs to a user of Paperless who doesn\'t let that account view it.', $term),
+				default => 'Paperless has no document with this ID that its account may view, so it can\'t find similar ones.',
+			});
 
 			return self::FAILURE;
 		} catch (PaperlessRequestException $exception) {

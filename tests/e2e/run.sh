@@ -258,14 +258,16 @@ resolve() {
 }
 
 # Asks the API of Nextcloud's dashboard as the user $1 for the widgets that it offers,
-# for $2 widgets, as the apps for phones do, or for the items of the widget of the app,
-# for $2 items, as its web page does. The answer lands in the file $3.
+# for $2 widgets, as the apps for phones do, or for the items of a widget of the app, for
+# $2 items of the newest documents and for $2 own of the user's own search, as its web
+# page does. The answer lands in the file $3.
 dashboard() {
 	user="$1"
 	output="$3"
 	case "$2" in
 		widgets) path='api/v1/widgets' ;;
 		items) path='api/v2/widget-items?widgets%5B%5D=paperless_unified_search-recent' ;;
+		own) path='api/v2/widget-items?widgets%5B%5D=paperless_unified_search-search' ;;
 	esac
 	curl --fail-with-body --silent --show-error \
 		--user "${user}:${PASSWORD}" \
@@ -805,6 +807,30 @@ if (($(mock_requests) - requests != 1)); then
 	echo "The dashboards of a minute asked Paperless $(($(mock_requests) - requests)) times for its newest documents instead of once." >&2
 	exit 1
 fi
+# The own search of e2e-other on the dashboard: without one, the widget leads to the
+# personal settings, which then store it with its title. A document that no file of the
+# archive account shows to e2e-other stays out of it, as out of the search, and a search
+# that Paperless can't read is refused.
+DASHBOARD_URL="${BASE_URL}/apps/paperless_unified_search/personal/dashboard"
+save_dashboard_search() {
+	expect_status "$1" "Saving the search $2 of the dashboard" \
+		--user "e2e-other:${PASSWORD}" \
+		--request POST \
+		--data-urlencode "term=$2" \
+		--data-urlencode "title=${3:-}" \
+		"${DASHBOARD_URL}"
+}
+assert_dashboard own "${TMP_DIR}/widgets-reader.json" setup 'My Paperless search' 'Choose a search'
+save_dashboard_search 400 'created:[2026 to'
+expect_text '"code":"query_rejected"' "${TMP_DIR}/answer.json" \
+	"The dashboard took a search that Paperless can't read: $(cat "${TMP_DIR}/answer.json")"
+save_dashboard_search 200 mobiletest 'Mobile letters'
+expect_text '{"term":"mobiletest","title":"Mobile letters","checked":true}' "${TMP_DIR}/answer.json" \
+	"The search of the dashboard wasn't stored: $(cat "${TMP_DIR}/answer.json")"
+dashboard e2e-other widgets "${TMP_DIR}/widgets-own.json"
+assert_dashboard own "${TMP_DIR}/widgets-own.json" setup 'Mobile letters' 'Change the search'
+dashboard e2e-other own "${TMP_DIR}/widget-own-unshared.json"
+assert_dashboard own "${TMP_DIR}/widget-own-unshared.json" empty 'Your search finds no document that you can open.'
 # The widget speaks the language of the user, such as French (#228): its title, its link
 # to the files shared with the user and its message without documents.
 language fr e2e-other
@@ -866,6 +892,16 @@ assert_response shared "${TMP_DIR}/shared.json"
 # of Paperless, not what a user may open.
 dashboard e2e-other items "${TMP_DIR}/widget-shared.json"
 assert_dashboard items "${TMP_DIR}/widget-shared.json" 'Mobile viewer test'
+# So does the own search, and the marker of the document finds it in the search, which it
+# doesn't for one that e2e-other can't open.
+dashboard e2e-other own "${TMP_DIR}/widget-own-shared.json"
+assert_dashboard own "${TMP_DIR}/widget-own-shared.json" items 'Mobile viewer test'
+search e2e-other 'Mozilla/5.0 (Android) Nextcloud-android/20260390' "${TMP_DIR}/marker.json" '[P123]'
+assert_response marker "${TMP_DIR}/marker.json"
+search e2e-other 'Mozilla/5.0 (Android) Nextcloud-android/20260390' "${TMP_DIR}/marker-hidden.json" '[P999]'
+assert_response no-results "${TMP_DIR}/marker-hidden.json"
+try_search 200 e2e-other '[P999]'
+assert_occ try "${TMP_DIR}/answer.json" e2e-other 999=no_file
 occ paperless_unified_search:search e2e-other mobiletest --explain --json >"${TMP_DIR}/explain-shared.json"
 assert_occ verdicts "${TMP_DIR}/explain-shared.json" '123=shown=/Mobile viewer test [P123].pdf' 999=no_file
 try_search 200 e2e-other
@@ -877,6 +913,8 @@ assert_occ try "${TMP_DIR}/answer.json" e2e-other 123=shown 999=no_file
 occ paperless_unified_search:check >"${TMP_DIR}/check.txt"
 expect_text 'Coverage: 1 of 7 Paperless document(s) have a file of the archive account. Without one: 356, 371, 389, 402, 412, 999.' \
 	"${TMP_DIR}/check.txt" "occ checked the coverage wrongly: $(cat "${TMP_DIR}/check.txt")"
+occ paperless_unified_search:check --json >"${TMP_DIR}/check.json"
+assert_occ check "${TMP_DIR}/check.json" 7 1 356 371 389 402 412 999
 # The check also says what the account of the API token may do, as /api/ui_settings/ of
 # the mock names it: the token of the mock may view documents, correspondents, types and
 # tags and change nothing. A token of a superuser works as well, with a warning in occ and
@@ -980,7 +1018,16 @@ occ files:scan --path=/e2e-other/files/Archive >/dev/null
 occ files:scan --path=/e2e-writer/files/Archive >/dev/null
 occ paperless_unified_search:search e2e-other mobiletest --explain --json >"${TMP_DIR}/explain-untrusted.json"
 assert_occ verdicts "${TMP_DIR}/explain-untrusted.json" '123=shown' '999=not_owned=/Archive/Shared storage [P999].txt'
-occ paperless_unified_search:trusted-mounts "external:${READ_ONLY_STORAGE}" "external:${WRITABLE_STORAGE}" >/dev/null
+# The archive account e2e-user sees neither storage, which the command says, and after it
+# sees one, names the other alone.
+occ paperless_unified_search:trusted-mounts "external:${READ_ONLY_STORAGE}" "external:${WRITABLE_STORAGE}" >"${TMP_DIR}/trusted-mounts.txt" 2>&1
+expect_text "The archive account e2e-user sees nothing of external:${READ_ONLY_STORAGE}, external:${WRITABLE_STORAGE}." "${TMP_DIR}/trusted-mounts.txt" \
+	"occ doesn't warn about mounts that the archive account doesn't see: $(cat "${TMP_DIR}/trusted-mounts.txt")"
+occ files_external:applicable "${READ_ONLY_STORAGE}" --add-user=e2e-user >/dev/null
+occ paperless_unified_search:trusted-mounts >"${TMP_DIR}/trusted-mounts-seen.txt" 2>&1
+expect_text "The archive account e2e-user sees nothing of external:${WRITABLE_STORAGE}." "${TMP_DIR}/trusted-mounts-seen.txt" \
+	"occ warns about a mount that the archive account sees: $(cat "${TMP_DIR}/trusted-mounts-seen.txt")"
+occ files_external:applicable "${READ_ONLY_STORAGE}" --remove-user=e2e-user >/dev/null
 occ paperless_unified_search:search e2e-other mobiletest --explain --json >"${TMP_DIR}/explain-trusted.json"
 assert_occ verdicts "${TMP_DIR}/explain-trusted.json" '123=shown' '999=shown=/Archive/Shared storage [P999].txt'
 occ paperless_unified_search:search e2e-writer mobiletest --explain --json >"${TMP_DIR}/explain-trusted-writable.json"
@@ -1257,6 +1304,8 @@ search e2e-other 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15' 
 assert_response no-results "${TMP_DIR}/unshared.json"
 dashboard e2e-other items "${TMP_DIR}/widget-taken-back.json"
 assert_dashboard empty "${TMP_DIR}/widget-taken-back.json" 'None of the newest Paperless documents has a file that you can open.'
+dashboard e2e-other own "${TMP_DIR}/widget-own-taken-back.json"
+assert_dashboard own "${TMP_DIR}/widget-own-taken-back.json" empty 'Your search finds no document that you can open.'
 search e2e-user 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15' "${TMP_DIR}/still-owned.json"
 assert_response browser "${TMP_DIR}/still-owned.json"
 
@@ -1268,8 +1317,18 @@ assert_response browser "${TMP_DIR}/still-owned.json"
 # and the token, also where the error of the HTTP client repeats the URL (#118).
 search e2e-user 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15' "${TMP_DIR}/error.json" e2e-error
 assert_response no-results "${TMP_DIR}/error.json"
+# An empty page of the search doesn't tell that it failed, so the dialog of the similar
+# documents asks the app, which says so to every user until a search works again.
+search_state() {
+	expect_status 200 'Asking whether searches fail' --user "e2e-other:${PASSWORD}" \
+		"${BASE_URL}/apps/paperless_unified_search/search/state"
+	expect_text "{\"fails\":$1}" "${TMP_DIR}/answer.json" \
+		"The app says about its failed searches: $(cat "${TMP_DIR}/answer.json")"
+}
+search_state true
 search e2e-user 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15' "${TMP_DIR}/drop.json" e2e-drop
 assert_response browser "${TMP_DIR}/drop.json"
+search_state false
 admin_settings "${TMP_DIR}/problems.html"
 assert_history recorded "${TMP_DIR}/problems.html" e2e-error e2e-drop e2e-only-token
 

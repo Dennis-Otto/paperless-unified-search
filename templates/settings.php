@@ -225,6 +225,7 @@ $perUserArchives = static function () use ($_, $l): void {
 			</label>
 			<p id="paperless-unified-search-users-always-search-hint" class="settings-hint">
 				<?php p($l->t('Each user can then choose in their personal settings, in the section Paperless, that every search of their own includes Paperless without the switch. Turned off, the personal settings don’t offer it and the search ignores what users chose.')); ?>
+				<?php p($l->t('The same goes for a search of their own whose documents their dashboard lists.')); ?>
 			</p>
 		</div>
 
@@ -353,6 +354,7 @@ $perUserArchives = static function () use ($_, $l): void {
 		<h3><?php p($l->t('Try a search')); ?></h3>
 		<p id="paperless-unified-search-try-hint" class="settings-hint">
 			<?php p($l->t('See which Paperless documents a user finds for a term, and why the others don\'t show to them. The answer lists the first %s documents that Paperless ranks for the term, by their titles and tags, without their content. The audit log of Nextcloud records who tried a search as whom.', [(string)\OCA\PaperlessUnifiedSearch\Controller\SettingsController::TRY_LIMIT])); ?>
+			<?php p($l->t('To ask about one document alone, enter the marker in the name of its file, such as [P123].')); ?>
 		</p>
 		<form id="paperless-unified-search-try-form">
 			<p>

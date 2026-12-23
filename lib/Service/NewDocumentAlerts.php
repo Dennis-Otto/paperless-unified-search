@@ -221,6 +221,7 @@ final class NewDocumentAlerts {
 	private function withNewDocuments(AlertProgress $progress, int $lastSeen, int $now): AlertProgress {
 		$documents = $this->paperlessApi->findNewestDocuments(self::BATCH, gmdate('Y-m-d', $progress->checkedAt - self::MARGIN));
 
+		$lastSeen = $this->whereTheIdsAre($progress, $lastSeen, $documents);
 		$highest = $lastSeen;
 		$new = [];
 		$listed = [];
@@ -261,6 +262,45 @@ final class NewDocumentAlerts {
 			$progress->failures,
 			missing: self::missingOf($progress, $lastSeen, $highest, $listed, $now),
 		);
+	}
+
+	/**
+	 * The highest ID so far, or, once Paperless numbers its documents anew, the highest one
+	 * that it has now: after a new Paperless at the same address, or one restored from an older
+	 * backup, whose documents would otherwise bring no notification until their IDs pass the
+	 * old highest one, which for a large archive takes years. A document tells that Paperless
+	 * added since its last answer under an ID that the job counts as seen. As in a first run,
+	 * what Paperless has by now counts as seen, so nobody hears about the whole archive that
+	 * someone gives a new Paperless. A lower highest ID alone, as after the newest document was
+	 * deleted, changes nothing.
+	 *
+	 * @param list<array<array-key, mixed>> $documents the documents of the last days, the
+	 *                                                 highest ID first
+	 */
+	private function whereTheIdsAre(AlertProgress $progress, int $lastSeen, array $documents): int {
+		$highest = 0;
+		$anew = false;
+		foreach ($documents as $document) {
+			/** @psalm-suppress MixedAssignment The ID and the moment are checked before use. */
+			[$id, $added] = [$document['id'] ?? null, $document['added'] ?? null];
+			if (!is_int($id)) {
+				continue;
+			}
+			$highest = max($highest, $id);
+			$moment = is_string($added) ? strtotime($added) : false;
+			$anew = $anew || (!isset($progress->missing[$id]) && !isset($progress->waiting[$id]) && $moment !== false && $moment > $progress->checkedAt);
+		}
+		if (!$anew || $highest >= $lastSeen) {
+			return $lastSeen;
+		}
+
+		$this->logger->info('Paperless numbers its documents anew, from {highest} on instead of {lastSeen}: the notifications about new documents go on from there', [
+			'app' => AppConstants::APP_ID,
+			'highest' => $highest,
+			'lastSeen' => $lastSeen,
+		]);
+
+		return $highest;
 	}
 
 	/**

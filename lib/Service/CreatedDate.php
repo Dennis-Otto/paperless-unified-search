@@ -1,0 +1,52 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 Dennis Otto
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\PaperlessUnifiedSearch\Service;
+
+use DateTime;
+use DateTimeZone;
+use OCP\IDateTimeFormatter;
+
+/**
+ * The date of a document of Paperless as a user reads it, below a result of the search and
+ * on the dashboard.
+ */
+final class CreatedDate {
+	/**
+	 * A date as Paperless sends it: the day, and a time with it from API versions before
+	 * 9 and from Paperless-ngx 1, such as 2026-08-12T00:00:00+02:00.
+	 */
+	private const PATTERN = '/^(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/';
+
+	/**
+	 * The date of a document in the language of the user, such as Aug 12, 2026 in
+	 * English and 12.08.2026 in German. It is the day that Paperless names, in no other
+	 * timezone: with a time, Paperless names the day in its own timezone, which the time
+	 * would shift into the one of the user. Any other text stays as it is, and a document
+	 * without a date has none.
+	 *
+	 * @param array<array-key, mixed> $document
+	 */
+	public static function of(array $document, IDateTimeFormatter $formatter): string {
+		/** @psalm-suppress MixedAssignment The date is checked before use. */
+		$created = $document['created'] ?? null;
+		if (!is_string($created) || preg_match(self::PATTERN, $created, $match) !== 1) {
+			return is_string($created) ? $created : '';
+		}
+
+		$utc = new DateTimeZone('UTC');
+		$day = DateTime::createFromFormat('!Y-m-d', $match[1], $utc);
+		// No such day, as 2026-02-30, which PHP would turn into March 2.
+		if ($day === false || $day->format('Y-m-d') !== $match[1]) {
+			return $created;
+		}
+
+		return $formatter->formatDate($day, 'medium', $utc);
+	}
+}

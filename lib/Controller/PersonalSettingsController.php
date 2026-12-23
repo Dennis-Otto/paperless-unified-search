@@ -12,8 +12,10 @@ namespace OCA\PaperlessUnifiedSearch\Controller;
 use OCA\PaperlessUnifiedSearch\Exception\PaperlessQueryRejected;
 use OCA\PaperlessUnifiedSearch\Exception\PaperlessRequestException;
 use OCA\PaperlessUnifiedSearch\Model\AlertChoice;
+use OCA\PaperlessUnifiedSearch\Model\DashboardSearch;
 use OCA\PaperlessUnifiedSearch\Service\AlwaysSearch;
 use OCA\PaperlessUnifiedSearch\Service\ConfigService;
+use OCA\PaperlessUnifiedSearch\Service\DashboardSearches;
 use OCA\PaperlessUnifiedSearch\Service\PaperlessApiService;
 use OCA\PaperlessUnifiedSearch\Service\PlainText;
 use OCA\PaperlessUnifiedSearch\Service\SavedSearches;
@@ -39,6 +41,7 @@ final class PersonalSettingsController extends Controller {
 		private ConfigService $configService,
 		private AlwaysSearch $alwaysSearch,
 		private SavedSearches $savedSearches,
+		private DashboardSearches $dashboardSearches,
 		private PaperlessApiService $paperlessApi,
 		private IUserSession $userSession,
 		private IL10N $l10n,
@@ -100,7 +103,7 @@ final class PersonalSettingsController extends Controller {
 		}
 		foreach ($saved as $term) {
 			if (mb_strlen($term) > SavedSearches::LONGEST_TERM) {
-				return $this->refusal($this->l10n->t('A search can be at most %s characters long.', [SavedSearches::LONGEST_TERM]), 'search_too_long', Http::STATUS_BAD_REQUEST);
+				return $this->tooLong();
 			}
 		}
 
@@ -118,12 +121,7 @@ final class PersonalSettingsController extends Controller {
 					continue;
 				}
 
-				return $this->refusal(
-					$this->l10n->t('Paperless can\'t read this term in its advanced syntax, such as a range of dates that isn\'t complete like created:[2026 to. Correct the term and try again.'),
-					'query_rejected',
-					Http::STATUS_BAD_REQUEST,
-					['term' => $term, 'line' => self::lineOf($terms, $term)],
-				);
+				return $this->unreadable(['term' => $term, 'line' => self::lineOf($terms, $term)]);
 			} catch (Throwable $failure) {
 				$checked = false;
 				// Paperless answered this term with an error, such as HTTP 500: the next
@@ -142,6 +140,68 @@ final class PersonalSettingsController extends Controller {
 		$this->savedSearches->choose($user->getUID(), $choice);
 
 		return new JSONResponse($choice->jsonSerialize() + ['checked' => $checked]);
+	}
+
+	/**
+	 * Stores the search whose documents the dashboard of the signed-in user lists, with its
+	 * title, and answers both as stored; an empty search takes the list back. It is refused
+	 * while the administrators don't let users send searches to Paperless without the switch
+	 * Search connected services, and for a search that Paperless can't read, which goes there
+	 * once when it is new, as saveAlerts() has it. When Paperless doesn't answer, the search
+	 * is stored all the same, and the answer says with checked that it could not be checked.
+	 */
+	#[NoAdminRequired]
+	#[FrontpageRoute(verb: 'POST', url: '/personal/dashboard')]
+	public function saveDashboardSearch(string $term = '', string $title = ''): JSONResponse {
+		$user = $this->userSession->getUser();
+		// Nextcloud lets no request without a login reach the route.
+		if ($user === null) {
+			return $this->refusal($this->l10n->t('Your session has expired. Reload the page and try again.'), 'not_signed_in', Http::STATUS_UNAUTHORIZED);
+		}
+		if (!$this->dashboardSearches->areAllowed()) {
+			return $this->refusal($this->l10n->t('Your administrator does not let users include Paperless in all their searches.'), 'not_allowed', Http::STATUS_FORBIDDEN);
+		}
+
+		$search = DashboardSearch::of($term, $title);
+		if (mb_strlen($search->term) > SavedSearches::LONGEST_TERM) {
+			return $this->tooLong();
+		}
+
+		$checked = true;
+		if ($search->term !== '' && $search->term !== $this->dashboardSearches->of($user->getUID())->term) {
+			try {
+				$this->paperlessApi->checkSavedSearch($search->term);
+			} catch (PaperlessQueryRejected $rejection) {
+				// Whether Paperless has the document of like:412, the user may not be allowed to know.
+				if (!$rejection->refusesTheDocument()) {
+					return $this->unreadable(['term' => $search->term]);
+				}
+			} catch (Throwable) {
+				$checked = false;
+			}
+		}
+
+		$this->dashboardSearches->choose($user->getUID(), $search);
+
+		return new JSONResponse($search->jsonSerialize() + ['checked' => $checked]);
+	}
+
+	/**
+	 * The refusal of a search that Paperless can't read.
+	 *
+	 * @param array<string, int|string> $details
+	 */
+	private function unreadable(array $details): JSONResponse {
+		return $this->refusal(
+			$this->l10n->t('Paperless can\'t read this term in its advanced syntax, such as a range of dates that isn\'t complete like created:[2026 to. Correct the term and try again.'),
+			'query_rejected',
+			Http::STATUS_BAD_REQUEST,
+			$details,
+		);
+	}
+
+	private function tooLong(): JSONResponse {
+		return $this->refusal($this->l10n->t('A search can be at most %s characters long.', [SavedSearches::LONGEST_TERM]), 'search_too_long', Http::STATUS_BAD_REQUEST);
 	}
 
 	/**

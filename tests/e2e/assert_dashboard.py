@@ -3,8 +3,9 @@
 # SPDX-FileCopyrightText: 2026 Dennis Otto
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Checks an answer of the API of Nextcloud's dashboard about the widget of the app, for
-run.sh, from standard input:
+"""Checks an answer of the API of Nextcloud's dashboard about a widget of the app, for
+run.sh, from standard input: about the newest documents, or, with "own" before the mode,
+about the own search of a user:
 
     assert_dashboard.py listed owner|reader   /api/v1/widgets offers the widget, with its
                                               title and its icon, and for a reader, whom
@@ -18,6 +19,9 @@ run.sh, from standard input:
                                               in this order, each with its file
     assert_dashboard.py empty MESSAGE         /api/v2/widget-items lists no document, and
                                               says so with the message
+    assert_dashboard.py own setup TITLE TEXT  /api/v1/widgets offers the own search with this
+                                              title and this text of the button that leads to
+                                              the personal settings
 """
 
 import json
@@ -25,14 +29,19 @@ import re
 import sys
 from urllib.parse import parse_qs, urlparse
 
-WIDGET = "paperless_unified_search-recent"
+OWN = len(sys.argv) > 1 and sys.argv[1] == "own"
+if OWN:
+    del sys.argv[1]
+WIDGET = "paperless_unified_search-search" if OWN else "paperless_unified_search-recent"
 
 # What the widget shows of a document of the mock: the line below its title, with the day
 # that the mock added it in the language of the user, its correspondent, its type and its
 # tags without the tag of the inbox, and the moment that the mock added it, as the sinceId
 # of the item.
+# The own search shows the date of the document instead, and has no sinceId: a new tag
+# brings a document of any date.
 DOCUMENTS = {
-    "Mobile viewer test": ("Aug 27, 2026 · Example Mobile · Letter · paid", "2026-08-27T14:00:00.000000+02:00"),
+    "Mobile viewer test": ("Aug 26, 2026 · Example Mobile · Letter · paid", "") if OWN else ("Aug 27, 2026 · Example Mobile · Letter · paid", "2026-08-27T14:00:00.000000+02:00"),
 }
 
 
@@ -60,6 +69,13 @@ if mode == "unlisted":
 widget = data.get(WIDGET)
 if not isinstance(widget, dict):
     fail(f"The dashboard has no widget {WIDGET}: {sorted(data)!r}")
+
+if mode == "setup":
+    buttons = widget.get("buttons") or [{}]
+    settings = absolute(buttons[0].get("link", ""))
+    if (widget.get("title"), buttons[0].get("type"), buttons[0].get("text")) != (sys.argv[2], "setup", sys.argv[3]) or settings is None or not settings.path.endswith("/settings/user/paperless_unified_search"):
+        fail(f"Expected the title {sys.argv[2]!r} and the button {sys.argv[3]!r} to the personal settings, got {widget!r}")
+    sys.exit(0)
 
 if mode == "translated":
     buttons = widget.get("buttons") or [{}]

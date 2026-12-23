@@ -14,19 +14,15 @@ use Exception;
 use OCA\PaperlessUnifiedSearch\AppInfo\AppConstants;
 use OCA\PaperlessUnifiedSearch\Service\ConfigService;
 use OCA\PaperlessUnifiedSearch\Service\DocumentOwners;
-use OCA\PaperlessUnifiedSearch\Service\FilePictures;
-use OCA\PaperlessUnifiedSearch\Service\NextcloudFileLocator;
-use OCA\PaperlessUnifiedSearch\Service\PaperlessNames;
-use OCA\PaperlessUnifiedSearch\Service\PlainText;
 use OCA\PaperlessUnifiedSearch\Service\RecentDocuments;
 use OCA\PaperlessUnifiedSearch\Service\UserTags;
+use OCA\PaperlessUnifiedSearch\Service\WidgetDocuments;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Dashboard\IButtonWidget;
 use OCP\Dashboard\IConditionalWidget;
 use OCP\Dashboard\IIconWidget;
 use OCP\Dashboard\IReloadableWidget;
 use OCP\Dashboard\Model\WidgetButton;
-use OCP\Dashboard\Model\WidgetItem;
 use OCP\Dashboard\Model\WidgetItems;
 use OCP\Files\File;
 use OCP\IDateTimeFormatter;
@@ -75,9 +71,7 @@ final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IBu
 		private IUserManager $userManager,
 		private ConfigService $configService,
 		private RecentDocuments $recentDocuments,
-		private NextcloudFileLocator $fileLocator,
-		private PaperlessNames $names,
-		private FilePictures $pictures,
+		private WidgetDocuments $documents,
 		private IDateTimeFormatter $dateTimeFormatter,
 		private LoggerInterface $logger,
 		private DocumentOwners $documentOwners,
@@ -188,7 +182,7 @@ final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IBu
 			if ($shown === null) {
 				return new WidgetItems([], $this->l10n->t('Paperless can\'t be reached right now.'));
 			}
-			$items = $this->createItems($shown);
+			$items = $this->documents->itemsOf($shown, $this->dayAdded(...));
 			$filesFailed = $filesFailed || count($items) < count($shown);
 		} catch (Throwable $error) {
 			// The requests to Paperless catch their own errors: this is one of Nextcloud, such
@@ -242,7 +236,7 @@ final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IBu
 			} else {
 				$documents = self::addedAfter($found['documents'], $since);
 				$older = $found['more'] && count($documents) === count($found['documents']);
-				$openable += $this->openable($user, $archiveOwner, $documents, $filesFailed);
+				$openable += $this->documents->openable($user, $archiveOwner, $documents, $filesFailed);
 			}
 		}
 
@@ -251,7 +245,7 @@ final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IBu
 			$ownerIds = $this->documentOwners->paperlessIdsOf($user);
 			$owned = $ownerIds === [] ? null : $this->recentDocuments->findOwnedBy($ownerIds);
 			if ($owned !== null) {
-				$openable += $this->openable($user, $archiveOwner, self::addedAfter($owned['documents'], $since), $filesFailed);
+				$openable += $this->documents->openable($user, $archiveOwner, self::addedAfter($owned['documents'], $since), $filesFailed);
 			}
 		}
 
@@ -271,100 +265,17 @@ final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IBu
 	}
 
 	/**
-	 * The documents whose file the user can open, each with that file, by their IDs.
-	 *
-	 * @param list<array<array-key, mixed>> $documents
-	 * @param bool $filesFailed as findShown() has it
-	 * @return array<int, array{array<array-key, mixed>, File}>
-	 */
-	private function openable(IUser $user, string $archiveOwner, array $documents, bool &$filesFailed): array {
-		$ids = [];
-		foreach ($documents as $document) {
-			$id = self::idOf($document);
-			if ($id !== null) {
-				$ids[] = $id;
-			}
-		}
-		[$visibleIds, $documentUsers] = $this->documentOwners->forUser($user, $ids, $documents);
-		$found = $this->fileLocator->findAllForUser($user, $visibleIds, $archiveOwner, $documentUsers);
-		$filesFailed = $filesFailed || $found->error !== null;
-
-		$openable = [];
-		foreach ($documents as $document) {
-			$id = self::idOf($document);
-			if ($id !== null && isset($found->files[$id])) {
-				$openable[$id] = [$document, $found->files[$id]];
-			}
-		}
-
-		return $openable;
-	}
-
-	/**
-	 * The items of these documents, in their order, with the names of their correspondents,
-	 * types and tags.
-	 *
-	 * @param list<array{array<array-key, mixed>, File}> $shown the documents, each with its file
-	 * @return list<WidgetItem>
-	 */
-	private function createItems(array $shown): array {
-		$names = $this->names->of(array_column($shown, 0));
-
-		$items = [];
-		$leftOut = 0;
-		$firstError = null;
-		foreach ($shown as [$document, $file]) {
-			try {
-				$items[] = $this->createItem($document, $file, $names);
-			} catch (Throwable $error) {
-				$leftOut++;
-				$firstError ??= $error;
-			}
-		}
-
-		if ($firstError !== null) {
-			$this->logger->warning('The dashboard left out {count} Paperless document(s) whose files failed to answer ({errorType})', [
-				'app' => AppConstants::APP_ID,
-				'count' => $leftOut,
-				'errorType' => $firstError::class,
-			]);
-		}
-
-		return $items;
-	}
-
-	/**
-	 * The item of a document: its title, a line with the day that Paperless added it, its
-	 * correspondent, its type and its tags, such as "Aug 27, 2026 · ACME Energy · Invoice ·
-	 * unpaid", the link of its file in Files, the preview of the file, and the moment that
-	 * Paperless added it as its sinceId.
+	 * The day that Paperless added a document, with which its line begins, and the moment of
+	 * it as its sinceId; both empty for a document without a moment.
 	 *
 	 * @param array<array-key, mixed> $document
-	 * @param array<string, array<int, string>> $names the names of correspondents, types and tags, as PaperlessNames finds them
+	 * @return array{string, string}
 	 */
-	private function createItem(array $document, File $file, array $names): WidgetItem {
-		/** @psalm-suppress MixedAssignment The title is checked before use. */
-		$title = $document['title'] ?? null;
-		$title = is_string($title) ? PlainText::oneLine($title) : '';
-		if ($title === '') {
-			$title = $file->getName();
-		}
-
-		$facts = [];
+	private function dayAdded(array $document): array {
 		$added = self::addedOf($document);
 		$moment = self::momentOf($added);
-		if ($moment !== null) {
-			$facts[] = $this->dateTimeFormatter->formatDate($moment, 'medium');
-		}
-		array_push($facts, ...PaperlessNames::shownOf($document, $names));
 
-		return new WidgetItem(
-			$title,
-			PlainText::withoutMarkup(implode(' · ', $facts)),
-			$this->urlGenerator->linkToRouteAbsolute('files.view.showFile', ['fileid' => $file->getId()]),
-			$this->pictures->urlOf($file),
-			$moment === null ? '' : $added,
-		);
+		return $moment === null ? ['', ''] : [$this->dateTimeFormatter->formatDate($moment, 'medium'), $added];
 	}
 
 	/**
@@ -389,16 +300,6 @@ final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IBu
 		}
 
 		return $later;
-	}
-
-	/**
-	 * @param array<array-key, mixed> $document
-	 */
-	private static function idOf(array $document): ?int {
-		/** @psalm-suppress MixedAssignment The ID is checked before use. */
-		$id = $document['id'] ?? null;
-
-		return is_int($id) ? $id : null;
 	}
 
 	/**

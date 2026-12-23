@@ -59,6 +59,7 @@ PAPERLESS_USER = ("contract-admin", "contract-only-password")
 NEXTCLOUD_USER = ("e2e-admin", "e2e-only-password")
 SEARCH_PROVIDER = "paperless_unified_search_documents"
 DASHBOARD_WIDGET = "paperless_unified_search-recent"
+SEARCH_WIDGET = "paperless_unified_search-search"
 
 DOCUMENTS = Path(__file__).resolve().parent / "contract" / "documents"
 # The title and the date of each synthetic document, by its file.
@@ -522,6 +523,20 @@ def check_paperless(paperless, line, report):
     expect(nobody == [], f"owner__id__in of a user who owns nothing lists {nobody!r}.")
     report.passed("A page further of the newest documents, and those of an owner", f"{code('page=2')}, and {code('owner__id__in')} narrows them to the documents of their owner")
 
+    # The documents of a user's own search on the dashboard come by their date, whatever the
+    # ranking of the term, and the document of a marker such as [P412] by its ID alone.
+    listed = {"query": TERM, "page": 1, "page_size": 25, "fields": paperless.asked["LISTED_FIELDS"]}
+    for ordering, latest in (("-created", True), ("created", False)):
+        found = paperless.documents("The documents of a search by their date", ordering=ordering, **listed).json("The documents of a search by their date").get("results")
+        dates = [result.get("created") for result in found or []]
+        expect(len(dates) == 2 and dates == sorted(dates, reverse=latest), f"A search for {TERM!r} with ordering={ordering} lists the documents of {dates}.")
+        # Paperless sends the excerpt of a search named or not, which the app leaves out.
+        expect(all(set(result) - {"__search_hit__"} == set(paperless.asked["LISTED_FIELDS"].split(",")) for result in found), f"Paperless ignored the fields {paperless.asked['LISTED_FIELDS']}: {found}")
+    report.passed("The documents of a search by their date, for the dashboard", f"{code('query=')} with {code('ordering=-created')} lists {code(' / '.join(reversed(dates)))}")
+    one = paperless.search("The document of a marker", id__in=str(newest[0]["id"])).json("The document of a marker")
+    expect((one.get("count"), one.get("next"), [result.get("title") for result in one.get("results", [])]) == (1, None, [newest[0]["title"]]), f"id__in of one document finds {one!r}, not {newest[0]['title']!r}.")
+    report.passed("The document of a marker", f"{code('id__in=')} with the fields of a search finds it alone")
+
     # What the job of the notifications about new documents asks: the newest documents by
     # their IDs, which a day narrows, and which of them a saved search finds.
     missing = sorted(NEW - set(paperless.new_fields))
@@ -761,6 +776,26 @@ def check_nextcloud(paperless, line, ids, version, api_version, shown, viewer, r
     expect(titles == newest, f"The widget of the dashboard shows {titles!r}, not the newest documents {newest!r}.")
     expect(all(item.get("subtitle") for item in items), f"An item of the dashboard has no line with its date: {items!r}")
     report.passed("The widget of Nextcloud's dashboard", f"{code(' / '.join(titles))}, the first {code(items[0]['subtitle'])}")
+
+    # A user's own search on the dashboard lists its documents by their date, and a marker
+    # alone finds its document in the search.
+    answer = nextcloud(
+        "/apps/paperless_unified_search/personal/dashboard",
+        method="POST",
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        data=urlencode({"term": TERM, "title": "Invoices"}).encode(),
+    )
+    expect(answer.status == 200 and answer.json("The search of the dashboard").get("checked") is True, f"The personal settings didn't save the search {TERM!r} (HTTP {answer.status}): {answer.body[:300]!r}")
+    answer = nextcloud(f"/ocs/v2.php/apps/dashboard/api/v2/widget-items?{urlencode({'widgets[]': SEARCH_WIDGET})}")
+    items = answer.json("Nextcloud's dashboard").get("ocs", {}).get("data", {}).get(SEARCH_WIDGET, {}).get("items")
+    titles = [item.get("title") for item in items] if isinstance(items, list) else items
+    expected = [title for title, date in sorted(SEED.values(), key=lambda seed: seed[1], reverse=True) if title in ("Contract insurance", "Contract invoice")]
+    expect(titles == expected, f"The search {TERM!r} on the dashboard shows {titles!r}, not {expected!r}.")
+    report.passed("A user's own search on Nextcloud's dashboard", f"{code(' / '.join(titles))}, the first {code(items[0]['subtitle'])}")
+    titles = [entry.get("title") for entry in search_nextcloud(f"[P{invoice}]")]
+    expect(titles == ["Contract invoice"], f"Nextcloud's search for [P{invoice}] shows {titles}, not the document of the marker alone.")
+    expect(search_nextcloud(f"[P{UNKNOWN_ID}]") == [], f"Nextcloud's search finds a document for the marker [P{UNKNOWN_ID}].")
+    report.passed("The marker of a document, in Nextcloud's search", f"{code(f'[P{invoice}]')} shows that one alone")
 
     titles = [entry.get("title") for entry in search_nextcloud(UNFINISHED)]
     if line == "2":

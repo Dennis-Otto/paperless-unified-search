@@ -613,11 +613,20 @@ async function dateFilter(browser, session, theme) {
 }
 
 // The dashboard of jamie with the newest Paperless documents of the demo, which the
-// mock of Paperless lists by the moment that it added them, as the only widget, and
-// without the statuses above it.
+// mock of Paperless lists by the moment that it added them, and beside them those of a
+// search of jamie's own, the unpaid bills, as the only widgets, and without the statuses
+// above them.
 async function dashboard(browser, session, theme) {
 	const suffix = theme === 'dark' ? '-dark' : ''
-	for (const [setting, value] of [['layout', ['paperless_unified_search-recent']], ['statuses', []]]) {
+	const saved = await fetch(`${BASE_URL}/index.php/apps/paperless_unified_search/personal/dashboard`, {
+		method: 'POST',
+		body: JSON.stringify({ term: 'tag:unpaid', title: 'Unpaid bills' }),
+		headers: { Authorization: authorization(READER), 'OCS-APIRequest': 'true', Accept: 'application/json', 'Content-Type': 'application/json' },
+	})
+	if (!saved.ok) {
+		throw new Error(`The personal settings didn't take the search of ${READER} for the dashboard: ${saved.status} ${await saved.text()}`)
+	}
+	for (const [setting, value] of [['layout', ['paperless_unified_search-recent', 'paperless_unified_search-search']], ['statuses', []]]) {
 		const response = await fetch(`${BASE_URL}/ocs/v2.php/apps/dashboard/api/v3/${setting}`, {
 			method: 'POST',
 			body: JSON.stringify({ [setting]: value }),
@@ -631,6 +640,8 @@ async function dashboard(browser, session, theme) {
 	await page.goto(`${BASE_URL}/index.php/apps/dashboard/`)
 	const widget = page.locator('.panel').filter({ hasText: 'New in Paperless' })
 	await widget.getByText('Property tax notice 2026').waitFor()
+	const own = page.locator('.panel').filter({ hasText: 'Unpaid bills' })
+	await own.getByText('Electricity invoice - August 2026').waitFor()
 	await save(page, `11-dashboard${suffix}.png`, 1200)
 	await page.context().close()
 }

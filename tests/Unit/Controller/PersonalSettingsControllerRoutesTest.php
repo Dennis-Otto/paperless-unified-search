@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\PaperlessUnifiedSearch\Tests\Unit\Controller;
 
 use OCA\PaperlessUnifiedSearch\Controller\PersonalSettingsController;
+use OCA\PaperlessUnifiedSearch\Controller\SearchStateController;
 use OCP\AppFramework\Http\Attribute\AnonRateLimit;
 use OCP\AppFramework\Http\Attribute\AppApiAdminAccessWithoutUser;
 use OCP\AppFramework\Http\Attribute\AuthorizedAdminSetting;
@@ -20,6 +21,8 @@ use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\PublicPage;
 use OCP\AppFramework\Http\Attribute\SubAdminRequired;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use ReflectionAttribute;
 use ReflectionClass;
@@ -65,22 +68,67 @@ final class PersonalSettingsControllerRoutesTest extends TestCase {
 		self::assertCount(1, $method->getAttributes(NoAdminRequired::class));
 	}
 
-	public function testTheControllerHasNoOtherAction(): void {
-		self::assertSame(['save', 'saveAlerts'], array_map(
+	public function testTheRouteOfTheDashboardStoresTheSearchOfTheSignedInUser(): void {
+		$method = new ReflectionMethod(PersonalSettingsController::class, 'saveDashboardSearch');
+		$attributes = $method->getAttributes(FrontpageRoute::class);
+
+		self::assertCount(1, $attributes);
+		$route = $attributes[0]->newInstance();
+		self::assertSame('POST', $route->getVerb());
+		self::assertSame('/personal/dashboard', $route->getUrl());
+		self::assertCount(1, $method->getAttributes(NoAdminRequired::class));
+	}
+
+	/**
+	 * The dialog of the similar documents in js/files.js asks this route.
+	 */
+	public function testTheRouteOfTheStateOnlyReads(): void {
+		$method = new ReflectionMethod(SearchStateController::class, 'show');
+		$attributes = $method->getAttributes(FrontpageRoute::class);
+
+		self::assertCount(1, $attributes);
+		$route = $attributes[0]->newInstance();
+		self::assertSame('GET', $route->getVerb());
+		self::assertSame('/search/state', $route->getUrl());
+		self::assertCount(1, $method->getAttributes(NoAdminRequired::class));
+	}
+
+	/**
+	 * @return array<string, array{class-string, list<string>}>
+	 */
+	public static function controllers(): array {
+		return [
+			'the personal settings' => [PersonalSettingsController::class, ['save', 'saveAlerts', 'saveDashboardSearch']],
+			'the state of the search' => [SearchStateController::class, ['show']],
+		];
+	}
+
+	/**
+	 * @param class-string $controller
+	 * @param list<string> $actions
+	 */
+	#[DataProvider('controllers')]
+	public function testTheControllerHasNoOtherAction(string $controller, array $actions): void {
+		self::assertSame($actions, array_map(
 			static fn (ReflectionMethod $method): string => $method->getName(),
-			$this->actions(),
+			$this->actions($controller),
 		));
 	}
 
-	public function testTheRouteOptsOutOfNoOtherCheckOfNextcloud(): void {
-		$class = new ReflectionClass(PersonalSettingsController::class);
+	/**
+	 * @param class-string $controller
+	 */
+	#[TestWith([PersonalSettingsController::class])]
+	#[TestWith([SearchStateController::class])]
+	public function testTheRouteOptsOutOfNoOtherCheckOfNextcloud(string $controller): void {
+		$class = new ReflectionClass($controller);
 		$annotation = '/@(' . implode('|', array_map(
 			static fn (string $attribute): string => substr($attribute, strrpos($attribute, '\\') + 1),
 			[NoAdminRequired::class, ...self::OPT_OUTS],
 		)) . ')\b/i';
 
 		self::assertSame([], $class->getAttributes(NoAdminRequired::class), 'The class opts every route out of the check of the administrator.');
-		foreach ([$class, ...$this->actions()] as $element) {
+		foreach ([$class, ...$this->actions($controller)] as $element) {
 			$found = array_intersect(
 				array_map(static fn (ReflectionAttribute $attribute): string => $attribute->getName(), $element->getAttributes()),
 				self::OPT_OUTS,
@@ -91,12 +139,13 @@ final class PersonalSettingsControllerRoutesTest extends TestCase {
 	}
 
 	/**
+	 * @param class-string $controller
 	 * @return list<ReflectionMethod>
 	 */
-	private function actions(): array {
+	private function actions(string $controller): array {
 		return array_values(array_filter(
-			(new ReflectionClass(PersonalSettingsController::class))->getMethods(ReflectionMethod::IS_PUBLIC),
-			static fn (ReflectionMethod $method): bool => $method->getDeclaringClass()->getName() === PersonalSettingsController::class
+			(new ReflectionClass($controller))->getMethods(ReflectionMethod::IS_PUBLIC),
+			static fn (ReflectionMethod $method): bool => $method->getDeclaringClass()->getName() === $controller
 				&& !$method->isConstructor(),
 		));
 	}

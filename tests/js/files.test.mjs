@@ -130,6 +130,7 @@ function load({ answers = [], files } = {}) {
 		OC: {
 			requestToken: 'request-token',
 			linkToOCS: (service, version) => `https://cloud.example.test/ocs/v${version}.php/${service}/`,
+			generateUrl: (path) => `/index.php${path}`,
 		},
 		location: { href: 'https://cloud.example.test/index.php/apps/files/files' },
 		t: english,
@@ -216,7 +217,7 @@ test('offers itself for a single file with the marker of a document, outside the
 })
 
 test('asks the search provider of the app for the documents similar to the last marker', async function() {
-	const page = load({ answers: [results([])] })
+	const page = load({ answers: [results([entry(1)])] })
 
 	const dialog = await run(page, { type: 'file', basename: 'Scan [P7] [P12].pdf' })
 
@@ -266,6 +267,16 @@ test('shows the results with their previews and links, and only links of the web
 })
 
 test('says when Paperless finds no similar document with a file that the user can open', async function() {
+	const page = load({ answers: [results([]), json({ fails: false })] })
+	assert.deepEqual(shown(await run(page)), {
+		results: [],
+		status: 'Paperless found no similar document with a file that you can open.',
+		kind: 'empty',
+		more: 'hidden',
+	})
+	assert.equal(page.requests[1].url, '/index.php/apps/paperless_unified_search/search/state')
+	assert.deepEqual(page.requests[1].headers, { Accept: 'application/json', requesttoken: 'request-token' })
+
 	const dialog = await run(load({ answers: [results([entry(3, { resourceUrl: 'data:text/html,x' })])] }))
 
 	assert.deepEqual(shown(dialog), {
@@ -274,6 +285,27 @@ test('says when Paperless finds no similar document with a file that the user ca
 		kind: 'empty',
 		more: 'hidden',
 	})
+})
+
+test('says when the search in Paperless fails, which its empty page does not tell, and can try again', async function() {
+	const page = load({ answers: [results([]), json({ fails: true }), results([entry(1)])] })
+	const dialog = await run(page)
+	assert.deepEqual(shown(dialog), {
+		results: [],
+		status: 'The search in Paperless doesn\'t work right now. Try again in a moment.',
+		kind: 'error',
+		more: 'shown',
+	})
+
+	await dialog.find('paperless-unified-search-similar__more').listeners.click()
+	assert.equal(page.requests[2].url, page.requests[0].url)
+	assert.equal(shown(dialog).results.length, 1)
+})
+
+test('counts an empty page as nothing found when Nextcloud does not say whether the search fails', async function() {
+	for (const answer of [new TypeError('Failed to fetch'), json({}, 500), new Response('<!DOCTYPE html>', { status: 200 })]) {
+		assert.equal(shown(await run(load({ answers: [results([]), answer] }))).kind, 'empty')
+	}
 })
 
 test('shows more after a full page, from its cursor, with the focus on the first new result', async function() {

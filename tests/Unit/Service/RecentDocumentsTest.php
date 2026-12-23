@@ -11,6 +11,7 @@ namespace OCA\PaperlessUnifiedSearch\Tests\Unit\Service;
 
 use Closure;
 use OCA\PaperlessUnifiedSearch\AppInfo\AppConstants;
+use OCA\PaperlessUnifiedSearch\Exception\PaperlessQueryRejected;
 use OCA\PaperlessUnifiedSearch\Service\RecentDocuments;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Accounts;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\AppServices;
@@ -233,7 +234,7 @@ final class RecentDocumentsTest extends TestCase {
 		$logger = $this->createMock(LoggerInterface::class);
 		$logger->expects(self::once())
 			->method('warning')
-			->with('Paperless sent the dashboard no newest documents ({error})', [
+			->with('Paperless sent the dashboard no documents ({error})', [
 				'app' => AppConstants::APP_ID,
 				'error' => $error,
 			]);
@@ -315,6 +316,48 @@ final class RecentDocumentsTest extends TestCase {
 	/**
 	 * The key of a list in the cache, of the server and the token of the settings.
 	 */
+	/**
+	 * The documents of a search are kept for a minute for every user with the same search and
+	 * the same tags, apart from those of any other, and from the newest documents.
+	 */
+	public function testTheDocumentsOfASearchAreKeptApart(): void {
+		$recent = $this->recent($this->paperless(
+			$this->documents([['id' => 1]]),
+			$this->documents([['id' => 2]]),
+			$this->documents([['id' => 3]]),
+			$this->documents([['id' => 4]]),
+			$this->documents([['id' => 5]]),
+		));
+
+		foreach ([1, 2] as $time) {
+			self::assertSame([['id' => 1]], $recent->findBySearch('tag:unpaid', null)['documents'] ?? null, (string)$time);
+			self::assertSame([['id' => 2]], $recent->findBySearch('tag:unpaid', [8])['documents'] ?? null);
+			self::assertSame([['id' => 3]], $recent->findBySearch('tag:unpaid', null, 2)['documents'] ?? null);
+			self::assertSame([['id' => 4]], $recent->findBySearch('tax', null)['documents'] ?? null);
+			self::assertSame([['id' => 5]], $recent->find()['documents'] ?? null);
+		}
+		self::assertSame(['tag:unpaid', 'tag:unpaid', 'tag:unpaid', 'tax', null], array_map(static fn (array $request): ?string => $request[1]['query']['query'] ?? null, $this->requests));
+		self::assertSame('8', $this->requests[1][1]['query']['tags__id__in']);
+	}
+
+	/**
+	 * A term that Paperless can't read is no failure of Paperless: the list doesn't rest, so
+	 * that the user's next try asks at once, and the log stays quiet.
+	 */
+	public function testARefusedSearchDoesNotRest(): void {
+		$logger = $this->createMock(LoggerInterface::class);
+		$logger->expects(self::never())->method('warning');
+		$recent = $this->recent($this->paperless($this->answer(400, '{"query":["Invalid"]}'), $this->documents([['id' => 1]])), $logger);
+
+		try {
+			$recent->findBySearch('created:[2026 to', null);
+			self::fail('Paperless refused no search.');
+		} catch (PaperlessQueryRejected $rejection) {
+			self::assertSame(400, $rejection->status);
+		}
+		self::assertSame([['id' => 1]], $recent->findBySearch('created:[2026 to', null)['documents'] ?? null);
+	}
+
 	private static function list(string $variant): string {
 		return hash('sha256', 'https://paperless.example.com TEST_VALUE ' . $variant);
 	}

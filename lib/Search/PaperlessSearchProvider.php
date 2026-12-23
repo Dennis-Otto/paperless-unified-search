@@ -9,15 +9,14 @@ declare(strict_types=1);
 
 namespace OCA\PaperlessUnifiedSearch\Search;
 
-use DateTime;
 use DateTimeImmutable;
 use DateTimeInterface;
-use DateTimeZone;
 use OCA\PaperlessUnifiedSearch\AppInfo\AppConstants;
 use OCA\PaperlessUnifiedSearch\Exception\PaperlessQueryRejected;
 use OCA\PaperlessUnifiedSearch\Model\SearchEvent;
 use OCA\PaperlessUnifiedSearch\Service\AlwaysSearch;
 use OCA\PaperlessUnifiedSearch\Service\ConfigService;
+use OCA\PaperlessUnifiedSearch\Service\CreatedDate;
 use OCA\PaperlessUnifiedSearch\Service\DocumentOwners;
 use OCA\PaperlessUnifiedSearch\Service\FilePictures;
 use OCA\PaperlessUnifiedSearch\Service\NextcloudFileLocator;
@@ -51,14 +50,14 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 	public const ID = AppConstants::APP_ID . '_documents';
 
 	/** The pages of Paperless that a search asks for at most to fill its results. */
-	private const PAGE_BUDGET = 4;
+	public const PAGE_BUDGET = 4;
 
 	/**
 	 * The pages of Paperless that a search asks for at most while it has found no result
 	 * yet, 500 hits: a user who can open only a small part of a large archive still finds
 	 * their documents behind the first 100 hits of others (decision 0017).
 	 */
-	private const EMPTY_PAGE_BUDGET = 20;
+	public const EMPTY_PAGE_BUDGET = 20;
 
 	/** After this many milliseconds, a search asks Paperless for no further page. */
 	private const TIME_BUDGET_MS = 3000;
@@ -74,12 +73,6 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 
 	/** The most characters of the excerpt of a document. */
 	private const EXCERPT_LENGTH = 180;
-
-	/**
-	 * A date as Paperless sends it: the day, and a time with it from API versions before
-	 * 9 and from Paperless-ngx 1, such as 2026-08-12T00:00:00+02:00.
-	 */
-	private const CREATED_PATTERN = '/^(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/';
 
 	/** @psalm-suppress PossiblyUnusedMethod */
 	public function __construct(
@@ -540,11 +533,8 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 	 * @param array<string, array<int, string>> $names
 	 */
 	private function getSubline(array $document, File $file, array $names): string {
-		$facts = [];
-		if (isset($document['created']) && is_string($document['created']) && $document['created'] !== '') {
-			$facts[] = $this->formatDate($document['created']);
-		}
-		array_push($facts, ...PaperlessNames::shownOf($document, $names));
+		$date = CreatedDate::of($document, $this->dateTimeFormatter);
+		$facts = [...($date === '' ? [] : [$date]), ...PaperlessNames::shownOf($document, $names)];
 
 		$text = $this->getExcerpt($document);
 		if ($text === '') {
@@ -554,27 +544,6 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 		$subline = $facts === [] ? $text : implode(' · ', $facts) . ' — ' . $text;
 
 		return PlainText::withoutMarkup($subline);
-	}
-
-	/**
-	 * The date of a document in the language of the user, such as Aug 12, 2026 in
-	 * English and 12.08.2026 in German. It is the day that Paperless names, in no other
-	 * timezone: with a time, Paperless names the day in its own timezone, which the time
-	 * would shift into the one of the user. Any other text stays as it is.
-	 */
-	private function formatDate(string $created): string {
-		if (preg_match(self::CREATED_PATTERN, $created, $match) !== 1) {
-			return $created;
-		}
-
-		$utc = new DateTimeZone('UTC');
-		$day = DateTime::createFromFormat('!Y-m-d', $match[1], $utc);
-		// No such day, as 2026-02-30, which PHP would turn into March 2.
-		if ($day === false || $day->format('Y-m-d') !== $match[1]) {
-			return $created;
-		}
-
-		return $this->dateTimeFormatter->formatDate($day, 'medium', $utc);
 	}
 
 	/**

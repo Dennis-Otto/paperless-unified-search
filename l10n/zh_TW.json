@@ -220,7 +220,26 @@
 		"Show more": "顯示更多",
 		"Try again": "重試",
 		"Looking for similar documents…": "正在尋找相似文件…",
-		"Paperless found no similar document with a file that you can open.": "Paperless 沒有找到含有您可以開啟之檔案的相似文件。"
+		"Paperless found no similar document with a file that you can open.": "Paperless 沒有找到含有您可以開啟之檔案的相似文件。",
+		"The account of the API token finds no document %s in Paperless, so it shows to nobody: it was deleted there, or belongs to a user of Paperless who doesn't let that account view it.": "API 權杖的帳號在 Paperless 中找不到文件 %s，因此不會向任何人顯示：該文件已在 Paperless 中被刪除，或屬於某位未允許該帳號檢視的 Paperless 使用者。",
+		"My Paperless search": "我的 Paperless 搜尋",
+		"Choose a search": "選擇搜尋",
+		"Change the search": "變更搜尋",
+		"Choose a search in the syntax of Paperless, such as tag:unpaid, and the documents that it finds show here.": "請選擇一個使用 Paperless 語法的搜尋，例如 tag:未付款，它找到的文件將顯示在此處。",
+		"Paperless can't read your search.": "Paperless 無法解析您的搜尋。",
+		"Nextcloud could not read the files of the documents that your search finds.": "Nextcloud 無法讀取您的搜尋所找到文件的檔案。",
+		"Your search finds no document that you can open.": "您的搜尋沒有找到您可以開啟的文件。",
+		"My Paperless search on the dashboard": "儀表板上的我的 Paperless 搜尋",
+		"A list on your dashboard with the documents that a search of yours finds and that you can open, the latest first, such as your unpaid bills. Save the search here, then add the list to your dashboard with “Customize”.": "儀表板上的一份清單，顯示您的某個搜尋所找到且您可以開啟的文件，最新的排在最前，例如您的未付帳單。請先在此處儲存搜尋，再透過「自訂」將清單加入儀表板。",
+		"Your dashboard sends the search to the Paperless server of this Nextcloud whenever it shows the list, without the switch “Search connected services”.": "每當儀表板顯示清單時，都會將搜尋傳送到此 Nextcloud 的 Paperless 伺服器，無須開啟「搜尋已連結的服務」開關。",
+		"Search in the syntax of Paperless": "使用 Paperless 語法的搜尋",
+		"Title of the list": "清單標題",
+		"The same goes for a search of their own whose documents their dashboard lists.": "使用者在儀表板上列出其文件的自有搜尋，也同樣受此選項控制。",
+		"To ask about one document alone, enter the marker in the name of its file, such as [P123].": "若只想查詢某一份文件，請輸入其檔案名稱中的標記，例如 [P123]。",
+		"The search in Paperless doesn't work right now. Try again in a moment.": "目前無法在 Paperless 中搜尋。請稍後重試。",
+		"Saved. Your dashboard shows the list once you add it there with “Customize”.": "已儲存。在儀表板上透過「自訂」加入清單後，它就會顯示。",
+		"Saved. Your dashboard lists no search of yours.": "已儲存。您的儀表板不會列出任何搜尋。",
+		"Saved, but Paperless could not check your search. A search that Paperless can't read finds no documents.": "已儲存，但 Paperless 無法檢查您的搜尋。Paperless 無法解析的搜尋不會找到任何文件。"
 	},
 	"pluralForm": "nplurals=1; plural=0;"
 }

@@ -65,11 +65,11 @@ EXCERPTS = {"highlights", "note_highlights"}
 UNCOMPARED = "settings."
 
 # The fields of a document that the app asks for, by what it reads them for: a search, the
-# dashboard, the owners and the tags, the new documents of the notifications, the ones that
+# newest documents of the dashboard and those of a user's own search there, the owners and the tags, the new documents of the notifications, the ones that
 # a saved search finds, and the names that the account of the token may not see. By the
 # names of their constants in lib/Service/PaperlessApiService.php, from which
 # paperless-contract.sh reads them.
-FIELDS = ("SEARCH_FIELDS", "RECENT_FIELDS", "OWNER_FIELDS", "NEW_FIELDS", "MATCH_FIELDS", "NAMES_CHECK_FIELDS")
+FIELDS = ("SEARCH_FIELDS", "RECENT_FIELDS", "LISTED_FIELDS", "OWNER_FIELDS", "NEW_FIELDS", "MATCH_FIELDS", "NAMES_CHECK_FIELDS")
 
 # What the mock answers for the tests alone, without a Paperless behind it.
 OWN_PATHS = {"/health"}
@@ -82,6 +82,7 @@ KNOWN = {
         "header X-Api-Version": "the mock names the newest version of the API of Paperless-ngx 3",
         "results[].__search_hit__.highlights, its markup": 'Paperless-ngx 2 marks a term with `<span class="match term0">`, Paperless-ngx 3 with `<b>`',
         "results[].__search_hit__.highlights, its entities": "Paperless-ngx 2 leaves quotes as they are, Paperless-ngx 3 writes them as entities",
+        "results[].__search_hit__.score": "Paperless-ngx 2 scores no document of a search that it orders by a field, as for a user's own search on the dashboard; the app reads no score",
         "display_count": "only Paperless-ngx 3 counts the tags in the tree of tags",
     },
 }
@@ -204,6 +205,7 @@ def requests_of_the_app(fields):
     search = {"page": 1, "page_size": 25, "fields": fields["SEARCH_FIELDS"]}
     pages = {"query": "{several}", "page_size": 1, "fields": fields["SEARCH_FIELDS"]}
     recent_fields, owner_fields = fields["RECENT_FIELDS"], fields["OWNER_FIELDS"]
+    listed = {"ordering": "-created", "fields": fields["LISTED_FIELDS"]}
     newest_ids = {"ordering": "-id", "page": 1, "page_size": 100, "fields": fields["NEW_FIELDS"]}
     within = {"created__date__gte": "2000-01-01", "created__date__lte": "2100-12-31"}
     return [
@@ -233,6 +235,15 @@ def requests_of_the_app(fields):
         # As the dashboard asks for a page further, and for the newest documents of an owner.
         Ask("The newest documents, a page further", DOCUMENTS, {"ordering": "-added", "page": 2, "page_size": 1, "fields": recent_fields}),
         Ask("The newest documents of an owner", DOCUMENTS, {"ordering": "-added", "page": 1, "page_size": 25, "fields": recent_fields, "owner__id__in": UNKNOWN_ID}),
+        # As the dashboard asks for the documents of a user's own search, the latest first, a
+        # page further, and among the documents with a tag that Paperless Sync lets the user see.
+        Ask("The documents of a search on the dashboard", DOCUMENTS, {"query": "{several}", "page": 1, "page_size": 25, **listed}),
+        Ask("The documents of a search on the dashboard, a page further", DOCUMENTS, {"query": "{several}", "page": 2, "page_size": 1, **listed}),
+        Ask("The documents of a search on the dashboard with a tag", DOCUMENTS, {"query": "{several}", "page": 1, "page_size": 25, "tags__id__in": f"{{tag}},{UNKNOWN_ID}", **listed}),
+        # As a term such as [P412] asks for that document alone, and for one that is none.
+        Ask("The document of a marker", DOCUMENTS, {"id__in": "{document}", **search}),
+        Ask("The document of a marker within dates", DOCUMENTS, {"id__in": "{document}", **within, **search}),
+        Ask("No document of a marker", DOCUMENTS, {"id__in": UNKNOWN_ID, **search}),
         # As findDocumentOwners() asks for the owners of every document for occ check.
         Ask("The owners of the documents", DOCUMENTS, {"ordering": "id", "page": 1, "page_size": 1000, "fields": owner_fields}),
         # As the test of the connection looks for names that the account may not see.
@@ -264,6 +275,8 @@ def requests_of_the_app(fields):
         Ask("A hidden document of a term like:", DOCUMENTS, {"id__in": "{hidden}", "page": 1, "page_size": 1, "fields": owner_fields}, token="stranger"),
         Ask("Documents similar to one", DOCUMENTS, {"more_like_id": "{document}", **search}),
         Ask("Documents similar to one within dates", DOCUMENTS, {"more_like_id": "{document}", **within, **search}),
+        # As the dashboard lists them for a user's own search such as like:412.
+        Ask("Documents similar to one on the dashboard", DOCUMENTS, {"more_like_id": "{document}", "page": 1, "page_size": 25, "fields": fields["LISTED_FIELDS"]}),
         Ask("Documents similar to an unknown one", DOCUMENTS, {"more_like_id": UNKNOWN_ID, **search}),
         Ask("Documents similar to a hidden one", DOCUMENTS, {"more_like_id": "{hidden}", **search}, token="stranger"),
         # Paperless-ngx 2 answers this with an empty list; the app asks for one or the other.
