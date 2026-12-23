@@ -357,6 +357,13 @@ phase "Set up Nextcloud and the app"
 # run-all.sh tests three versions at once. So occ does only what needs it, and the rest
 # comes from the web server, which runs anyway. Nextcloud keeps its protection against
 # addresses of the local network: the app reaches the mock only through its own switch.
+# Nearly every request of these tests signs in with a password, and Nextcloud checks each with
+# Argon2id, which is slow on purpose: about half the time of the CPU that a search takes. The
+# passwords of the tests are no secret, so their hashes take the least that PHP allows.
+"${DOCKER_BIN}" exec --interactive --user www-data "${NEXTCLOUD}" sh -c 'cat > config/hashing.config.php' <<'PHP'
+<?php
+$CONFIG = ['hashingMemoryCost' => 8, 'hashingTimeCost' => 1];
+PHP
 if ! curl --silent "${BASE_URL}/status.php" | grep --fixed-strings '"installed":true' >/dev/null; then
 	occ maintenance:install \
 		"${database_options[@]}" \
