@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.11.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.10.0...v1.11.0) (2026-12-23)
+
+
+### Features
+
+* list the documents of a search of your own on the dashboard, and ask about one document alone ([#626](https://github.com/Dennis-Otto/paperless-unified-search/issues/626)) ([352e885](https://github.com/Dennis-Otto/paperless-unified-search/commit/352e88582be460a20e85a306f8e4f772a342c1af))
+
 ## [1.10.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.9.0...v1.10.0) (2026-12-22)
 
 ### Features
