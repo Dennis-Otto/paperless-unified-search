@@ -83,7 +83,7 @@ The passwords are in `demo/.env`, and the script prints them at its end.
 
 ## Check who finds what with Paperless Sync
 
-Who sees which document follows settings that Paperless Sync stores and this app reads: the [tags that a user may see](../docs/decisions/0015-show-a-user-with-tags-only-the-documents-with-one-of-them.md), the [copies](../docs/decisions/0644-show-a-user-with-a-saved-view-the-copies-that-paperless-sync-gave-them.md) that a user with a saved view gets, and the [archives of each owner](../docs/decisions/0013-trust-the-files-of-each-owner.md). One more run of the script checks them with the real release of Paperless Sync that the demo installs:
+Who sees which document follows settings that Paperless Sync stores and this app reads: the [tags that a user may see](../docs/decisions/0015-show-a-user-with-tags-only-the-documents-with-one-of-them.md), the [copies](../docs/decisions/0646-show-a-user-with-a-saved-view-the-copies-that-paperless-sync-gave-them.md) that a user with a saved view gets, and the [archives of each owner](../docs/decisions/0013-trust-the-files-of-each-owner.md). One more run of the script checks them with the real release of Paperless Sync that the demo installs:
 
 ```sh
 bash demo/seed.sh --check-access
