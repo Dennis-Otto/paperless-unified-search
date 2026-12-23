@@ -277,21 +277,32 @@ Sonst nennt sie das Paperless, mit dem die App verbunden ist, mit der Version se
 
 Die Seite der Einstellungen speichert über fünf Routen der App und liest über drei weitere, die nur Administratoren aufrufen dürfen, jede mit dem CSRF-Token von Nextcloud, und die persönlichen Einstellungen über drei weitere, die jeder angemeldete Benutzer aufrufen darf, wie auch die, die sagt, ob Suchen fehlschlagen, und die des Tabs in der Seitenleiste von Dateien. Ein Skript ruft die acht mit der Anmeldung eines Administrators auf und die anderen mit der Anmeldung des Benutzers, dessen Wahl sie speichern, jede mit dem Header `OCS-APIRequest: true`, wie es die End-to-End-Tests tun; `/index.php` steht vor `/apps`, wo Nextcloud ohne Pretty URLs läuft.
 
-| Route | Tut |
-| --- | --- |
-| `POST /apps/paperless_unified_search/settings` | Testet die Verbindung und speichert, mit den Parametern `url`, `token`, `archiveOwner`, `allowLocal`, `alwaysSearch`, `personalAlwaysSearch`, `newDocumentAlerts`, `documentTab`, `documentTabComplete`, `publicUrl` und `linkGroup`; fragt nach dem Passwort |
-| `POST /apps/paperless_unified_search/settings/account` | **Suchkonto anlegen und speichern**, mit den Parametern oben und statt `token` mit `superuserToken`, das es weder speichert noch protokolliert, und `viewNew` und `viewExisting`, beide an, solange nicht `false`; fragt nach dem Passwort |
-| `DELETE /apps/paperless_unified_search/settings` | **Verbindung trennen**: löscht die Einstellungen, das Token und den Verlauf; fragt nach dem Passwort |
-| `DELETE /apps/paperless_unified_search/settings/diagnostics` | **Verlauf leeren** |
-| `GET /apps/paperless_unified_search/settings/state` | **Auf einen Blick**: testet die Verbindung mit den gespeicherten Einstellungen, wie `occ paperless_unified_search:test`, und antwortet unter `state` für `connection`, `archive` und `searches` mit einem `level`, `ok`, `warning`, `error` oder `todo`, und einem `text` in der Sprache des Administrators, und unter `shares`, wie das Archiv-Konto seine Dateien teilt |
-| `GET /apps/paperless_unified_search/settings/users` | Bis zu zehn Konten, deren ID oder Name den Parameter `search` enthält, jedes mit `id` und `name`, für die Felder, die ein Konto verlangen |
-| `GET /apps/paperless_unified_search/settings/groups` | Dasselbe für die Gruppen, für **Gruppe, die den Link im Tab bekommt** |
-| `POST /apps/paperless_unified_search/settings/try` | **Suche ausprobieren**: sucht mit dem Parameter `term` als das Konto `user` und sagt für jedes Dokument, ob es angezeigt wird und warum nicht, nur mit seiner ID, seinem Titel und seinen Tags; für die Kennung eines Dokuments wie `[P412]` nur für dieses; für einen Begriff wie `like:412`, dessen Dokument 412 dem Konto nicht angezeigt wird, kein Dokument, und dieses mit seinem Grund in `hiddenSource`; das Protokoll hält fest, welcher Administrator als wer gesucht hat, ohne den Begriff |
-| `POST /apps/paperless_unified_search/personal` | **Meine Paperless-Dokumente immer durchsuchen** des angemeldeten Benutzers, mit dem Parameter `alwaysSearch`; antwortet `{"alwaysSearch": true}` oder `false`, und HTTP 403 mit dem Code `not_allowed`, solange die Administratoren Benutzer nicht wählen lassen |
-| `POST /apps/paperless_unified_search/personal/dashboard` | **Meine Paperless-Suche auf dem Dashboard** des angemeldeten Benutzers, mit den Parametern `term`, leer für keine, und `title`; antwortet mit beiden, wie der Server sie behält, und `checked`, das `false` ist, wenn Paperless nicht geantwortet hat, ob es eine neue Suche lesen kann |
-| `POST /apps/paperless_unified_search/personal/alerts` | **Benachrichtige mich über neue Dokumente** des angemeldeten Benutzers, mit den Parametern `everyDocument` und `terms`, einer Liste; antwortet mit der Wahl, wie der Server sie behält, und `checked`, das `false` ist, wenn Paperless nicht geantwortet hat, ob es jede neue Suche lesen kann |
-| `GET /apps/paperless_unified_search/search/state` | Ob Suchen gerade fehlschlagen, `{"fails": true}` oder `false`, was eine leere Seite mit Treffern nicht verrät; der Dialog von **Ähnliche Dokumente in Paperless finden** fragt sie |
-| `GET /apps/paperless_unified_search/files/{fileId}/document` | Was der Tab in der Seitenleiste von Dateien dem angemeldeten Benutzer über die Datei mit dieser ID sagt: `state`, das `document` ist, mit dem `document`, bei einer Datei, die für eines steht, `away`, solange Paperless nicht antwortet, und `none` bei jeder anderen Datei, aus welchem Grund auch immer |
+- `POST /apps/paperless_unified_search/settings`
+    - Testet die Verbindung und speichert, mit den Parametern `url`, `token`, `archiveOwner`, `allowLocal`, `alwaysSearch`, `personalAlwaysSearch`, `newDocumentAlerts`, `documentTab`, `documentTabComplete`, `publicUrl` und `linkGroup`; fragt nach dem Passwort.
+- `POST /apps/paperless_unified_search/settings/account`
+    - **Suchkonto anlegen und speichern**, mit den Parametern oben und statt `token` mit `superuserToken`, das es weder speichert noch protokolliert, und `viewNew` und `viewExisting`, beide an, solange nicht `false`; fragt nach dem Passwort.
+- `DELETE /apps/paperless_unified_search/settings`
+    - **Verbindung trennen**: löscht die Einstellungen, das Token und den Verlauf; fragt nach dem Passwort.
+- `DELETE /apps/paperless_unified_search/settings/diagnostics`
+    - **Verlauf leeren**.
+- `GET /apps/paperless_unified_search/settings/state`
+    - **Auf einen Blick**: testet die Verbindung mit den gespeicherten Einstellungen, wie `occ paperless_unified_search:test`, und antwortet unter `state` für `connection`, `archive` und `searches` mit einem `level`, `ok`, `warning`, `error` oder `todo`, und einem `text` in der Sprache des Administrators, und unter `shares`, wie das Archiv-Konto seine Dateien teilt.
+- `GET /apps/paperless_unified_search/settings/users`
+    - Bis zu zehn Konten, deren ID oder Name den Parameter `search` enthält, jedes mit `id` und `name`, für die Felder, die ein Konto verlangen.
+- `GET /apps/paperless_unified_search/settings/groups`
+    - Dasselbe für die Gruppen, für **Gruppe, die den Link im Tab bekommt**.
+- `POST /apps/paperless_unified_search/settings/try`
+    - **Suche ausprobieren**: sucht mit dem Parameter `term` als das Konto `user` und sagt für jedes Dokument, ob es angezeigt wird und warum nicht, nur mit seiner ID, seinem Titel und seinen Tags; für die Kennung eines Dokuments wie `[P412]` nur für dieses; für einen Begriff wie `like:412`, dessen Dokument 412 dem Konto nicht angezeigt wird, kein Dokument, und dieses mit seinem Grund in `hiddenSource`; das Protokoll hält fest, welcher Administrator als wer gesucht hat, ohne den Begriff.
+- `POST /apps/paperless_unified_search/personal`
+    - **Meine Paperless-Dokumente immer durchsuchen** des angemeldeten Benutzers, mit dem Parameter `alwaysSearch`; antwortet `{"alwaysSearch": true}` oder `false`, und HTTP 403 mit dem Code `not_allowed`, solange die Administratoren Benutzer nicht wählen lassen.
+- `POST /apps/paperless_unified_search/personal/dashboard`
+    - **Meine Paperless-Suche auf dem Dashboard** des angemeldeten Benutzers, mit den Parametern `term`, leer für keine, und `title`; antwortet mit beiden, wie der Server sie behält, und `checked`, das `false` ist, wenn Paperless nicht geantwortet hat, ob es eine neue Suche lesen kann.
+- `POST /apps/paperless_unified_search/personal/alerts`
+    - **Benachrichtige mich über neue Dokumente** des angemeldeten Benutzers, mit den Parametern `everyDocument` und `terms`, einer Liste; antwortet mit der Wahl, wie der Server sie behält, und `checked`, das `false` ist, wenn Paperless nicht geantwortet hat, ob es jede neue Suche lesen kann.
+- `GET /apps/paperless_unified_search/search/state`
+    - Ob Suchen gerade fehlschlagen, `{"fails": true}` oder `false`, was eine leere Seite mit Treffern nicht verrät; der Dialog von **Ähnliche Dokumente in Paperless finden** fragt sie.
+- `GET /apps/paperless_unified_search/files/{fileId}/document`
+    - Was der Tab in der Seitenleiste von Dateien dem angemeldeten Benutzer über die Datei mit dieser ID sagt: `state`, das `document` ist, mit dem `document`, bei einer Datei, die für eines steht, `away`, solange Paperless nicht antwortet, und `none` bei jeder anderen Datei, aus welchem Grund auch immer.
 
 ```sh
 curl -u admin -H 'OCS-APIRequest: true' -H 'Accept: application/json' \
@@ -443,25 +454,40 @@ Jede Anfrage an Paperless kommt vom Nextcloud-Server. Jede ist ein `GET`, das in
 
 ## Datenflüsse
 
-| Von | An | Was | Wann |
-| --- | --- | --- | --- |
-| Der Browser oder eine App des Benutzers | Nextcloud | Der Suchbegriff | Immer, wenn der Benutzer sucht |
-| Nextcloud | Paperless | Der Begriff, die Seite und die Felder, mit denen zu antworten ist, und das API-Token | Mit eingeschaltetem **Verbundene Dienste durchsuchen**, nach der Wahl von **Paperless-Dokumente** im Smart Picker, über die API, bei jeder Suche eines Benutzers, der **Meine Paperless-Dokumente immer durchsuchen** gewählt hat, oder bei jeder Suche, wenn ein Administrator Paperless vertraut |
-| Paperless | Nextcloud | Von jedem Dokument, das das Konto des Tokens ansehen darf: seine ID, sein Titel, sein Datum, die IDs seines Korrespondenten, seines Typs und seiner Tags und der Ausschnitt um den Begriff; die Versionen von Paperless und seiner API | In jeder Antwort |
-| Nextcloud | Paperless | Die Anfrage danach, was das Konto des Tokens darf, und nach den IDs und Namen der Korrespondenten, Typen und Tags seiner neuesten Dokumente, mit dem API-Token | Bei jedem Test der Verbindung: **Verbindung testen und speichern**, `occ paperless_unified_search:setup`, `test` und `check` |
-| Paperless | Nextcloud | Der Benutzer des Tokens mit seiner ID und seinem Namen, ob er ein Superuser oder Staff ist, seine Gruppen, seine Berechtigungen und die seiner Gruppen und die Einstellungen der Weboberfläche von Paperless für ihn; die App behält nur die Warnungen, die daraus folgen, ob er ein Superuser oder Staff ist, und aus seinen Berechtigungen | In jeder Antwort an ein Konto, das seine UI-Einstellungen ansehen darf |
-| Nextcloud | Paperless | Der Benutzer, die Berechtigungen und der Workflow des Suchkontos, mit dem API-Token eines Superusers | Einmal, mit **Suchkonto anlegen und speichern** oder `occ paperless_unified_search:setup --create-account` |
-| Nextcloud | Der Browser oder eine App des Benutzers | Von jedem Dokument, dessen Datei der Benutzer öffnen kann: sein Titel, sein Datum, die Namen seines Korrespondenten, seines Typs und bis zu zwei seiner Tags und sein Ausschnitt und der Link, die ID und der Pfad seiner Datei | In jeder Antwort |
-| Nextcloud | Paperless | Die Anfrage nach dem Dokument einer Datei und nach den Namen, den Farben seiner Tags und seinen Zusatzfeldern, wenn die Administratoren den Tab sie zeigen lassen, mit dem API-Token | Wenn ein Benutzer den Tab **Paperless** in der Seitenleiste einer Datei öffnet, die für ein Dokument stehen kann |
-| Nextcloud | Der Browser des Benutzers | Vom Dokument dieser Datei: seine ID, sein Titel, sein Datum, sein Korrespondent und sein Typ; seine Tags, seine Archiv-Seriennummer und seine Zusatzfelder nur, wenn die Administratoren den Tab sie zeigen lassen, und seine Adresse in Paperless nur für die, die sie gewählt haben | In der Antwort auf diese Anfrage, nur für diesen Benutzer, die kein Cache behalten darf |
-| Nextcloud | Paperless | Die Anfrage nach dem Dokument eines Links und nach den Namen seines Korrespondenten und seines Typs, mit dem API-Token | Wenn Nextcloud nach der Vorschau eines Links zu einem Dokument in Paperless gefragt wird, sobald die Einstellungen dessen Adresse nennen, für einen Leser, der eine Datei öffnen kann, die für das Dokument stehen kann |
-| Nextcloud | Der Browser oder die App des Lesers | Vom Dokument dieses Links: sein Titel, sein Datum, sein Korrespondent und sein Typ und die ID seiner Datei | In der Vorschau, nur für diesen Leser; der Cache von Nextcloud und der Browser behalten sie bis zu einer Stunde, wie die jedes Links |
-| Nextcloud | Paperless | Die Anfrage nach den 25 Dokumenten, die Paperless zuletzt hinzugefügt hat, und nach den nächsten oder denen eines Eigentümers, mit den Feldern, die das Dashboard zeigt, und das API-Token | Höchstens einmal in der Minute, wenn das Dashboard eines Benutzers das Widget zeigt |
-| Paperless | Nextcloud | Von jedem dieser Dokumente, das das Konto des Tokens ansehen darf: seine ID, sein Titel, der Moment, an dem Paperless es hinzugefügt hat, und die IDs seines Korrespondenten, seines Typs und seiner Tags | In jeder Antwort |
-| Nextcloud | Der Browser oder eine App des Benutzers | Von jedem der neuesten Dokumente, dessen Datei der Benutzer öffnen kann: sein Titel, der Tag, an dem Paperless es hinzugefügt hat, sein Korrespondent, sein Typ und bis zu zwei seiner Tags und der Link und die Vorschau seiner Datei | Immer, wenn das Dashboard das Widget zeigt |
-| Nextcloud | Paperless | Die gespeicherten Suchen der Benutzer, die Benachrichtigungen gewählt haben, unter den IDs der neuen Dokumente mit Dateien, und das API-Token | Einmal je unterschiedlicher Suche, wenn ein neues Dokument seine Datei hat, und einmal je neuer Suche, wenn ein Benutzer sie speichert |
-| Paperless | Nextcloud | Die IDs und Titel der Dokumente, die es seit dem letzten Lauf hinzugefügt hat, und die IDs derer, die jede Suche findet | Alle fünf Minuten, solange jemand Benachrichtigungen gewählt hat |
-| Nextcloud | Der Browser oder eine App des Benutzers | Die Anzahl der neuen Dokumente, die der Benutzer gewählt hat und öffnen kann, und von den neuesten drei der Titel, die ID und der Pfad der Datei | Wenn der Client seine Benachrichtigungen abruft |
+- **Der Browser oder eine App des Benutzers → Nextcloud.** Der Suchbegriff.
+    - Wann: immer, wenn der Benutzer sucht.
+- **Nextcloud → Paperless.** Der Begriff, die Seite und die Felder, mit denen zu antworten ist, und das API-Token.
+    - Wann: mit eingeschaltetem **Verbundene Dienste durchsuchen**, nach der Wahl von **Paperless-Dokumente** im Smart Picker, über die API, bei jeder Suche eines Benutzers, der **Meine Paperless-Dokumente immer durchsuchen** gewählt hat, oder bei jeder Suche, wenn ein Administrator Paperless vertraut.
+- **Paperless → Nextcloud.** Von jedem Dokument, das das Konto des Tokens ansehen darf: seine ID, sein Titel, sein Datum, die IDs seines Korrespondenten, seines Typs und seiner Tags und der Ausschnitt um den Begriff; die Versionen von Paperless und seiner API.
+    - Wann: in jeder Antwort.
+- **Nextcloud → Paperless.** Die Anfrage danach, was das Konto des Tokens darf, und nach den IDs und Namen der Korrespondenten, Typen und Tags seiner neuesten Dokumente, mit dem API-Token.
+    - Wann: bei jedem Test der Verbindung: **Verbindung testen und speichern**, `occ paperless_unified_search:setup`, `test` und `check`.
+- **Paperless → Nextcloud.** Der Benutzer des Tokens mit seiner ID und seinem Namen, ob er ein Superuser oder Staff ist, seine Gruppen, seine Berechtigungen und die seiner Gruppen und die Einstellungen der Weboberfläche von Paperless für ihn; die App behält nur die Warnungen, die daraus folgen, ob er ein Superuser oder Staff ist, und aus seinen Berechtigungen.
+    - Wann: in jeder Antwort an ein Konto, das seine UI-Einstellungen ansehen darf.
+- **Nextcloud → Paperless.** Der Benutzer, die Berechtigungen und der Workflow des Suchkontos, mit dem API-Token eines Superusers.
+    - Wann: einmal, mit **Suchkonto anlegen und speichern** oder `occ paperless_unified_search:setup --create-account`.
+- **Nextcloud → Der Browser oder eine App des Benutzers.** Von jedem Dokument, dessen Datei der Benutzer öffnen kann: sein Titel, sein Datum, die Namen seines Korrespondenten, seines Typs und bis zu zwei seiner Tags und sein Ausschnitt und der Link, die ID und der Pfad seiner Datei.
+    - Wann: in jeder Antwort.
+- **Nextcloud → Paperless.** Die Anfrage nach dem Dokument einer Datei und nach den Namen, den Farben seiner Tags und seinen Zusatzfeldern, wenn die Administratoren den Tab sie zeigen lassen, mit dem API-Token.
+    - Wann: wenn ein Benutzer den Tab **Paperless** in der Seitenleiste einer Datei öffnet, die für ein Dokument stehen kann.
+- **Nextcloud → Der Browser des Benutzers.** Vom Dokument dieser Datei: seine ID, sein Titel, sein Datum, sein Korrespondent und sein Typ; seine Tags, seine Archiv-Seriennummer und seine Zusatzfelder nur, wenn die Administratoren den Tab sie zeigen lassen, und seine Adresse in Paperless nur für die, die sie gewählt haben.
+    - Wann: in der Antwort auf diese Anfrage, nur für diesen Benutzer, die kein Cache behalten darf.
+- **Nextcloud → Paperless.** Die Anfrage nach dem Dokument eines Links und nach den Namen seines Korrespondenten und seines Typs, mit dem API-Token.
+    - Wann: wenn Nextcloud nach der Vorschau eines Links zu einem Dokument in Paperless gefragt wird, sobald die Einstellungen dessen Adresse nennen, für einen Leser, der eine Datei öffnen kann, die für das Dokument stehen kann.
+- **Nextcloud → Der Browser oder die App des Lesers.** Vom Dokument dieses Links: sein Titel, sein Datum, sein Korrespondent und sein Typ und die ID seiner Datei.
+    - Wann: in der Vorschau, nur für diesen Leser; der Cache von Nextcloud und der Browser behalten sie bis zu einer Stunde, wie die jedes Links.
+- **Nextcloud → Paperless.** Die Anfrage nach den 25 Dokumenten, die Paperless zuletzt hinzugefügt hat, und nach den nächsten oder denen eines Eigentümers, mit den Feldern, die das Dashboard zeigt, und das API-Token.
+    - Wann: höchstens einmal in der Minute, wenn das Dashboard eines Benutzers das Widget zeigt.
+- **Paperless → Nextcloud.** Von jedem dieser Dokumente, das das Konto des Tokens ansehen darf: seine ID, sein Titel, der Moment, an dem Paperless es hinzugefügt hat, und die IDs seines Korrespondenten, seines Typs und seiner Tags.
+    - Wann: in jeder Antwort.
+- **Nextcloud → Der Browser oder eine App des Benutzers.** Von jedem der neuesten Dokumente, dessen Datei der Benutzer öffnen kann: sein Titel, der Tag, an dem Paperless es hinzugefügt hat, sein Korrespondent, sein Typ und bis zu zwei seiner Tags und der Link und die Vorschau seiner Datei.
+    - Wann: immer, wenn das Dashboard das Widget zeigt.
+- **Nextcloud → Paperless.** Die gespeicherten Suchen der Benutzer, die Benachrichtigungen gewählt haben, unter den IDs der neuen Dokumente mit Dateien, und das API-Token.
+    - Wann: einmal je unterschiedlicher Suche, wenn ein neues Dokument seine Datei hat, und einmal je neuer Suche, wenn ein Benutzer sie speichert.
+- **Paperless → Nextcloud.** Die IDs und Titel der Dokumente, die es seit dem letzten Lauf hinzugefügt hat, und die IDs derer, die jede Suche findet.
+    - Wann: alle fünf Minuten, solange jemand Benachrichtigungen gewählt hat.
+- **Nextcloud → Der Browser oder eine App des Benutzers.** Die Anzahl der neuen Dokumente, die der Benutzer gewählt hat und öffnen kann, und von den neuesten drei der Titel, die ID und der Pfad der Datei.
+    - Wann: wenn der Client seine Benachrichtigungen abruft.
 
 <div class="diagram-wide" markdown tabindex="0" role="region" aria-label="Diagramm des Datenflusses einer Suche">
 

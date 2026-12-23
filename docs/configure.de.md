@@ -155,27 +155,39 @@ Die Einstellungen können das Paperless-Konto der Schritte 1 und 2 selbst anlege
 
 Schlägt der Test fehl, markiert die Seite das Feld, das zu korrigieren ist, mit der Meldung darunter, und führt dich dorthin. Bei einer Adresse im lokalen Netzwerk wählt **Erlauben und noch einmal testen** den Schalter aus Schritt 5 und testet noch einmal. Was du änderst, während der Test läuft, bleibt in seinem Feld, und die Seite sagt, dass es erst das nächste Speichern übernimmt.
 
-**Auf einen Blick.** Oben auf der Seite steht, wie es um die Suche steht, jedes Mal, wenn du sie öffnest, und nach jeder Änderung: ob Paperless gerade antwortet, welche Version es ist und wie viele Dokumente das Konto des Tokens ansehen darf; mit wem das Archiv-Konto seine Dateien teilt und ob eine Freigabe Dokumente verbirgt; und ob Suchen funktionieren. Jede Zeile führt zu ihrem Teil der Seite.
+### Auf einen Blick
 
-**Das gespeicherte Token.** Lass das Token leer, um das gespeicherte zu behalten. Es geht nur an den Paperless-Server, für den es gespeichert wurde: Nennt die URL ein anderes Schema, einen anderen Host oder Port, fragen die Einstellungen erneut nach dem Token; ein anderer Pfad auf demselben Server behält es. Kann Nextcloud das gespeicherte Token nicht mehr entschlüsseln, wie nach einem Umzug oder einer Wiederherstellung mit einem anderen `secret` in der `config.php`, fragen die Einstellungen ebenfalls erneut danach, und bis dahin zeigt die Suche keine Paperless-Dokumente.
+Oben auf der Seite steht, wie es um die Suche steht, jedes Mal, wenn du sie öffnest, und nach jeder Änderung: ob Paperless gerade antwortet, welche Version es ist und wie viele Dokumente das Konto des Tokens ansehen darf; mit wem das Archiv-Konto seine Dateien teilt und ob eine Freigabe Dokumente verbirgt; und ob Suchen funktionieren. Jede Zeile führt zu ihrem Teil der Seite.
 
-**Was sein Konto darf.** Der Test der Verbindung fragt Paperless auch, was das Konto des Tokens darf. Eine Warnung hält das Speichern nie auf; die Einstellungen, `occ paperless_unified_search:check` und die Übersicht der Administrationseinstellungen zeigen sie bis zum nächsten Test:
+### Das gespeicherte Token
+
+Lass das Token leer, um das gespeicherte zu behalten. Es geht nur an den Paperless-Server, für den es gespeichert wurde: Nennt die URL ein anderes Schema, einen anderen Host oder Port, fragen die Einstellungen erneut nach dem Token; ein anderer Pfad auf demselben Server behält es. Kann Nextcloud das gespeicherte Token nicht mehr entschlüsseln, wie nach einem Umzug oder einer Wiederherstellung mit einem anderen `secret` in der `config.php`, fragen die Einstellungen ebenfalls erneut danach, und bis dahin zeigt die Suche keine Paperless-Dokumente.
+
+### Was das Konto des Tokens darf
+
+Der Test der Verbindung fragt Paperless auch, was das Konto des Tokens darf. Eine Warnung hält das Speichern nie auf; die Einstellungen, `occ paperless_unified_search:check` und die Übersicht der Administrationseinstellungen zeigen sie bis zum nächsten Test:
 
 - wenn das Konto ein Superuser oder ein Admin von Paperless ist oder Dokumente hinzufügen, ändern oder löschen darf, denn wer ein solches Token in die Hände bekommt, darf das auch;
 - wenn es keine Korrespondenten, Dokumenttypen, Tags oder Notizen ansehen darf oder nicht die der neuesten Dokumente, die einem anderen Benutzer gehören; sie fehlen den Treffern dann; und wenn es keine Zusatzfelder ansehen darf, solange der Tab in der Seitenleiste von Dateien sie zeigt.
 
 Paperless sagt das nur einem Konto, das seine UI-Einstellungen ansehen darf; bei jedem anderen warnen die Einstellungen vor nichts. Die [Fehlerbehebung](troubleshooting.de.md#warnungen-zum-api-token) sagt, was bei jeder Warnung zu tun ist.
 
-**Wer was findet.** Die Einstellungen gelten für jeden Benutzer, und die Freigaben des Archiv-Kontos entscheiden, wer welches Dokument findet: Teile das Archiv nur lesend mit den Benutzern, die seine Dokumente sehen dürfen. Unter dem Archiv-Konto zeigen die Einstellungen, mit wem es seine Dateien teilt, etwa *Nur lesend geteilt: 1 Benutzer, 2 Gruppen.*, und warnen vor jeder Freigabe, die Änderungen erlaubt: Ihre Empfänger finden die Dokumente darin erst, wenn sie nur lesend ist. Ohne Archiv-Konto zeigt die Suche keine Paperless-Dokumente.
+### Wer was findet
 
-**Fehlen Dokumente,** hilft das Ende der Einstellungen, auch wenn der Hoster das Protokoll von Nextcloud vor Administratoren verbirgt:
+Die Einstellungen gelten für jeden Benutzer, und die Freigaben des Archiv-Kontos entscheiden, wer welches Dokument findet: Teile das Archiv nur lesend mit den Benutzern, die seine Dokumente sehen dürfen. Unter dem Archiv-Konto zeigen die Einstellungen, mit wem es seine Dateien teilt, etwa *Nur lesend geteilt: 1 Benutzer, 2 Gruppen.*, und warnen vor jeder Freigabe, die Änderungen erlaubt: Ihre Empfänger finden die Dokumente darin erst, wenn sie nur lesend ist. Ohne Archiv-Konto zeigt die Suche keine Paperless-Dokumente.
+
+### Wenn Dokumente fehlen
+
+Dann hilft das Ende der Einstellungen, auch wenn der Hoster das Protokoll von Nextcloud vor Administratoren verbirgt:
 
 - **Probleme der Suche** zählt die fehlgeschlagenen Suchen und listet die letzten 20 Probleme, jedes mit seiner Zeit, seinem Schritt, seinem Fehler und dem, was zu tun ist. Die Benutzer sehen keinen Fehler: Eine Suche, die fehlschlägt, zeigt ihnen keine Paperless-Dokumente. Die [Fehlerbehebung](troubleshooting.de.md#probleme-der-suche) erklärt jede Zeile.
 - **Suche ausprobieren** sagt, warum ein Benutzer ein Dokument nicht sieht. Gib einen Begriff und den Benutzer ein, mit der ID, die das Feld zu einem Namen vorschlägt, und es listet die ersten 20 Dokumente, die Paperless für den Begriff einordnet, nur mit ihren Titeln und Tags, und zu jedem, ob es diesem Benutzer angezeigt wird oder warum nicht, etwa *Nicht mit jamie geteilt*, mit dem, was dagegen hilft, unter der Liste. Um nach einem einzelnen Dokument zu fragen, gib statt eines Begriffs die Kennung seiner Datei ein, etwa `[P412]`. [`occ paperless_unified_search:search --explain`](reference.de.md#ein-verborgenes-dokument-erklären) beantwortet dasselbe auf der Befehlszeile.
 
 Nach einer Anfrage, die gar keine Antwort bekommt, zeigen die Suchen der nächsten 30 Sekunden keine Paperless-Dokumente, ohne Paperless zu fragen, damit ein ausgefallenes nicht ganz Nextcloud verlangsamt. Ein Test der Verbindung, den Paperless beantwortet, beendet das sofort.
 
-**Wann Paperless gefragt wird.** Standardmäßig fragt die Suche von Nextcloud im Browser Paperless erst, nachdem der Benutzer **Verbundene Dienste durchsuchen** eingeschaltet hat, und der Smart Picker erst, nachdem der Benutzer darin **Paperless-Dokumente** gewählt hat. Mit **Paperless immer in die globale Suche einbeziehen** geht jeder Suchbegriff jedes Benutzers an Paperless, und der Schalter steuert es nicht mehr; lade Nextcloud nach einer Änderung neu. Solange **Benutzern erlauben, Paperless in alle ihre Suchen einzubeziehen** an ist, kann jeder Benutzer dasselbe für seine eigenen Suchen wählen ([Verwendung](usage.de.md#deine-paperless-dokumente-immer-durchsuchen)).
+### Wann Paperless gefragt wird
+
+Standardmäßig fragt die Suche von Nextcloud im Browser Paperless erst, nachdem der Benutzer **Verbundene Dienste durchsuchen** eingeschaltet hat, und der Smart Picker erst, nachdem der Benutzer darin **Paperless-Dokumente** gewählt hat. Mit **Paperless immer in die globale Suche einbeziehen** geht jeder Suchbegriff jedes Benutzers an Paperless, und der Schalter steuert es nicht mehr; lade Nextcloud nach einer Änderung neu. Solange **Benutzern erlauben, Paperless in alle ihre Suchen einzubeziehen** an ist, kann jeder Benutzer dasselbe für seine eigenen Suchen wählen ([Verwendung](usage.de.md#deine-paperless-dokumente-immer-durchsuchen)).
 
 ### Der Tab in der Seitenleiste von Dateien
 

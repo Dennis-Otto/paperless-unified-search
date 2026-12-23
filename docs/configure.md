@@ -155,27 +155,39 @@ The settings can create the Paperless account of steps 1 and 2 themselves: below
 
 When the test fails, the page marks the field to correct, with the message below it, and leads you there. At an address of the local network, **Allow it and test again** selects the switch of step 5 and tests once more. What you change while the test runs stays in its field, and the page says that the next save has yet to store it.
 
-**At a glance.** The top of the page says how the search stands, each time you open it and after each change: whether Paperless answers now, which version it is and how many documents the account of the token may view; with whom the archive account shares its files, and whether a share hides documents; and whether searches work. Each line leads to the part of the page about it.
+### At a glance
 
-**The stored token.** Leave the token blank to keep the stored one. It goes only to the Paperless server it was saved for: when the URL names another scheme, host or port, the settings ask for the token again; another path on the same server keeps it. When Nextcloud can no longer decrypt the stored token, as after a move or a restore with another `secret` in `config.php`, the settings ask for it again too, and until then the search shows no Paperless documents.
+The top of the page says how the search stands, each time you open it and after each change: whether Paperless answers now, which version it is and how many documents the account of the token may view; with whom the archive account shares its files, and whether a share hides documents; and whether searches work. Each line leads to the part of the page about it.
 
-**What its account may do.** The test of the connection also asks Paperless what the account of the token may do. A warning never stops the save; the settings, `occ paperless_unified_search:check` and the overview of the administration settings show it until the next test:
+### The stored token
+
+Leave the token blank to keep the stored one. It goes only to the Paperless server it was saved for: when the URL names another scheme, host or port, the settings ask for the token again; another path on the same server keeps it. When Nextcloud can no longer decrypt the stored token, as after a move or a restore with another `secret` in `config.php`, the settings ask for it again too, and until then the search shows no Paperless documents.
+
+### What the account of the token may do
+
+The test of the connection also asks Paperless what the account of the token may do. A warning never stops the save; the settings, `occ paperless_unified_search:check` and the overview of the administration settings show it until the next test:
 
 - when the account is a superuser or an admin of Paperless, or may add, change or delete documents, since whoever gets hold of such a token may do the same;
 - when it may not view correspondents, document types, tags or notes, or those of the newest documents that another user owns, which the results then lack, and custom fields while the tab in the sidebar of Files shows them.
 
 Paperless says this only to an account that may view its UI settings; for any other, the settings warn about nothing. [Troubleshooting](troubleshooting.md#warnings-about-the-api-token) says what to do about each warning.
 
-**Who finds what.** The settings hold for every user, and the shares of the archive account decide who finds which document: share the archive read-only with the users who may see its documents. Below the archive account, the settings say with whom it shares its files, such as *Shared read-only: 1 user, 2 groups.*, and warn about each share that allows changes: its recipients don't find the documents in it until it is read-only. Without an archive account, the search shows no Paperless documents.
+### Who finds what
 
-**When documents are missing,** the end of the settings helps, also where the hoster keeps the log of Nextcloud from administrators:
+The settings hold for every user, and the shares of the archive account decide who finds which document: share the archive read-only with the users who may see its documents. Below the archive account, the settings say with whom it shares its files, such as *Shared read-only: 1 user, 2 groups.*, and warn about each share that allows changes: its recipients don't find the documents in it until it is read-only. Without an archive account, the search shows no Paperless documents.
+
+### When documents are missing
+
+The end of the settings helps, also where the hoster keeps the log of Nextcloud from administrators:
 
 - **Search problems** counts the failed searches and lists the latest 20 problems, each with its time, its step, its error and what to do. The users see no error: a search that fails shows them no Paperless documents. [Troubleshooting](troubleshooting.md#search-problems) explains each line.
 - **Try a search** says why a user doesn't see a document. Enter a term and the user, by the ID that the field suggests for a name, and it lists the first 20 documents that Paperless ranks for the term, with their titles and tags alone, and for each whether it shows to that user, or why not, such as *Not shared with jamie*, with what to do about it below the list. To ask about one document alone, enter the marker of its file instead of a term, such as `[P412]`. [`occ paperless_unified_search:search --explain`](reference.md#explain-a-hidden-document) answers the same on the command line.
 
 After a request that gets no answer at all, the searches of the next 30 seconds show no Paperless documents without asking Paperless, so that one that is down doesn't slow down all of Nextcloud. A test of the connection that Paperless answers ends that at once.
 
-**When Paperless is asked.** By default, Nextcloud's search in the browser asks Paperless only after the user enables **Search connected services**, and the smart picker only after the user picks **Paperless documents** in it. With **Always include Paperless in global search**, every search term of every user goes to Paperless, and the switch no longer controls it; reload Nextcloud after a change. While **Let users include Paperless in all their searches** is on, each user can choose the same for their own searches ([Usage](usage.md#always-search-your-paperless-documents)).
+### When Paperless is asked
+
+By default, Nextcloud's search in the browser asks Paperless only after the user enables **Search connected services**, and the smart picker only after the user picks **Paperless documents** in it. With **Always include Paperless in global search**, every search term of every user goes to Paperless, and the switch no longer controls it; reload Nextcloud after a change. While **Let users include Paperless in all their searches** is on, each user can choose the same for their own searches ([Usage](usage.md#always-search-your-paperless-documents)).
 
 ### The tab in the sidebar of Files
 
