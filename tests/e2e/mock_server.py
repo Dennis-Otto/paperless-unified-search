@@ -21,6 +21,10 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 TOKEN = "e2e-only-token"
 
+# The token of an account that may also view custom fields, which only the tab in the sidebar
+# of Files needs, once the administrators let it show everything.
+DETAILS_TOKEN = "e2e-details-token"
+
 # The token of a superuser, which the mock accepts as well, so that the end-to-end tests see
 # the app warn about it: in occ, in the settings and in the overview.
 SUPERUSER_TOKEN = "e2e-superuser-token"
@@ -29,7 +33,8 @@ SUPERUSER_TOKEN = "e2e-superuser-token"
 # permissions of its account, as Paperless-ngx 3.3.1 does without the settings of its UI:
 # TOKEN belongs to an account that may view documents, correspondents, document types, tags,
 # notes, users and its UI settings, the account that the documentation recommends with the
-# archives that Paperless Sync gives each owner, and SUPERUSER_TOKEN to a superuser, for whom
+# archives that Paperless Sync gives each owner, DETAILS_TOKEN to one that may view custom
+# fields as well, and SUPERUSER_TOKEN to a superuser, for whom
 # Paperless names every permission of Django.
 UI_SETTINGS_PATH = "/api/ui_settings/"
 ACCOUNTS = {
@@ -38,12 +43,20 @@ ACCOUNTS = {
         "settings": {},
         "permissions": ["view_document", "view_correspondent", "view_documenttype", "view_tag", "view_note", "view_user", "view_uisettings"],
     },
+    DETAILS_TOKEN: {
+        "user": {"id": 3, "username": "nextcloud", "is_staff": False, "is_superuser": False, "groups": []},
+        "settings": {},
+        "permissions": [
+            "view_document", "view_correspondent", "view_documenttype", "view_tag", "view_note", "view_user", "view_uisettings",
+            "view_customfield",
+        ],
+    },
     SUPERUSER_TOKEN: {
         "user": {"id": 1, "username": "admin", "is_staff": True, "is_superuser": True, "groups": []},
         "settings": {},
         "permissions": [
             "add_document", "change_document", "delete_document", "view_document",
-            "view_correspondent", "view_documenttype", "view_tag", "view_user", "view_uisettings",
+            "view_correspondent", "view_documenttype", "view_tag", "view_user", "view_uisettings", "view_customfield",
         ],
     },
 }
@@ -125,7 +138,7 @@ ORDERING_FIELDS = {"added", "created", "id", "title"}
 # Paperless, it refuses a request that names none, for which Paperless sends every field,
 # the whole OCR text of every document among them, so that the end-to-end tests notice when
 # the app stops naming them.
-NO_VALUE = {"correspondent": None, "document_type": None, "tags": [], "owner": None}
+NO_VALUE = {"correspondent": None, "document_type": None, "tags": [], "owner": None, "archive_serial_number": None, "custom_fields": []}
 
 # The documents of the demo that scripts/screenshots.sh searches for with the term
 # "invoice", for the screenshots and the animation of the README. The OCR text of the
@@ -139,6 +152,14 @@ DEMO_DOCUMENTS = [
         "correspondent": 3,
         "document_type": 1,
         "tags": [1, 2, 3],
+        "archive_serial_number": 1287,
+        "custom_fields": [
+            {"value": "EUR84.30", "field": 1},
+            {"value": "2026-09-02", "field": 2},
+            {"value": "E-2026-0812", "field": 3},
+            {"value": "nXq81Lm0PzT4vKc7", "field": 4},
+            {"value": False, "field": 5},
+        ],
         "content": "Invoice E-2026-0812 for the electricity of August 2026. " * 200,
         "__search_hit__": {"highlights": "<b>Invoice</b> E-2026-0812. Total due 84.30 EUR by September 2."},
     },
@@ -224,6 +245,20 @@ MOBILE_DOCUMENTS = [
         "correspondent": 7,
         "document_type": 3,
         "tags": [1, 4],
+        # What no result of the search shows: only the tab in the sidebar of Files, once the
+        # administrators let it show everything.
+        "archive_serial_number": 4711,
+        "custom_fields": [
+            {"value": "EUR1234.50", "field": 1},
+            {"value": "2026-10-31", "field": 2},
+            {"value": "Synthetic reference 77", "field": 3},
+            {"value": "nXq81Lm0PzT4vKc7", "field": 4},
+            {"value": False, "field": 5},
+            {"value": None, "field": 6},
+            {"value": [999], "field": 7},
+            {"value": 3, "field": 8},
+            {"value": 12.5, "field": 9},
+        ],
         "content": "Synthetic OCR mobiletest result. " * 1000,
         "notes": [],
         "__search_hit__": {
@@ -280,6 +315,25 @@ LISTS = {
 }
 INBOX_TAG = 1
 TAGS_PATH = "/api/tags/"
+
+# The colors of the tags, which only the tab in the sidebar of Files shows.
+TAG_COLORS = {1: "#a6cee3", 2: "#e31a1c", 3: "#1f78b4", 4: "#33a02c", 5: "#fdbf6f", 6: "#cab2d6", 7: "#b15928", 8: "#ffff99"}
+
+# The custom fields of the documents above, with their types and what belongs to them, as
+# Paperless lists them to an account that may view custom fields, which no search needs:
+# /api/custom_fields/?id__in=1,2. Any other account gets HTTP 403, like in Paperless.
+CUSTOM_FIELDS_PATH = "/api/custom_fields/"
+CUSTOM_FIELDS = {
+    1: ("Amount", "monetary", {"default_currency": "EUR"}),
+    2: ("Due date", "date", None),
+    3: ("Reference", "string", None),
+    4: ("Department", "select", {"select_options": [{"id": "aB3dE5fG7hJ9kL1m", "label": "Garden"}, {"id": "nXq81Lm0PzT4vKc7", "label": "Household"}]}),
+    5: ("Paid", "boolean", None),
+    6: ("Website", "url", None),
+    7: ("Belongs to", "documentlink", None),
+    8: ("Pages", "integer", None),
+    9: ("Share", "float", None),
+}
 
 API_PATH = "/api/documents/"
 
@@ -451,7 +505,7 @@ class Handler(BaseHTTPRequestHandler):
             self._set_up("GET", parsed.path)
             return
 
-        if parsed.path not in (API_PATH, UI_SETTINGS_PATH) and parsed.path not in LISTS:
+        if parsed.path not in (API_PATH, UI_SETTINGS_PATH, CUSTOM_FIELDS_PATH) and parsed.path not in LISTS:
             self._json(404, {"detail": "Not found"})
             return
 
@@ -473,6 +527,13 @@ class Handler(BaseHTTPRequestHandler):
         parameters = parse_qs(parsed.query)
         if parsed.path in LISTS:
             self._list(LISTS[parsed.path], parameters, tags=parsed.path == TAGS_PATH)
+            return
+
+        if parsed.path == CUSTOM_FIELDS_PATH:
+            if "view_customfield" not in ACCOUNTS[token]["permissions"]:
+                self._json(403, {"detail": "You do not have permission to perform this action."})
+                return
+            self._custom_fields(parameters)
             return
 
         fields = set(parameters.get("fields", [""])[0].split(",")) - {""}
@@ -672,7 +733,7 @@ class Handler(BaseHTTPRequestHandler):
                 "id": object_id,
                 "slug": name.lower().replace(" ", "-"),
                 "name": name,
-                **({"color": "#a6cee3", "text_color": "#000000"} if tags else {}),
+                **({"color": TAG_COLORS[object_id], "text_color": "#000000"} if tags else {}),
                 "match": "",
                 "matching_algorithm": 1,
                 "is_insensitive": True,
@@ -696,6 +757,17 @@ class Handler(BaseHTTPRequestHandler):
                 **({"display_count": len(results)} if tags else {}),
             },
         )
+
+    def _custom_fields(self, parameters):
+        """The custom fields with the IDs of id__in, or all of them without it, with every field
+        that Paperless sends of one."""
+        wanted = {int(value) for value in parameters["id__in"][0].split(",") if value.isdigit()} if "id__in" in parameters else set(CUSTOM_FIELDS)
+        results = [
+            {"id": field, "name": name, "data_type": data_type, "extra_data": extra_data, "document_count": 1}
+            for field, (name, data_type, extra_data) in sorted(CUSTOM_FIELDS.items(), key=lambda item: item[1][0])
+            if field in wanted
+        ]
+        self._json(200, {"count": len(results), "next": None, "previous": None, "all": [result["id"] for result in results], "results": results})
 
     def _link(self, query, page):
         """The link of another page of this search, as Paperless writes it: the absolute URL

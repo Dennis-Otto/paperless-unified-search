@@ -48,7 +48,7 @@ Ja. Die Apps zeigen Paperless-Dokumente in ihrer Suche, und ein Treffer öffnet 
 
 ## Warum öffnet sich ein Treffer in Nextcloud und nicht in Paperless?
 
-Weil dort jeder, der das Dokument findet, es öffnen kann: Die Freigaben von Nextcloud entscheiden, wer die Datei sieht, und niemand braucht ein Konto in Paperless. Die Datei öffnet sich im Viewer von Nextcloud und in den Mobil-Apps, bereit zum Teilen, Herunterladen oder Kommentieren, und der Link des Smart Pickers zeigt die Datei jedem Leser, der sie öffnen kann.
+Weil dort jeder, der das Dokument findet, es öffnen kann: Die Freigaben von Nextcloud entscheiden, wer die Datei sieht, und niemand braucht ein Konto in Paperless. Wer eines hat, kommt auch dorthin, sobald ein Administrator die Adresse von Paperless für [den Tab in der Seitenleiste von Dateien](configure.de.md#der-tab-in-der-seitenleiste-von-dateien) einträgt. Die Datei öffnet sich im Viewer von Nextcloud und in den Mobil-Apps, bereit zum Teilen, Herunterladen oder Kommentieren, und der Link des Smart Pickers zeigt die Datei jedem Leser, der sie öffnen kann.
 
 ## Warum schaltet sich der Schalter Verbundene Dienste durchsuchen von selbst aus?
 
@@ -65,6 +65,10 @@ Ja, und die Dokumente jeder anderen Suche: Gib die Suche, etwa `tag:unpaid`, und
 ## Warum habe ich keine Benachrichtigung über ein neues Dokument bekommen?
 
 Eine Benachrichtigung geht erst raus, wenn die Datei des Dokuments im Archiv-Konto angekommen ist und du sie öffnen kannst, sie kommt also mit deiner Synchronisierung. Jede gespeicherte Suche sieht sich ein Dokument einmal an, wenn seine Datei ankommt: Ein Tag, den es später bekommt, bringt keine. Hintergrundjobs müssen laufen, wie *Administrationseinstellungen → Grundeinstellungen* zeigt, und die App Notifications von Nextcloud muss aktiviert sein. Der erste Lauf, nachdem jemand zum ersten Mal darum gebeten hat, lernt nur, wie weit die IDs reichen, also bringt auch ein Dokument von davor keine, und ebenso wenig, was ein neues Paperless unter derselben Adresse enthält, bis der Job es bemerkt, wenige Minuten nach seinem nächsten Dokument. Eine gespeicherte Suche, die Paperless nicht lesen kann, findet nichts: Die persönlichen Einstellungen lehnen eine neue mit der Nummer ihrer Zeile ab, und das Protokoll von Nextcloud nennt die Benutzer einer, die Paperless später ablehnt.
+
+## Kann ich in Dateien sehen, was Paperless über ein Dokument weiß?
+
+Ja: Öffne die Details seiner Datei und wähle den Tab **Paperless**. Er zeigt den Titel, das Datum, den Korrespondenten und den Typ des Dokuments, und dein Administrator kann ihn auch seine Tags, seine Archiv-Seriennummer und seine Zusatzfelder zeigen lassen. Sagt der Tab, dass die Datei für kein Dokument steht, das du sehen kannst, gehört sie nicht zum Archiv oder ist eine, die du auch ändern darfst: [Verwendung](usage.de.md#in-der-seitenleiste-von-dateien) erklärt es, und [Das Archiv nur lesend teilen](configure.de.md#das-archiv-nur-lesend-teilen), wie das Archiv geteilt sein sollte.
 
 ## Kann ich die Dokumente finden, die einem ähneln?
 

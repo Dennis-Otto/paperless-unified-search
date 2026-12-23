@@ -119,6 +119,45 @@ assert_history() {
 	"${COMPOSE[@]}" exec -T paperless-mock python /mock/assert_history.py "${mode}" "$@" < "${file}"
 }
 
+# The ID of the file $2 of the user $1, a path of WebDAV with its special characters encoded.
+file_id() {
+	curl --fail-with-body --silent --show-error \
+		--user "$1:${PASSWORD}" \
+		--request PROPFIND \
+		--header 'Depth: 0' \
+		--data '<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:prop><oc:fileid/></d:prop></d:propfind>' \
+		"${BASE_URL}/remote.php/dav/files/$1/$2" \
+		| sed -n 's/.*<oc:fileid>\([0-9]*\)<.*/\1/p'
+}
+
+# Checks what the tab in the sidebar of Files says as the user $1 about the file with the ID
+# $2, in the mode $3 of assert_tab.py, with the rest as the arguments of the mode: each answer
+# is for this user alone, and forbids every cache to keep it.
+assert_tab() {
+	user="$1"
+	file="$2"
+	shift 2
+	expect_status 200 "The tab of ${user} about the file ${file}" \
+		--user "${user}:${PASSWORD}" \
+		--dump-header "${TMP_DIR}/tab-headers.txt" \
+		"${BASE_URL}/apps/paperless_unified_search/files/${file}/document"
+	if ! grep --quiet --ignore-case '^cache-control:.*no-store' "${TMP_DIR}/tab-headers.txt"; then
+		echo "A cache may keep what the tab says to ${user}: $(cat "${TMP_DIR}/tab-headers.txt")" >&2
+		exit 1
+	fi
+	"${COMPOSE[@]}" exec -T paperless-mock python /mock/assert_tab.py "$@" < "${TMP_DIR}/answer.json"
+}
+
+# Checks that the tab shows the user $1 the document with the title $3 for the file with the ID
+# $2, and no value that the result of the search for mobiletest, or $4, lacks for this user.
+assert_tab_as_search() {
+	search "$1" 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15' "${TMP_DIR}/tab-search.json" "${4:-mobiletest}"
+	expect_status 200 "The tab of $1 about the file $2" --user "$1:${PASSWORD}" \
+		"${BASE_URL}/apps/paperless_unified_search/files/$2/document"
+	cat "${TMP_DIR}/tab-search.json" "${TMP_DIR}/answer.json" \
+		| "${COMPOSE[@]}" exec -T paperless-mock python /mock/assert_tab.py as-search "$3"
+}
+
 # Uploads a PDF of one page with the line $3 as the file $2 of the user $1, a path of
 # WebDAV with its special characters encoded.
 upload_pdf() {
@@ -873,6 +912,20 @@ printf '%s\n' 'Not the archived document.' \
 		"${BASE_URL}/remote.php/dav/files/e2e-other/Copy%20%5BP123%5D.txt" >/dev/null
 search e2e-other 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15' "${TMP_DIR}/forged.json"
 assert_response no-results "${TMP_DIR}/forged.json"
+# Nor does the tab in the sidebar of Files say anything about it: neither for the copy of
+# e2e-other, nor for the file of the archive account, whose ID e2e-other may guess, and Paperless
+# isn't even asked. The archive account sees the document of its file, as the search shows it.
+ARCHIVED_FILE="$(file_id e2e-user 'Documents/Mobile%20viewer%20test%20%5BP123%5D.pdf')"
+FORGED_FILE="$(file_id e2e-other 'Copy%20%5BP123%5D.txt')"
+requests="$(mock_requests)"
+assert_tab e2e-other "${FORGED_FILE}" nothing
+assert_tab e2e-other "${ARCHIVED_FILE}" nothing
+if (($(mock_requests) != requests)); then
+	echo "The tab asked Paperless about a file that stands for no document." >&2
+	exit 1
+fi
+expect_status 401 'The tab without a login' "${BASE_URL}/apps/paperless_unified_search/files/${ARCHIVED_FILE}/document"
+assert_tab_as_search e2e-user "${ARCHIVED_FILE}" 'Mobile viewer test'
 
 # Shared by the archive account, its file shows the document to e2e-other as well.
 curl --fail-with-body --silent --show-error \
@@ -888,6 +941,9 @@ curl --fail-with-body --silent --show-error \
 	"${BASE_URL}/ocs/v2.php/apps/files_sharing/api/v1/shares"
 search e2e-other 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15' "${TMP_DIR}/shared.json"
 assert_response shared "${TMP_DIR}/shared.json"
+# So does the tab, with what the search shows e2e-other of it, while the copy still says nothing.
+assert_tab_as_search e2e-other "${ARCHIVED_FILE}" 'Mobile viewer test'
+assert_tab e2e-other "${FORGED_FILE}" nothing
 # The dashboard of e2e-other shows it at once: the cache keeps only the newest documents
 # of Paperless, not what a user may open.
 dashboard e2e-other items "${TMP_DIR}/widget-shared.json"
@@ -986,6 +1042,7 @@ printf '%s\n' 'Not document 999.' \
 		"${BASE_URL}/remote.php/dav/files/e2e-writer/Inbox/Forged%20%5BP999%5D.txt" >/dev/null
 search e2e-writer 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15' "${TMP_DIR}/writable.json"
 assert_response no-results "${TMP_DIR}/writable.json"
+assert_tab e2e-writer "$(file_id e2e-writer 'Inbox/Forged%20%5BP999%5D.txt')" nothing
 occ paperless_unified_search:search e2e-writer mobiletest --explain --json >"${TMP_DIR}/explain-writable.json"
 assert_occ verdicts "${TMP_DIR}/explain-writable.json" '123=not_shared=/Documents/Mobile viewer test [P123].pdf' '999=writable'
 try_search 200 e2e-writer
@@ -1052,6 +1109,9 @@ for _ in {1..10}; do
 	sleep 1
 done
 assert_occ try "${TMP_DIR}/answer.json" e2e-writer 123=not_shared 999=writable_mount
+# The tab follows the same rule: the document for whoever may only read the file there.
+assert_tab_as_search e2e-other "$(file_id e2e-other 'Archive/Shared%20storage%20%5BP999%5D.txt')" 'Inaccessible document'
+assert_tab e2e-writer "$(file_id e2e-writer 'Archive/Shared%20storage%20%5BP999%5D.txt')" nothing
 occ paperless_unified_search:trusted-mounts --none >/dev/null
 for storage in "${READ_ONLY_STORAGE}" "${WRITABLE_STORAGE}"; do
 	occ files_external:delete --yes "${storage}" >/dev/null
@@ -1101,6 +1161,14 @@ done
 assert_response own "${TMP_DIR}/own.json"
 search e2e-other 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15' "${TMP_DIR}/renamed.json"
 assert_response shared "${TMP_DIR}/renamed.json"
+# The tab shows e2e-writer their own document, and e2e-other as little about the file renamed
+# after it as about one renamed after a document that Paperless doesn't have.
+assert_tab_as_search e2e-writer "$(file_id e2e-writer 'Own%20%5BP999%5D.txt')" 'Inaccessible document'
+assert_tab e2e-other "$(file_id e2e-other 'Renamed%20%5BP999%5D.txt')" nothing
+printf '%s\n' 'No document at all.' \
+	| curl --fail-with-body --silent --show-error --user "e2e-other:${PASSWORD}" --upload-file - "${BASE_URL}/remote.php/dav/files/e2e-other/Unknown%20%5BP998%5D.txt" >/dev/null
+assert_tab e2e-other "$(file_id e2e-other 'Unknown%20%5BP998%5D.txt')" nothing
+expect_status 204 'Deleting the file of no document' --user "e2e-other:${PASSWORD}" --request DELETE "${BASE_URL}/remote.php/dav/files/e2e-other/Unknown%20%5BP998%5D.txt"
 expect_status 204 'Deleting the own file of e2e-writer' --user "e2e-writer:${PASSWORD}" --request DELETE "${OWN}"
 occ paperless_unified_search:search e2e-other mobiletest --explain --json >"${TMP_DIR}/explain-renamed.json"
 assert_occ verdicts "${TMP_DIR}/explain-renamed.json" '123=shown=/Mobile viewer test [P123].pdf' '999=other_owner=/Renamed [P999].txt'
@@ -1200,6 +1268,11 @@ for _ in {1..10}; do
 	sleep 1
 done
 assert_response page "${TMP_DIR}/tagged.json" last 610 624 635 >/dev/null
+# In the tab as well: the own copy of 610 with the tag, not the file renamed after 620, and no
+# longer the shared file of 123, which has another tag.
+assert_tab_as_search e2e-other "$(file_id e2e-other 'Page%20test%20%5BP610%5D.txt')" 'Page test 610' pagetest
+assert_tab e2e-other "$(file_id e2e-other 'Renamed%20%5BP620%5D.txt')" nothing
+assert_tab e2e-other "${ARCHIVED_FILE}" nothing
 journal="$(mock_journal)"
 if ! grep --quiet --fixed-strings 'tags__id__in=8' <<<"${journal}"; then
 	echo 'The search of a user with a tag reached Paperless without tags__id__in=8.' >&2
@@ -1303,6 +1376,77 @@ if ! grep --quiet --fixed-strings 'created__date__gte=2026-08-01&created__date__
 	exit 1
 fi
 
+# Unless an administrator chooses more, the tab in the sidebar of Files shows nothing that the
+# search doesn't, as every step above checked. With the choice, everybody who can open the file
+# sees the rest: every tag, the archive serial number and the custom fields, those once the
+# account of the token may view them, which the save says until then. The link to Paperless goes
+# to the group that the administrator names alone, and without the tab nobody learns anything.
+save_tab() {
+	expect_status 200 "$1" \
+		--user "e2e-admin:${PASSWORD}" \
+		--request POST \
+		--data-urlencode 'url=http://paperless-mock:8080' \
+		--data-urlencode 'allowLocal=1' \
+		--data-urlencode 'archiveOwner=e2e-user' \
+		"${@:2}" \
+		"${SETTINGS_URL}"
+}
+assert_tab_as_search e2e-other "${ARCHIVED_FILE}" 'Mobile viewer test'
+save_tab 'Showing everything in the tab' --data-urlencode 'token=' --data-urlencode 'documentTabComplete=1'
+expect_text '"tokenWarnings":["hides_custom_fields"]' "${TMP_DIR}/answer.json" \
+	"The settings don't say that the account may not view custom fields: $(cat "${TMP_DIR}/answer.json")"
+assert_tab e2e-other "${ARCHIVED_FILE}" complete '{"fields": []}'
+expect_status 200 'Creating the group of those with an account in Paperless' \
+	--user "e2e-admin:${PASSWORD}" --data-urlencode 'groupid=e2e-paperless' "${BASE_URL}/ocs/v2.php/cloud/groups"
+expect_status 200 'Adding e2e-user to the group' \
+	--user "e2e-admin:${PASSWORD}" --data-urlencode 'groupid=e2e-paperless' "${BASE_URL}/ocs/v2.php/cloud/users/e2e-user/groups"
+save_tab 'Showing the custom fields and the link' \
+	--data-urlencode 'token=e2e-details-token' \
+	--data-urlencode 'publicUrl=https://paperless.example.com/' \
+	--data-urlencode 'linkGroup=e2e-paperless'
+expect_text '"tokenWarnings":[]' "${TMP_DIR}/answer.json" \
+	"The settings warn about an account that may view custom fields: $(cat "${TMP_DIR}/answer.json")"
+assert_tab e2e-other "${ARCHIVED_FILE}" complete '{}'
+assert_tab e2e-other "${FORGED_FILE}" nothing
+assert_tab e2e-user "${ARCHIVED_FILE}" complete '{"link": "https://paperless.example.com/documents/123/details"}'
+# The script of the tab comes with the page of Files while the tab is on, and the token never.
+files_page() {
+	curl --fail-with-body --silent --show-error --location --user "e2e-user:${PASSWORD}" \
+		--output "${TMP_DIR}/files.html" "${BASE_URL}/index.php/apps/files/files"
+	if grep --quiet --fixed-strings 'e2e-details-token' "${TMP_DIR}/files.html"; then
+		echo "The page of Files holds the API token." >&2
+		exit 1
+	fi
+}
+files_page
+expect_text 'paperless_unified_search/js/sidebar' "${TMP_DIR}/files.html" "Files doesn't load the tab of the sidebar."
+save_tab 'Turning the tab off' --data-urlencode 'token=' --data-urlencode 'documentTab=0'
+assert_tab e2e-user "${ARCHIVED_FILE}" nothing
+files_page
+if grep --quiet --fixed-strings 'paperless_unified_search/js/sidebar' "${TMP_DIR}/files.html"; then
+	echo "Files loads the tab of the sidebar that the administrator turned off." >&2
+	exit 1
+fi
+# While Paperless hangs, the tab says so within its 5 seconds, and at once the next time, until
+# a test of the connection works again; a file that stands for nothing says just that.
+save_tab 'Turning the tab on' --data-urlencode 'token=' --data-urlencode 'documentTab=1'
+"${COMPOSE[@]}" pause paperless-mock
+for attempt in first second; do
+	expect_status 200 "The ${attempt} question to a Paperless that hangs" --max-time 9 \
+		--user "e2e-user:${PASSWORD}" "${BASE_URL}/apps/paperless_unified_search/files/${ARCHIVED_FILE}/document"
+	expect_text '{"state":"away"}' "${TMP_DIR}/answer.json" "The tab says about a Paperless that hangs: $(cat "${TMP_DIR}/answer.json")"
+done
+expect_status 200 'The tab about the copy while Paperless hangs' \
+	--user "e2e-other:${PASSWORD}" "${BASE_URL}/apps/paperless_unified_search/files/${FORGED_FILE}/document"
+expect_text '{"state":"none"}' "${TMP_DIR}/answer.json" "The copy says while Paperless hangs: $(cat "${TMP_DIR}/answer.json")"
+"${COMPOSE[@]}" unpause paperless-mock
+save_tab 'Showing in the tab what the search shows' \
+	--data-urlencode 'token=e2e-only-token' \
+	--data-urlencode 'documentTabComplete=0' \
+	--data-urlencode 'publicUrl=' \
+	--data-urlencode 'linkGroup='
+assert_tab_as_search e2e-other "${ARCHIVED_FILE}" 'Mobile viewer test'
+
 # Access follows the share: once the archive account takes the share of the file of 123
 # back, neither the search nor the dashboard shows the document to e2e-other any more, with
 # the next request, and the archive account still finds it.
@@ -1312,6 +1456,7 @@ expect_status 200 'Taking back the share of the file of 123' \
 	"${BASE_URL}/ocs/v2.php/apps/files_sharing/api/v1/shares/$(share_id "${TMP_DIR}/share.json")"
 search e2e-other 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15' "${TMP_DIR}/unshared.json"
 assert_response no-results "${TMP_DIR}/unshared.json"
+assert_tab e2e-other "${ARCHIVED_FILE}" nothing
 dashboard e2e-other items "${TMP_DIR}/widget-taken-back.json"
 assert_dashboard empty "${TMP_DIR}/widget-taken-back.json" 'None of the newest Paperless documents has a file that you can open.'
 dashboard e2e-other own "${TMP_DIR}/widget-own-taken-back.json"

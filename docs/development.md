@@ -96,7 +96,7 @@ Set `KEEP_E2E=1` to leave the containers running for inspection. [The mobile tes
 
 Every picture of this page comes from a script, so that it shows what users see, and a bot renews the pictures after each change of the app.
 
-The screenshots in `screenshots/`, the animations of the search and of the set-up in `images/`, light and dark, and the social preview `.github/social-preview.png`, which GitHub and chats show for a link to the repository, come from a script, so that they show what users see:
+The screenshots in `screenshots/`, the animations of the search and of the set-up and the tab in the sidebar of Files in `images/`, light and dark, and the social preview `.github/social-preview.png`, which GitHub and chats show for a link to the repository, come from a script, so that they show what users see:
 
 ```bash
 bash scripts/screenshots.sh
@@ -104,7 +104,7 @@ bash scripts/screenshots.sh
 
 It starts the Docker suite under a project of its own with a demo: the archive account `paperless`, whose synthetic documents are shared read-only with `jamie`, and a mock of Paperless that finds three of them for "invoice". Chromium then:
 
-- searches, opens a result, narrows the search to July 2026 with the date filter, links a document from the smart picker and tries a search in the settings, light and dark, on a laptop and on a phone;
+- searches, opens a result, narrows the search to July 2026 with the date filter, links a document from the smart picker, opens the tab in the sidebar of Files and tries a search in the settings, light and dark, on a laptop and on a phone;
 - records the search and the set-up as animations, each of which starts on its result in a frame. `scripts/screenshot-media.sh` makes the video beside each, which the website plays in its place, and shrinks every PNG without changing a pixel;
 - checks what each picture shows: the search narrowed by date fails, for one, when a Paperless result outside July shows.
 

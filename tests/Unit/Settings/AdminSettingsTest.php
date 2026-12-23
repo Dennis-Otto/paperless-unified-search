@@ -63,7 +63,7 @@ final class AdminSettingsTest extends TestCase {
 		$credentials->method('retrieve')->willReturn('TEST_VALUE');
 
 		$urlGenerator = $this->createMock(IURLGenerator::class);
-		$urlGenerator->expects(self::exactly(7))
+		$urlGenerator->expects(self::exactly(8))
 			->method('linkToRoute')
 			->willReturnCallback(static fn (string $routeName): string => match ($routeName) {
 				AppConstants::APP_ID . '.settings.save' => '/apps/paperless_unified_search/settings#save',
@@ -73,6 +73,7 @@ final class AdminSettingsTest extends TestCase {
 				AppConstants::APP_ID . '.settings.createAccount' => '/apps/paperless_unified_search/settings/account',
 				AppConstants::APP_ID . '.settings.state' => '/apps/paperless_unified_search/settings/state',
 				AppConstants::APP_ID . '.settings.users' => '/apps/paperless_unified_search/settings/users',
+				AppConstants::APP_ID . '.settings.groups' => '/apps/paperless_unified_search/settings/groups',
 			});
 
 		$form = $this->settings($config, $credentials, $urlGenerator)->getForm();
@@ -89,6 +90,7 @@ final class AdminSettingsTest extends TestCase {
 		self::assertSame('/apps/paperless_unified_search/settings/account', $params['accountUrl']);
 		self::assertSame('/apps/paperless_unified_search/settings/state', $params['stateUrl']);
 		self::assertSame('/apps/paperless_unified_search/settings/users', $params['usersUrl']);
+		self::assertSame('/apps/paperless_unified_search/settings/groups', $params['groupsUrl']);
 		self::assertSame('core: More from connected services', $params['connectedServices']);
 		// The page asks Paperless itself, once it has loaded.
 		self::assertSame(['pending', 'warning', 'ok'], array_column($params['state'], 'level'));
@@ -111,6 +113,10 @@ final class AdminSettingsTest extends TestCase {
 			'tokenWarnings' => [],
 			'newDocumentAlerts' => true,
 			'perUserArchives' => false,
+			'documentTab' => true,
+			'documentTabComplete' => true,
+			'publicUrl' => '',
+			'linkGroup' => '',
 		], $params['config']->jsonSerialize());
 		self::assertStringNotContainsString('TEST_VALUE', json_encode($params, JSON_THROW_ON_ERROR));
 		self::assertNull($params['history']);

@@ -12,6 +12,7 @@ namespace OCA\PaperlessUnifiedSearch\AppInfo;
 use OCA\PaperlessUnifiedSearch\Dashboard\OwnSearchWidget;
 use OCA\PaperlessUnifiedSearch\Dashboard\RecentDocumentsWidget;
 use OCA\PaperlessUnifiedSearch\Listener\LoadAdditionalScriptsListener;
+use OCA\PaperlessUnifiedSearch\Listener\LoadSidebarListener;
 use OCA\PaperlessUnifiedSearch\Notification\Notifier;
 use OCA\PaperlessUnifiedSearch\Reference\PaperlessReferenceProvider;
 use OCA\PaperlessUnifiedSearch\Search\PaperlessSearchProvider;
@@ -44,6 +45,8 @@ final class Application extends App implements IBootstrap {
 		// "Find similar documents in Paperless" in the menu of a file in Files, by the name of
 		// the event of Files, which isn't part of the public API.
 		$context->registerEventListener(LoadAdditionalScriptsListener::EVENT, LoadAdditionalScriptsListener::class);
+		// The tab Paperless in the sidebar of a file, by the name of the event as well.
+		$context->registerEventListener(LoadSidebarListener::EVENT, LoadSidebarListener::class);
 	}
 
 	public function boot(IBootContext $context): void {

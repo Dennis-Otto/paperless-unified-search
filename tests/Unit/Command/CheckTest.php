@@ -591,7 +591,7 @@ final class CheckTest extends TestCase {
 		);
 		self::assertSame('https://paperless.example.com/api/ui_settings/', $this->requests[1][0]);
 		// The overview of the administration settings warns until the next test.
-		self::assertSame('staff,changes_documents,hides_correspondents,hides_document_types,hides_tags,hides_users,hides_notes', $this->settings[AppConstants::APP_ID . '.token_warnings']);
+		self::assertSame('staff,changes_documents,hides_correspondents,hides_document_types,hides_tags,hides_users,hides_notes,hides_custom_fields', $this->settings[AppConstants::APP_ID . '.token_warnings']);
 	}
 
 	/**

@@ -58,18 +58,19 @@ EMPTY = "no elements"
 
 # The fields that either server may leave empty for a document of its own: that one sends
 # null for them says nothing about the other, which may have a value.
-NULLABLE = {"correspondent", "document_type", "owner", "note_highlights", "corrected_query"}
+NULLABLE = {"correspondent", "document_type", "owner", "note_highlights", "corrected_query", "archive_serial_number"}
 # The texts of an excerpt, whose markup and entities are compared besides their type.
 EXCERPTS = {"highlights", "note_highlights"}
 # The settings of the web interface of Paperless, which the app doesn't read.
 UNCOMPARED = "settings."
 
 # The fields of a document that the app asks for, by what it reads them for: a search, the
-# newest documents of the dashboard and those of a user's own search there, the owners and the tags, the new documents of the notifications, the ones that
+# newest documents of the dashboard and those of a user's own search there, everything that the
+# tab in the sidebar of Files shows, the owners and the tags, the new documents of the notifications, the ones that
 # a saved search finds, and the names that the account of the token may not see. By the
 # names of their constants in lib/Service/PaperlessApiService.php, from which
 # paperless-contract.sh reads them.
-FIELDS = ("SEARCH_FIELDS", "RECENT_FIELDS", "LISTED_FIELDS", "OWNER_FIELDS", "NEW_FIELDS", "MATCH_FIELDS", "NAMES_CHECK_FIELDS")
+FIELDS = ("SEARCH_FIELDS", "RECENT_FIELDS", "LISTED_FIELDS", "DETAILS_FIELDS", "OWNER_FIELDS", "NEW_FIELDS", "MATCH_FIELDS", "NAMES_CHECK_FIELDS")
 
 # What the mock answers for the tests alone, without a Paperless behind it.
 OWN_PATHS = {"/health"}
@@ -115,6 +116,9 @@ class Archive:
     correspondent: int
     document_type: int
     tag: int
+    # A document with a custom field, and that field, which only superuser may view.
+    detailed: int
+    custom_field: int
     # A user of Paperless, by name.
     username: str
 
@@ -134,6 +138,8 @@ MOCK = Archive(
     correspondent=3,
     document_type=1,
     tag=2,
+    detailed=123,
+    custom_field=3,
     username="admin",
 )
 
@@ -266,6 +272,13 @@ def requests_of_the_app(fields):
         Ask("The names of correspondents", "/api/correspondents/", {"id__in": f"{{correspondent}},{UNKNOWN_ID}", "page_size": 2}),
         Ask("The names of types", "/api/document_types/", {"id__in": f"{{document_type}},{UNKNOWN_ID}", "page_size": 2}),
         Ask("The names of tags", "/api/tags/", {"id__in": f"{{tag}},{UNKNOWN_ID}", "page_size": 2}),
+        # As the tab in the sidebar of Files asks for the document of a file: what the search shows
+        # of it, or everything, and then for the custom fields that it names, which Paperless
+        # tells only an account that may view them.
+        Ask("The document of the tab", DOCUMENTS, {"id__in": "{detailed}", "page": 1, "page_size": 1, "fields": fields["LISTED_FIELDS"]}),
+        Ask("Everything about the document of the tab", DOCUMENTS, {"id__in": "{detailed}", "page": 1, "page_size": 1, "fields": fields["DETAILS_FIELDS"]}),
+        Ask("The custom fields", "/api/custom_fields/", {"id__in": f"{{custom_field}},{UNKNOWN_ID}", "page_size": 2}, token="superuser"),
+        Ask("The custom fields that an account may not view", "/api/custom_fields/", {"id__in": "{custom_field}", "page_size": 1}),
         # As the tags of a user of Paperless Sync need them, and as the set-up of the search
         # account lets the account view each of them.
         Ask("Every correspondent", "/api/correspondents/", {"page": 1, "page_size": 1000}),

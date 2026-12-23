@@ -23,6 +23,7 @@ const TRY_URL = '/apps/paperless_unified_search/settings/try'
 const ACCOUNT_URL = '/apps/paperless_unified_search/settings/account'
 const STATE_URL = '/apps/paperless_unified_search/settings/state'
 const USERS_URL = '/apps/paperless_unified_search/settings/users'
+const GROUPS_URL = USERS_URL.replace('users', 'groups')
 const STORED = 'https://paperless.example.com'
 const SUCCESS = 'paperless-unified-search-status--success'
 const WARNING = 'paperless-unified-search-status--warning'
@@ -132,6 +133,7 @@ class Element {
 function page({ url = '', tokenConfigured = false, history = true, sync } = {}) {
 	const ids = [
 		'form', 'url', 'allow-local', 'token', 'token-unreadable', 'token-warnings', 'always-search', 'users-always-search', 'new-document-alerts', 'archive-owner',
+		'document-tab', 'document-tab-complete', 'public-url', 'link-group', 'link-group-groups', 'public-url-error', 'link-group-error',
 		'archive-owner-missing', 'per-user-archives', 'save', 'reset', 'status', 'diagnostics',
 		'superuser-token', 'view-new', 'view-existing', 'create-account',
 		'try-form', 'try-term', 'try-user', 'try', 'try-status', 'try-result', 'try-reasons',
@@ -149,6 +151,7 @@ function page({ url = '', tokenConfigured = false, history = true, sync } = {}) 
 		accountUrl: ACCOUNT_URL,
 		stateUrl: STATE_URL,
 		usersUrl: USERS_URL,
+		groupsUrl: GROUPS_URL,
 		syncUrl: sync?.url ?? '',
 		syncAllowLocal: sync?.allowLocal ? 'true' : 'false',
 		tokenConfigured: tokenConfigured ? 'true' : 'false',
@@ -209,6 +212,10 @@ const CONFIG = {
 	allowLocal: false,
 	personalAlwaysSearch: true,
 	newDocumentAlerts: false,
+	documentTab: true,
+	documentTabComplete: false,
+	publicUrl: '',
+	linkGroup: '',
 }
 const EMPTY = { ...CONFIG, url: '', tokenConfigured: false, syncAccount: '' }
 
@@ -225,7 +232,7 @@ const WELL = {
 // Loads the script into a page of `elements`. `answers` are what fetch answers in turn,
 // a Response, or an error that it throws, but for the questions of the page of its own
 // accord: `states` are the answers to the one for the state at a glance, WELL by default,
-// and `users` those to the one for the accounts of a name; `t` stands for the translation of Nextcloud,
+// and `users` those to the one for the accounts or the groups of a name; `t` stands for the translation of Nextcloud,
 // `confirm` for the answer of the browser's dialog, `password` for OC.PasswordConfirmation.
 function load(elements, { answers = [], states = [], users = [], t, confirm = true, password } = {}) {
 	const requests = []
@@ -249,7 +256,7 @@ function load(elements, { answers = [], states = [], users = [], t, confirm = tr
 			timers.delete(timer)
 		},
 		async fetch(target, options) {
-			const own = target === STATE_URL ? states : target.startsWith(USERS_URL) ? users : null
+			const own = target === STATE_URL ? states : target.startsWith(USERS_URL) || target.startsWith(GROUPS_URL) ? users : null
 			if (own !== null) {
 				questions.push(target)
 				assert.equal(options.method, 'GET')
@@ -347,7 +354,7 @@ test('a fresh install asks for the token and keeps Disconnect off', function() {
 
 test('saving sends the form, shows the progress, and then the settings as stored', async function() {
 	const { get, requests, statuses } = load(page(), {
-		answers: [json({ ...CONFIG, url: STORED, allowLocal: true, alwaysSearch: true, archiveOwner: 'archive', personalAlwaysSearch: false, newDocumentAlerts: true })],
+		answers: [json({ ...CONFIG, url: STORED, allowLocal: true, alwaysSearch: true, archiveOwner: 'archive', personalAlwaysSearch: false, newDocumentAlerts: true, documentTabComplete: true, publicUrl: 'https://dms.example.com', linkGroup: 'office' })],
 	})
 	get('url').value = ` ${STORED}/ `
 	get('allow-local').checked = true
@@ -358,6 +365,11 @@ test('saving sends the form, shows the progress, and then the settings as stored
 	// Whether users may ask for notifications, which the page shows as stored.
 	get('new-document-alerts').checked = true
 	get('archive-owner').value = 'Archive'
+	// The tab in the sidebar of Files, and who gets its link to Paperless.
+	get('document-tab').checked = true
+	get('document-tab-complete').checked = true
+	get('public-url').value = 'https://dms.example.com/'
+	get('link-group').value = ' office '
 
 	const event = await get('form').dispatch('submit')
 
@@ -367,7 +379,7 @@ test('saving sends the form, shows the progress, and then the settings as stored
 		method: 'POST',
 		credentials: 'same-origin',
 		headers: { Accept: 'application/json', 'Content-Type': 'application/json', requesttoken: 'request-token' },
-		body: { url: ` ${STORED}/ `, allowLocal: true, token: 'secret-token', alwaysSearch: true, personalAlwaysSearch: false, newDocumentAlerts: true, archiveOwner: 'Archive' },
+		body: { url: ` ${STORED}/ `, allowLocal: true, token: 'secret-token', alwaysSearch: true, personalAlwaysSearch: false, newDocumentAlerts: true, archiveOwner: 'Archive', documentTab: true, documentTabComplete: true, publicUrl: 'https://dms.example.com/', linkGroup: ' office ' },
 	}])
 	assert.deepEqual(statuses, [{ text: 'Testing the Paperless connection…', kind: PENDING }])
 	assert.deepEqual(state(get), { status: 'Connection successful. Settings saved.', kind: SUCCESS, disconnect: 'enabled', save: 'enabled', busy: 'false' })
@@ -455,6 +467,7 @@ test('a save whose test of the connection fails shows the options as stored, and
 	assert.equal(get('users-always-search').checked, false)
 	assert.equal(get('new-document-alerts').checked, false)
 	assert.equal(get('archive-owner').value, 'archive')
+	assert.equal(get('document-tab').checked, true)
 	// The connection as the administrator typed it, for the correction, beside the one stored.
 	assert.equal(get('url').value, 'https://paperless.example.net')
 	assert.equal(get('url').defaultValue, STORED)
@@ -558,7 +571,7 @@ test('the settings show the warnings about the account of the token, which keep 
 		answers: [
 			json({ ...CONFIG, tokenWarnings: ['superuser'] }),
 			// A value that a newer server names, which this page doesn't know, shows nothing.
-			json({ ...CONFIG, tokenWarnings: ['staff', 'changes_documents', 'retired', 'hides_correspondents', 'hides_document_types', 'hides_tags', 'hides_names_of_others', 'hides_users', 'hides_notes'] }),
+			json({ ...CONFIG, tokenWarnings: ['staff', 'changes_documents', 'retired', 'hides_correspondents', 'hides_document_types', 'hides_tags', 'hides_names_of_others', 'hides_users', 'hides_notes', 'hides_custom_fields'] }),
 			json({ ...CONFIG, tokenWarnings: ['hides_tags_of_users'] }),
 			json({ ...CONFIG, tokenWarnings: [] }),
 		],
@@ -569,7 +582,7 @@ test('the settings show the warnings about the account of the token, which keep 
 	assert.equal(get('status').textContent, 'Connection successful. Settings saved.')
 
 	await get('form').dispatch('submit')
-	assert.equal(get('token-warnings').textContent, 'The API token belongs to an Admin of Paperless, who may also read its logs: whoever gets hold of the token can too. Use the token of an account that is neither Admin nor Superuser. The account of the API token may add, change or delete documents in Paperless: whoever gets hold of the token can too. Use the token of an account that may only view documents. The account of the API token may not view correspondents in Paperless, so results show without them. Give the account the permission View for Correspondents. The account of the API token may not view document types in Paperless, so results show without them. Give the account the permission View for Document Types. The account of the API token may not view tags in Paperless, so results show without them. Give the account the permission View for Tags. The account of the API token may not view some correspondents, document types or tags in Paperless, which another user owns, so results show without them. Select them in their lists in Paperless and add the account under Permissions, View. The account of the API token may not view users in Paperless, so the search shows only the files of the archive account, not the documents that Paperless Sync puts into the files of each user. Give the account the permission View for Users. The account of the API token may not view notes in Paperless, so from Paperless-ngx 3.6.2 on, a result that only its note matched shows without the words of the note. Give the account the permission View for Notes.')
+	assert.equal(get('token-warnings').textContent, 'The API token belongs to an Admin of Paperless, who may also read its logs: whoever gets hold of the token can too. Use the token of an account that is neither Admin nor Superuser. The account of the API token may add, change or delete documents in Paperless: whoever gets hold of the token can too. Use the token of an account that may only view documents. The account of the API token may not view correspondents in Paperless, so results show without them. Give the account the permission View for Correspondents. The account of the API token may not view document types in Paperless, so results show without them. Give the account the permission View for Document Types. The account of the API token may not view tags in Paperless, so results show without them. Give the account the permission View for Tags. The account of the API token may not view some correspondents, document types or tags in Paperless, which another user owns, so results show without them. Select them in their lists in Paperless and add the account under Permissions, View. The account of the API token may not view users in Paperless, so the search shows only the files of the archive account, not the documents that Paperless Sync puts into the files of each user. Give the account the permission View for Users. The account of the API token may not view notes in Paperless, so from Paperless-ngx 3.6.2 on, a result that only its note matched shows without the words of the note. Give the account the permission View for Notes. The account of the API token may not view custom fields in Paperless, so the tab in the sidebar of Files shows documents without them. Give the account the permission View for Custom Fields.')
 
 	await get('form').dispatch('submit')
 	assert.equal(get('token-warnings').textContent, 'The account of the API token may not view tags in Paperless, so the users whom Paperless Sync lets see only the documents with some tags find no document at all, and results show without their tags. Give the account the permission View for Tags.')
@@ -964,6 +977,8 @@ test('creating the search account sends the form with the token of the superuser
 	get('allow-local').checked = true
 	get('token').value = 'left-over'
 	get('archive-owner').value = 'Archive'
+	// The server gives the account the permission that the custom fields in the tab need.
+	get('document-tab-complete').checked = true
 	get('superuser-token').value = 'superuser-token'
 	get('view-existing').checked = false
 
@@ -981,6 +996,10 @@ test('creating the search account sends the form with the token of the superuser
 			personalAlwaysSearch: false,
 			newDocumentAlerts: false,
 			archiveOwner: 'Archive',
+			documentTab: false,
+			documentTabComplete: true,
+			publicUrl: '',
+			linkGroup: '',
 			superuserToken: 'superuser-token',
 			viewNew: true,
 			viewExisting: false,
@@ -1131,7 +1150,7 @@ test('the state follows each change of the settings, and only its last answer co
 
 // What the page marks: the fields with aria-invalid, each with the message below it.
 function marked(get) {
-	return Object.fromEntries(['url', 'allow-local', 'token', 'superuser-token', 'archive-owner']
+	return Object.fromEntries(['url', 'allow-local', 'token', 'superuser-token', 'archive-owner', 'public-url', 'link-group']
 		.filter((name) => get(name).getAttribute('aria-invalid') === 'true')
 		.map((name) => [name, get(name + '-error').textContent]))
 }
@@ -1141,6 +1160,8 @@ for (const [code, name] of [
 	['tls', 'url'],
 	['unauthorized', 'token'],
 	['unknown_archive_account', 'archive-owner'],
+	['invalid_public_url', 'public-url'],
+	['unknown_link_group', 'link-group'],
 	['timeout', undefined],
 ]) {
 	test(`a refusal for ${code} marks ${name ?? 'no field'} and leads there`, async function() {
@@ -1223,6 +1244,17 @@ test('the fields of an account suggest those with the name', async function() {
 
 	assert.deepEqual(questions, [`${USERS_URL}?search=p%20a%26b`])
 	assert.deepEqual(get('archive-owner-users').children.map((option) => [option.tagName, option.value, option.label]), [['OPTION', 'paperless', 'Paperless archive'], ['OPTION', 'pia', 'pia']])
+})
+
+test('the field of the group that gets the link suggests the groups with the name', async function() {
+	const { get, questions, pause } = load(page(), { users: [json({ groups: [{ id: 'office', name: 'The office' }] })] })
+	get('link-group').value = 'off'
+	get('link-group').listeners.get('input')[0]()
+
+	await pause()
+
+	assert.deepEqual(questions, [`${GROUPS_URL}?search=off`])
+	assert.deepEqual(get('link-group-groups').children.map((option) => [option.value, option.label]), [['office', 'The office']])
 })
 
 test('an empty field suggests nobody, and neither does a Nextcloud that fails', async function() {

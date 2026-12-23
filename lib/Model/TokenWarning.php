@@ -14,8 +14,9 @@ namespace OCA\PaperlessUnifiedSearch\Model;
  * may not do of what the results show, as Paperless names it in its answer to
  * /api/ui_settings/. The search only reads: it needs to view documents, to view
  * correspondents, document types and tags for their names in the results, to view notes
- * for the words of a note that a result matched, and to view users for the archives that
- * Paperless Sync gives each owner. A token that may do more lets whoever gets hold of it
+ * for the words of a note that a result matched, to view users for the archives that
+ * Paperless Sync gives each owner, and to view custom fields for the tab in the sidebar of
+ * Files once it shows them. A token that may do more lets whoever gets hold of it
  * do the same; one that may do less shows results without the names or the words of
  * their notes. Each is a warning, never an error: the search works either way.
  */
@@ -64,6 +65,12 @@ enum TokenWarning: string {
 	 * find the document by its note all the same.
 	 */
 	case HidesNotes = 'hides_notes';
+	/**
+	 * An account that may not view custom fields, so that the tab in the sidebar of Files shows
+	 * a document without them. Only once the administrators let the tab show everything does
+	 * the app show it (ConfigService::shownTokenWarnings()): the search needs no custom field.
+	 */
+	case HidesCustomFields = 'hides_custom_fields';
 
 	/**
 	 * The permissions of Django on documents beyond viewing them, as Paperless names them
@@ -126,6 +133,9 @@ enum TokenWarning: string {
 		}
 		if (!isset($granted['view_note'])) {
 			$warnings[] = self::HidesNotes;
+		}
+		if (!isset($granted['view_customfield'])) {
+			$warnings[] = self::HidesCustomFields;
 		}
 
 		return $warnings;

@@ -124,6 +124,7 @@ Melde dich als das Konto bei Paperless an, öffne **Mein Profil** (*My Profile*)
 | **Anzeigen** für **Benutzer** (*User*) | Sagt, wessen Dateien für ein Dokument stehen, solange Paperless Sync jedem Benutzer die Dokumente gibt, die ihm gehören ([Entscheidung 0013](decisions/0013-trust-the-files-of-each-owner.md)) | Die Suche zeigt nur die Dateien des Archiv-Kontos, und die Einstellungen warnen, solange Paperless Sync jedem Eigentümer ein Archiv gibt |
 | **Anzeigen** für **UI-Einstellungen** | Lässt den Test der Verbindung Paperless fragen, was das Konto darf, für die Warnungen zum Token | Gar keine Warnungen, und `occ paperless_unified_search:check` sagt, dass Paperless es nicht verrät |
 | **Anzeigen** für **Notiz** (*Note*) | Zeigt die Wörter der Notiz eines Treffers, zu dem nur seine Notiz gepasst hat, etwa bei `notes:transfer`: Paperless-ngx 3.6.2 und neuer schicken sie nur mit ihr | Ab Paperless-ngx 3.6.2 zeigt sich ein solcher Treffer ohne die Wörter seiner Notiz, und die Einstellungen warnen |
+| **Anzeigen** für **Zusatzfeld** (*CustomField*) | Nennt die Zusatzfelder eines Dokuments im [Tab in der Seitenleiste von Dateien](#der-tab-in-der-seitenleiste-von-dateien), sobald du den Tab alles zeigen lässt; die Suche selbst braucht sie für nichts | Keine Zusatzfelder im Tab, und die Einstellungen warnen, solange der Tab alles zeigt |
 | **Hinzufügen**, **Ändern** oder **Löschen** | Nichts: Die Suche liest nur | Es fehlt nichts. Die Einstellungen warnen vor jeder für Dokumente und davor, Benutzer hinzuzufügen oder zu ändern und Gruppen zu ändern, womit ein Konto sich die anderen selbst geben kann |
 
 Die Vertragstests prüfen diese Tabelle jede Woche und in jedem Pull Request, der die App ändert, gegen echtes Paperless-ngx 2.20 und 3.x, zusammen mit dem Workflow und den Berechtigungen der Schritte oben.
@@ -132,7 +133,7 @@ Um zu sehen, was die Suche höchstens finden kann, melde dich als das Konto bei 
 
 ## Konfiguration
 
-Die Einstellungen können das Paperless-Konto der Schritte 1 und 2 selbst anlegen: Öffne unter dem Token **Noch kein Token? Lege das Suchkonto in Paperless an**, gib das API-Token eines Superusers von Paperless ein, das nur dazu dient und nie gespeichert wird, und wähle **Suchkonto anlegen und speichern** statt Schritt 10. [Mit einem Klick](configure.de.md#mit-einem-klick) sagt, was es in Paperless ändert.
+Die Einstellungen können das Paperless-Konto der Schritte 1 und 2 selbst anlegen: Öffne unter dem Token **Noch kein Token? Lege das Suchkonto in Paperless an**, gib das API-Token eines Superusers von Paperless ein, das nur dazu dient und nie gespeichert wird, und wähle **Suchkonto anlegen und speichern** statt Schritt 11. [Mit einem Klick](configure.de.md#mit-einem-klick) sagt, was es in Paperless ändert.
 
 1. Lege ein eigenes Paperless-Konto an, weder **Superuser** noch **Admin**, das nur ansehen darf: Gib ihm **Anzeigen** (*View*) für **Dokument** (*Document*), **Korrespondent** (*Correspondent*), **Dokumenttyp** (*DocumentType*), **Tag** (*Tag*), **Notiz** (*Note*) und **UI-Einstellungen** (*UISettings*), und auch für **Benutzer** (*User*), wenn Paperless Sync jedem Benutzer die Dokumente gibt, die ihm gehören. [Was jede Berechtigung der Suche gibt](configure.de.md#was-jede-berechtigung-der-suche-gibt) erklärt jede. Lass es auch die Dokumente, Korrespondenten, Typen und Tags ansehen, die einem anderen Benutzer gehören, etwa einem Administrator, der sie anlegt; [Ein Paperless-Konto für die Suche](configure.de.md#ein-paperless-konto-für-die-suche) zeigt jeden Schritt in Paperless, mit einem Workflow, der es für jedes neue Dokument erledigt.
 
@@ -148,8 +149,9 @@ Die Einstellungen können das Paperless-Konto der Schritte 1 und 2 selbst anlege
 6. Gib unter **Archiv-Konto** das Nextcloud-Konto ein, dem die synchronisierten Dateien gehören, mit seiner ID: Das Feld schlägt die Konten vor, sobald du einen Teil ihrer ID oder ihres Namens tippst, oder lass das Feld leer, um das Konto zu verwenden, mit dem Paperless Sync das Archiv schreibt. Die Einstellungen speichern die ID so, wie Nextcloud sie schreibt, gleich in welcher Groß- und Kleinschreibung, und warnen, wenn das Konto nicht existiert und wenn Paperless Sync jedem Benutzer auch Kopien der Dokumente gibt, die er ansehen darf, die die Suche nicht zeigt.
 7. Lass **Benutzern erlauben, Paperless in alle ihre Suchen einzubeziehen** an, damit jeder Benutzer in seinen persönlichen Einstellungen Paperless in jede seiner Suchen einbeziehen und die Dokumente einer Suche auf seinem Dashboard auflisten kann, oder schalte es aus.
 8. Wähle mit **Benutzern Benachrichtigungen über neue Dokumente erlauben**, ob jeder Benutzer in seinen persönlichen Einstellungen Suchen für Benachrichtigungen über neue Dokumente speichern kann. Bis du dich entscheidest, ist das nur an, wenn Nextcloud einen Memory-Cache hat.
-9. Schalte optional **Paperless immer in die globale Suche einbeziehen** ein, um den eingerichteten Paperless-Server als vertrauenswürdig zu behandeln.
-10. Wähle **Verbindung testen und speichern**. Nextcloud fragt nach deinem Passwort, wenn du es in den letzten 30 Minuten nicht bestätigt hast, wie bei seinen eigenen Einstellungen dieser Art; ebenso **Verbindung trennen**.
+9. Wähle, was [der Tab in der Seitenleiste von Dateien](#der-tab-in-der-seitenleiste-von-dateien) von einem Dokument zeigt. Anfangs zeigt er, was die Suche zeigt.
+10. Schalte optional **Paperless immer in die globale Suche einbeziehen** ein, um den eingerichteten Paperless-Server als vertrauenswürdig zu behandeln.
+11. Wähle **Verbindung testen und speichern**. Nextcloud fragt nach deinem Passwort, wenn du es in den letzten 30 Minuten nicht bestätigt hast, wie bei seinen eigenen Einstellungen dieser Art; ebenso **Verbindung trennen**.
 
 Schlägt der Test fehl, markiert die Seite das Feld, das zu korrigieren ist, mit der Meldung darunter, und führt dich dorthin. Bei einer Adresse im lokalen Netzwerk wählt **Erlauben und noch einmal testen** den Schalter aus Schritt 5 und testet noch einmal.
 
@@ -160,7 +162,7 @@ Schlägt der Test fehl, markiert die Seite das Feld, das zu korrigieren ist, mit
 **Was sein Konto darf.** Der Test der Verbindung fragt Paperless auch, was das Konto des Tokens darf. Eine Warnung hält das Speichern nie auf; die Einstellungen, `occ paperless_unified_search:check` und die Übersicht der Administrationseinstellungen zeigen sie bis zum nächsten Test:
 
 - wenn das Konto ein Superuser oder ein Admin von Paperless ist oder Dokumente hinzufügen, ändern oder löschen darf, denn wer ein solches Token in die Hände bekommt, darf das auch;
-- wenn es keine Korrespondenten, Dokumenttypen, Tags oder Notizen ansehen darf oder nicht die der neuesten Dokumente, die einem anderen Benutzer gehören; sie fehlen den Treffern dann.
+- wenn es keine Korrespondenten, Dokumenttypen, Tags oder Notizen ansehen darf oder nicht die der neuesten Dokumente, die einem anderen Benutzer gehören; sie fehlen den Treffern dann; und wenn es keine Zusatzfelder ansehen darf, solange der Tab in der Seitenleiste von Dateien sie zeigt.
 
 Paperless sagt das nur einem Konto, das seine UI-Einstellungen ansehen darf; bei jedem anderen warnen die Einstellungen vor nichts. Die [Fehlerbehebung](troubleshooting.de.md#warnungen-zum-api-token) sagt, was bei jeder Warnung zu tun ist.
 
@@ -174,6 +176,21 @@ Paperless sagt das nur einem Konto, das seine UI-Einstellungen ansehen darf; bei
 Nach einer Anfrage, die gar keine Antwort bekommt, zeigen die Suchen der nächsten 30 Sekunden keine Paperless-Dokumente, ohne Paperless zu fragen, damit ein ausgefallenes nicht ganz Nextcloud verlangsamt. Ein Test der Verbindung, den Paperless beantwortet, beendet das sofort.
 
 **Wann Paperless gefragt wird.** Standardmäßig fragt die Suche von Nextcloud im Browser Paperless erst, nachdem der Benutzer **Verbundene Dienste durchsuchen** eingeschaltet hat, und der Smart Picker erst, nachdem der Benutzer darin **Paperless-Dokumente** gewählt hat. Mit **Paperless immer in die globale Suche einbeziehen** geht jeder Suchbegriff jedes Benutzers an Paperless, und der Schalter steuert es nicht mehr; lade Nextcloud nach einer Änderung neu. Solange **Benutzern erlauben, Paperless in alle ihre Suchen einzubeziehen** an ist, kann jeder Benutzer dasselbe für seine eigenen Suchen wählen ([Verwendung](usage.de.md#deine-paperless-dokumente-immer-durchsuchen)).
+
+### Der Tab in der Seitenleiste von Dateien
+
+In den Details einer Datei in Dateien zeigt der Tab **Paperless**, was Paperless über ihr Dokument weiß, und zwar allen, für die diese Datei auch in der Suche für das Dokument steht. Der Teil *Tab in der Seitenleiste von Dateien* der Einstellungen entscheidet, was er zeigt:
+
+- **Den Tab Paperless in der Seitenleiste von Dateien anzeigen,** anfangs an: den Titel, das Datum, den Korrespondenten und den Typ des Dokuments, die ein Treffer der Suche derselben Person ohnehin zeigt, und den Weg zu ähnlichen Dokumenten. Ausgeschaltet hat niemand den Tab.
+- **Dort auch die Tags, die Archiv-Seriennummer und die Zusatzfelder anzeigen,** anfangs aus: Dann liest sie jeder, der die Datei öffnen kann, auch jemand, mit dem nur diese eine Datei geteilt ist. Denk an einen Tag wie *Kündigung* oder an ein Zusatzfeld mit einer Notiz von dir, bevor du es einschaltest. Der Tag des Posteingangs und Verweise auf andere Dokumente bleiben weg.
+- **Die Zusatzfelder brauchen eine Berechtigung mehr:** **Anzeigen** (*View*) für **Zusatzfeld** (*CustomField*), für das Konto des API-Tokens in Paperless. Ohne sie zeigt der Tab den Rest, und die Einstellungen warnen unter dem Token. Ein Suchkonto, das du [mit einem Klick anlegst](#mit-einem-klick), während dies ausgewählt ist, bekommt sie.
+- **Adresse von Paperless im Browser,** anfangs leer: Mit ihr hat der Tab den Link **In Paperless öffnen**. Sie darf eine andere sein als die, unter der Nextcloud Paperless erreicht.
+- **Gruppe, die den Link bekommt:** die ID einer Gruppe, deren Mitglieder ein Konto in Paperless haben; alle anderen kämen nur bis zu dessen Anmeldeseite. Bleibt das Feld leer, bekommt jeder Benutzer den Link. Was Paperless wem zeigt, entscheidet wie immer Paperless.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/files-sidebar-everything-dark.png">
+  <img alt="Die Seitenleiste von Dateien für die Stromrechnung mit dem geöffneten Tab Paperless: der Titel, das Datum, der Korrespondent und der Typ, die Tags unpaid in Rot und tax 2026 in Blau, die Archiv-Seriennummer 1287, die Zusatzfelder Amount, Due date, Reference, Department und Paid und die Schaltflächen Find similar documents und Open in Paperless" src="images/files-sidebar-everything.png" width="360">
+</picture>
 
 ### Paperless in deinem lokalen Netzwerk
 

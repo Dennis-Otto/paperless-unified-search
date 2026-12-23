@@ -12,10 +12,12 @@ namespace OCA\PaperlessUnifiedSearch\Tests\Unit\Command;
 use Exception;
 use OCA\PaperlessUnifiedSearch\AppInfo\AppConstants;
 use OCA\PaperlessUnifiedSearch\Command\Setup;
+use OCA\PaperlessUnifiedSearch\Service\SearchAccountSetup;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Accounts;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\AppServices;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Owners;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\SearchAccountPaperless;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\TabServices;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
@@ -32,6 +34,7 @@ final class SetupCreateAccountTest extends TestCase {
 	use AppServices;
 	use Owners;
 	use SearchAccountPaperless;
+	use TabServices;
 
 	public function testCreatesTheAccountAndSavesTheSettingsWithItsToken(): void {
 		$tester = $this->tester();
@@ -57,6 +60,26 @@ final class SetupCreateAccountTest extends TestCase {
 		self::assertSame(self::ACCOUNT_TOKEN, $this->storedToken);
 		self::assertSame(self::SETUP_URL, $this->settings[AppConstants::APP_ID . '.paperless_url']);
 		self::assertStringNotContainsString(self::SUPERUSER_TOKEN, $tester->getDisplay());
+	}
+
+	/**
+	 * Only while the tab in the sidebar of Files shows the custom fields does the account need to
+	 * view them, so only then does the set-up give it that permission.
+	 */
+	public function testTheAccountMayViewCustomFieldsOnlyForATabThatShowsThem(): void {
+		$permissions = [];
+		foreach ([false, true] as $complete) {
+			$this->requests = [];
+			$tester = $this->tester();
+			$tester->setInputs([self::SUPERUSER_TOKEN]);
+			$options = ['--url' => self::SETUP_URL, '--archive-account' => 'archive', '--allow-local' => true, '--create-account' => true, '--token-stdin' => true];
+			self::assertSame(Command::SUCCESS, $tester->execute($options + ($complete ? ['--document-tab-complete' => true] : [])));
+			$permissions[] = array_column($this->requests, 1, 0)['POST /api/users/']['json']['user_permissions'];
+		}
+
+		self::assertStringContainsString('notes, users, custom fields and its UI settings.', $tester->getDisplay());
+		self::assertSame(SearchAccountSetup::PERMISSIONS, $permissions[0]);
+		self::assertSame([...SearchAccountSetup::PERMISSIONS, 'view_customfield'], $permissions[1]);
 	}
 
 	/**
@@ -182,7 +205,7 @@ final class SetupCreateAccountTest extends TestCase {
 		$client = $this->paperlessForTheSetUp();
 		$api = $this->paperlessApi($configService, $client);
 
-		return new CommandTester(new Setup($configService, $api, $this->messages(), $this->searchAccountSetup($client), $this->documentOwners($api, $configService, $accounts), $this->paperlessNames($api, $configService)));
+		return new CommandTester(new Setup($configService, $api, $this->messages(), $this->searchAccountSetup($client), $this->documentOwners($api, $configService, $accounts), $this->paperlessNames($api, $configService), $this->documentTabs($configService), $this->paperlessObjects($api, $configService)));
 	}
 
 	/**

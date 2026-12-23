@@ -60,6 +60,7 @@ final class SettingsControllerRoutesTest extends TestCase {
 			'clear the diagnostics' => ['clearDiagnostics', 'DELETE', '/settings/diagnostics'],
 			'the state at a glance' => ['state', 'GET', '/settings/state'],
 			'the accounts that a field suggests' => ['users', 'GET', '/settings/users'],
+			'the groups that a field suggests' => ['groups', 'GET', '/settings/groups'],
 			'try a search' => ['trySearch', 'POST', '/settings/try'],
 		];
 	}
@@ -115,6 +116,7 @@ final class SettingsControllerRoutesTest extends TestCase {
 			'clear the diagnostics' => ['clearDiagnostics', false],
 			'the state at a glance' => ['state', false],
 			'the accounts that a field suggests' => ['users', false],
+			'the groups that a field suggests' => ['groups', false],
 			'try a search' => ['trySearch', false],
 		];
 	}

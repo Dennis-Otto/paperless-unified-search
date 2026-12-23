@@ -25,6 +25,8 @@
 	const PROVIDER = APP + '_documents'
 	// The results of a page, as many as the search of Nextcloud asks for with "Load more results".
 	const PAGE = 10
+	// The ID of the dialog.
+	const DIALOG = 'paperless-unified-search-similar'
 	const ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9.5 3a6.5 6.5 0 0 1 5.25 10.33l5.46 5.46-1.42 1.42-5.46-5.46A6.5 6.5 0 1 1 9.5 3zm0 2a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM8 8h3v1H8V8zm0 2h3v1H8v-1z"/></svg>'
 	const CLOSE_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z"/></svg>'
 
@@ -162,15 +164,15 @@
 		return item
 	}
 
-	// Opens the dialog for the file of the node and the document of the ID, and fills it with
+	// Opens the dialog for the file of this name and the document of the ID, and fills it with
 	// the first page. The dialog is modal, so Files can't open a second one while it is open,
 	// and it leaves the page as it closes.
-	function showSimilar(node, id) {
+	function showSimilar(file, id) {
 		const dialog = element('dialog', 'paperless-unified-search-similar')
-		dialog.id = 'paperless-unified-search-similar'
+		dialog.id = DIALOG
 		dialog.setAttribute('aria-labelledby', 'paperless-unified-search-similar-heading')
 		const header = element('div', 'paperless-unified-search-similar__header')
-		const heading = element('h2', 'paperless-unified-search-similar__heading', translate('Documents similar to {file}', { file: node.basename }))
+		const heading = element('h2', 'paperless-unified-search-similar__heading', translate('Documents similar to {file}', { file }))
 		heading.id = 'paperless-unified-search-similar-heading'
 		const close = element('button', 'paperless-unified-search-similar__close')
 		close.type = 'button'
@@ -230,10 +232,6 @@
 		close.addEventListener('click', () => dialog.close())
 		more.addEventListener('click', () => load(true))
 		dialog.addEventListener('close', () => dialog.remove())
-		// The keys stay in the dialog: Files acts on keys anywhere on its page, such as Delete on
-		// the file that it marks as the active one. Escape still closes the dialog, as the browser
-		// does that by itself.
-		dialog.addEventListener('keydown', (event) => event.stopPropagation())
 		document.body.append(dialog)
 		dialog.showModal()
 		return load(false)
@@ -250,7 +248,7 @@
 			&& context.nodes[0].type === 'file'
 			&& documentId(context.nodes[0].basename) !== null,
 		exec: async (context) => {
-			await showSimilar(context.nodes[0], documentId(context.nodes[0].basename))
+			await showSimilar(context.nodes[0].basename, documentId(context.nodes[0].basename))
 			return null
 		},
 	}
@@ -262,6 +260,20 @@
 	scope.fileActions = scope.fileActions || new Map()
 	if (!scope.fileActions.has(action.id)) {
 		scope.fileActions.set(action.id, action)
+		// The keys stay in the dialog: Files acts on keys anywhere on its page, such as Enter and
+		// Delete on the file that it marks as the active one, and Enter on a result opened that
+		// file instead. Files listens on the window, before the dialog gets a key, so only a
+		// listener there that came first can keep one from it, as that of an init script does.
+		// The browser still does what the key means, such as following the link of a result, or
+		// closing the dialog with Escape.
+		window.addEventListener('keydown', (event) => {
+			if (event.target?.closest?.('#' + DIALOG)) {
+				event.stopImmediatePropagation()
+			}
+		}, true)
+		// The tab in the sidebar (sidebar.js) opens the same dialog, for the document that the
+		// server named.
+		window.addEventListener(APP + ':similar', (event) => showSimilar(event.detail.file, event.detail.document))
 		if (scope.registry && typeof scope.registry.dispatchEvent === 'function') {
 			scope.registry.dispatchEvent(new CustomEvent('register:action', { detail: action }))
 		}

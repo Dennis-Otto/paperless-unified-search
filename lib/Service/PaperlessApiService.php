@@ -55,6 +55,14 @@ final class PaperlessApiService {
 	private const LISTED_FIELDS = 'id,title,created,correspondent,document_type,tags,owner';
 
 	/**
+	 * The fields of a document that the tab in the sidebar of Files shows once the
+	 * administrators let it show everything: those of LISTED_FIELDS, which it shows before
+	 * that, with the archive serial number and the custom fields, each as the ID of the field
+	 * and its value.
+	 */
+	private const DETAILS_FIELDS = 'id,title,created,correspondent,document_type,tags,owner,archive_serial_number,custom_fields';
+
+	/**
 	 * The fields of a document that the job of the notifications reads from the newest
 	 * documents, with its owner, as for a search, and the moment that Paperless added it, by
 	 * which the job notices that the IDs began anew, and the only one that it reads from the
@@ -638,10 +646,34 @@ final class PaperlessApiService {
 	 */
 	public function findSimilarSource(string $documentId): ?array {
 		$id = self::documentIdOf($documentId);
-		if ($id === null) {
-			return null;
-		}
 
+		return $id === null ? null : $this->documentWith($id, self::OWNER_FIELDS, self::TIMEOUT, true);
+	}
+
+	/**
+	 * One document for the tab in the sidebar of Files, with the fields that the search shows
+	 * of it, and with $complete its archive serial number and its custom fields as well: a user
+	 * waits for it, so the request gets one try and a short time, as for the dashboard, and no
+	 * place in the history of the problems of the search. Null when Paperless doesn't have the
+	 * document or its account may not view it, and, without a request, for an ID that no
+	 * document can have.
+	 *
+	 * @return ?array<array-key, mixed>
+	 * @throws PaperlessRequestException when Paperless answers, but not with documents
+	 * @throws Throwable the error of a request without answer, or without the settings
+	 */
+	public function findDocument(int $id, bool $complete): ?array {
+		return $id > self::LARGEST_ID ? null : $this->documentWith($id, $complete ? self::DETAILS_FIELDS : self::LISTED_FIELDS, self::RECENT_TIMEOUT, false);
+	}
+
+	/**
+	 * The document of this ID with these fields, or null when Paperless lists none.
+	 *
+	 * @param int $timeout the seconds that the request may take in all
+	 * @param bool $retry whether a request without answer gets a second try, as send() decides
+	 * @return ?array<array-key, mixed>
+	 */
+	private function documentWith(int $id, string $fields, int $timeout, bool $retry): ?array {
 		[$data] = $this->requestDocuments(
 			$this->configService->getUrl(),
 			$this->configService->getToken(),
@@ -650,8 +682,10 @@ final class PaperlessApiService {
 				'id__in' => (string)$id,
 				'page' => 1,
 				'page_size' => 1,
-				'fields' => self::OWNER_FIELDS,
+				'fields' => $fields,
 			],
+			timeout: $timeout,
+			retry: $retry,
 		);
 		foreach (self::documentsOf($data)['results'] as $document) {
 			if (($document['id'] ?? null) === $id) {
@@ -1047,6 +1081,28 @@ final class PaperlessApiService {
 	}
 
 	/**
+	 * The objects with these IDs in a list of Paperless, such as its tags with their colors or
+	 * the definitions of its custom fields, with every field that Paperless sends of them, in
+	 * one request as findNames() makes it. An object that the account of the token may not
+	 * view, or that no longer exists, is missing.
+	 *
+	 * @param string $list the path of the list in the API of Paperless, such as tags or custom_fields
+	 * @param list<int> $ids
+	 * @return array<int, array<array-key, mixed>> the objects, by ID
+	 * @throws PaperlessRequestException when Paperless answers, but not with a list
+	 * @throws Throwable the error of a request without answer
+	 */
+	public function findObjects(string $list, array $ids): array {
+		$url = $this->configService->getUrl();
+		$token = $this->configService->getToken();
+		if ($ids === [] || $url === '' || $token === '') {
+			return [];
+		}
+
+		return $this->objectsFrom($url, $token, $this->configService->isLocalNetworkAllowed(), $list, $ids);
+	}
+
+	/**
 	 * The usernames of every user of Paperless, by ID, as /api/users/ lists them to an
 	 * account that may view users, for the archives that Paperless Sync gives each owner
 	 * (decision 0013). The app asks for the pages by their numbers, never by the link of the
@@ -1132,6 +1188,28 @@ final class PaperlessApiService {
 	 * @throws Throwable the error of a request without answer
 	 */
 	private function namesFrom(string $url, #[SensitiveParameter] string $token, bool $allowLocal, string $list, array $ids, bool $withInbox = false, ?int $api = null): array {
+		$names = [];
+		foreach ($this->objectsFrom($url, $token, $allowLocal, $list, $ids, $api) as $id => $object) {
+			/** @psalm-suppress MixedAssignment JSON values are validated before use. */
+			$name = $object['name'] ?? null;
+			if (is_string($name) && ($withInbox || ($object['is_inbox_tag'] ?? null) !== true)) {
+				$names[$id] = $name;
+			}
+		}
+
+		return $names;
+	}
+
+	/**
+	 * @param string $list the path of the list in the API of Paperless, such as tags
+	 * @param non-empty-array<int, int> $ids
+	 * @param ?int $api the version of the API to ask for, null for the one that the last
+	 *                  answer of Paperless named
+	 * @return array<int, array<array-key, mixed>> the objects with an ID, by ID
+	 * @throws PaperlessRequestException when Paperless answers, but not with a list
+	 * @throws Throwable the error of a request without answer
+	 */
+	private function objectsFrom(string $url, #[SensitiveParameter] string $token, bool $allowLocal, string $list, array $ids, ?int $api = null): array {
 		// Paperless-ngx 2 and 3 filter their lists by id__in; they send every field of an
 		// object, also when asked for fewer, which for a correspondent is a few hundred bytes.
 		$data = $this->listFrom($url, $token, $allowLocal, $list, [
@@ -1139,18 +1217,16 @@ final class PaperlessApiService {
 			'page_size' => count($ids),
 		], $api);
 
-		$names = [];
+		$objects = [];
 		/** @psalm-suppress MixedAssignment JSON values are validated before use. */
 		foreach ($data['results'] as $object) {
 			$id = is_array($object) ? ($object['id'] ?? null) : null;
-			$name = is_array($object) ? ($object['name'] ?? null) : null;
-			$inbox = is_array($object) && ($object['is_inbox_tag'] ?? null) === true;
-			if (is_int($id) && is_string($name) && ($withInbox || !$inbox)) {
-				$names[$id] = $name;
+			if (is_int($id) && is_array($object)) {
+				$objects[$id] = $object;
 			}
 		}
 
-		return $names;
+		return $objects;
 	}
 
 	/**

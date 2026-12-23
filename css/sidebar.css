@@ -1,0 +1,146 @@
+/**
+ * SPDX-FileCopyrightText: 2026 Dennis Otto
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+/* The tab Paperless in the sidebar of Files, from js/sidebar.js, in the colors and the sizes of
+   the theme of Nextcloud. As in files.css, the rules of the buttons name the element as well, to
+   win over the ones of Nextcloud for every button, and [class] over the margin that it gives
+   every button, but no link. */
+paperless-unified-search-document {
+	display: block;
+	padding: 8px;
+	outline: none;
+}
+
+.paperless-unified-search-document__status {
+	margin: 0;
+	color: var(--color-text-maxcontrast);
+}
+
+.paperless-unified-search-document__status:empty {
+	display: none;
+}
+
+/* Most answers come before anyone could read that Paperless is asked. */
+.paperless-unified-search-document__status[data-kind="pending"] {
+	animation: paperless-unified-search-document-appear 200ms 400ms both;
+}
+
+@keyframes paperless-unified-search-document-appear {
+	from {
+		opacity: 0;
+	}
+}
+
+.paperless-unified-search-document__status[data-kind="error"] {
+	margin-bottom: 12px;
+	color: var(--color-error-text, var(--color-error));
+}
+
+.paperless-unified-search-document__title {
+	margin: 0 0 12px;
+	font-size: var(--default-font-size, 15px);
+	font-weight: bold;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
+.paperless-unified-search-document__facts {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin: 0 0 20px;
+}
+
+/* Nextcloud lays a list of terms out in two columns of its own, too narrow for the sidebar. */
+.paperless-unified-search-document__facts .paperless-unified-search-document__name,
+.paperless-unified-search-document__facts .paperless-unified-search-document__value {
+	display: block;
+	width: auto;
+	margin: 0;
+	padding: 0;
+	text-align: start;
+}
+
+.paperless-unified-search-document__name {
+	color: var(--color-text-maxcontrast);
+	font-size: var(--font-size-small, 13px);
+	overflow-wrap: anywhere;
+}
+
+/* A long text of a custom field keeps its lines. */
+.paperless-unified-search-document__value {
+	overflow-wrap: anywhere;
+	white-space: pre-line;
+}
+
+.paperless-unified-search-document__link {
+	color: var(--color-primary-element);
+	text-decoration: underline;
+}
+
+.paperless-unified-search-document__tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: 4px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* The border shows with the colors of the system alone, where the background goes. */
+.paperless-unified-search-document__tag {
+	max-width: 100%;
+	box-sizing: border-box;
+	padding: 1px 10px;
+	border: 1px solid transparent;
+	border-radius: var(--border-radius-pill, 100px);
+	background-color: var(--color-background-dark);
+	font-size: var(--font-size-small, 13px);
+	overflow-wrap: anywhere;
+}
+
+.paperless-unified-search-document__actions {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+paperless-unified-search-document .paperless-unified-search-document__button[class] {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	justify-content: center;
+	min-height: var(--default-clickable-area, 44px);
+	box-sizing: border-box;
+	margin: 0;
+	padding: 4px 16px;
+	border: none;
+	border-radius: var(--border-radius-element, var(--border-radius-pill));
+	background-color: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text);
+	font-size: var(--default-font-size, 15px);
+	font-weight: bold;
+	text-align: center;
+	text-decoration: none;
+}
+
+paperless-unified-search-document .paperless-unified-search-document__button[class]:hover {
+	background-color: var(--color-primary-element-light-hover);
+}
+
+paperless-unified-search-document .paperless-unified-search-document__button[class]:focus-visible {
+	outline: 2px solid var(--color-main-text);
+	box-shadow: 0 0 0 4px var(--color-main-background);
+}
+
+.paperless-unified-search-document__icon {
+	display: flex;
+	flex: 0 0 auto;
+}
+
+.paperless-unified-search-document__icon svg {
+	width: 20px;
+	height: 20px;
+}

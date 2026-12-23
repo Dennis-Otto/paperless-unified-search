@@ -125,8 +125,12 @@ function english(app, text, vars, count, options) {
 // Response, or an error that it throws; `scope` is the registry that Files made before it.
 function load({ answers = [], files } = {}) {
 	const requests = []
+	const listeners = {}
 	const body = new Element('body')
 	const window = {
+		addEventListener: (type, listener) => {
+			listeners[type] = listener
+		},
 		OC: {
 			requestToken: 'request-token',
 			linkToOCS: (service, version) => `https://cloud.example.test/ocs/v${version}.php/${service}/`,
@@ -148,7 +152,7 @@ function load({ answers = [], files } = {}) {
 	}
 	const document = { body, createElement: (tag) => new Element(tag) }
 	script.runInContext(createContext({ window, document, URL, URLSearchParams, CustomEvent }))
-	return { window, body, requests, action: window._nc_files_scope.v4_0.fileActions.get(ID) }
+	return { window, body, requests, listeners, action: window._nc_files_scope.v4_0.fileActions.get(ID) }
 }
 
 // Runs the action for the file, as a click in its menu does, and returns the dialog.
@@ -416,16 +420,33 @@ test('tries the same page again after a failure', async function() {
 	assert.equal(dialog.find('paperless-unified-search-similar__results').firstChild.firstChild.focused, true)
 })
 
+test('opens the same dialog for the tab in the sidebar, for the document that the server named', async function() {
+	const page = load({ answers: [results([entry(1)])] })
+
+	await page.listeners['paperless_unified_search:similar']({ detail: { file: 'Renamed by me.pdf', document: '412' } })
+
+	const dialog = page.body.find('paperless-unified-search-similar')
+	assert.equal(dialog.find('paperless-unified-search-similar__heading').textContent, 'Documents similar to Renamed by me.pdf')
+	assert.equal(new URL(page.requests[0].url).searchParams.get('term'), 'like:412')
+	assert.equal(shown(dialog).results.length, 1)
+})
+
 test('keeps the keys from Files, and the close button closes the dialog, which leaves the page', async function() {
 	const page = load({ answers: [results([entry(1)])] })
 	const dialog = await run(page)
 	assert.deepEqual(page.body.children, [dialog])
-	// A key in the dialog doesn't reach the shortcuts of Files.
-	let stopped = false
-	dialog.listeners.keydown({ key: 'Delete', stopPropagation: () => {
-		stopped = true
-	} })
-	assert.equal(stopped, true)
+	// A key in the dialog doesn't reach the shortcuts of Files, which listens on the window too.
+	const stops = (target) => {
+		let stopped = false
+		page.listeners.keydown({ key: 'Enter', target, stopImmediatePropagation: () => {
+			stopped = true
+		} })
+		return stopped
+	}
+	assert.equal(stops({ closest: (selector) => selector === '#paperless-unified-search-similar' ? dialog : null }), true)
+	assert.equal(stops({ closest: () => null }), false)
+	assert.equal(stops({}), false)
+	assert.equal(stops(null), false)
 
 	dialog.find('paperless-unified-search-similar__close').listeners.click()
 

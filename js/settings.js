@@ -134,6 +134,7 @@
 		hides_tags_of_users: () => translate('The account of the API token may not view tags in Paperless, so the users whom Paperless Sync lets see only the documents with some tags find no document at all, and results show without their tags. Give the account the permission View for Tags.'),
 		hides_names_of_others: () => translate('The account of the API token may not view some correspondents, document types or tags in Paperless, which another user owns, so results show without them. Select them in their lists in Paperless and add the account under Permissions, View.'),
 		hides_users: () => translate('The account of the API token may not view users in Paperless, so the search shows only the files of the archive account, not the documents that Paperless Sync puts into the files of each user. Give the account the permission View for Users.'),
+		hides_custom_fields: () => translate('The account of the API token may not view custom fields in Paperless, so the tab in the sidebar of Files shows documents without them. Give the account the permission View for Custom Fields.'),
 		hides_notes: () => translate('The account of the API token may not view notes in Paperless, so from Paperless-ngx 3.6.2 on, a result that only its note matched shows without the words of the note. Give the account the permission View for Notes.'),
 	}
 
@@ -154,9 +155,11 @@
 		token: ['unauthorized', 'token_required', 'token_for_other_server'],
 		'superuser-token': ['superuser_token_required', 'not_superuser'],
 		'archive-owner': ['unknown_archive_account'],
+		'public-url': ['invalid_public_url'],
+		'link-group': ['unknown_link_group'],
 	}
 
-	// How long the page waits after a key before it asks for the accounts with that name.
+	// How long the page waits after a key before it asks for the accounts or groups with that name.
 	const SUGGEST_AFTER = 250
 
 	document.addEventListener('DOMContentLoaded', function() {
@@ -175,6 +178,10 @@
 		const personalAlwaysSearchInput = document.getElementById('paperless-unified-search-users-always-search')
 		const newDocumentAlertsInput = document.getElementById('paperless-unified-search-new-document-alerts')
 		const archiveOwnerInput = document.getElementById('paperless-unified-search-archive-owner')
+		const documentTabInput = document.getElementById('paperless-unified-search-document-tab')
+		const documentTabCompleteInput = document.getElementById('paperless-unified-search-document-tab-complete')
+		const publicUrlInput = document.getElementById('paperless-unified-search-public-url')
+		const linkGroupInput = document.getElementById('paperless-unified-search-link-group')
 		const archiveOwnerMissing = document.getElementById('paperless-unified-search-archive-owner-missing')
 		const perUserArchives = document.getElementById('paperless-unified-search-per-user-archives')
 		// The warning about the archives of Paperless Sync for each user, with its link, as
@@ -277,25 +284,25 @@
 			}
 		}
 
-		// Suggests the accounts whose ID or name holds what the administrator types, in the list
+		// Suggests the accounts or the groups whose ID or name holds what the administrator types, in the list
 		// of the field: a browser shows the name beside the ID that it fills in.
-		function suggestAccounts(input, list) {
+		function suggest(input, list, url, kind) {
 			let timer
 			input.addEventListener('input', function() {
 				window.clearTimeout(timer)
 				timer = window.setTimeout(async function() {
 					const search = input.value.trim()
-					let users = []
+					let found = []
 					try {
-						users = search === '' ? [] : (await request(root.dataset.usersUrl + '?search=' + encodeURIComponent(search), 'GET')).users
+						found = search === '' ? [] : (await request(url + '?search=' + encodeURIComponent(search), 'GET'))[kind]
 					} catch (error) {
 						// The field takes an ID without suggestions as well.
 					}
 					if (input.value.trim() === search) {
-						list.replaceChildren(...users.map(function(user) {
+						list.replaceChildren(...found.map(function({ id, name }) {
 							const option = document.createElement('option')
-							option.value = user.id
-							option.label = user.name
+							option.value = id
+							option.label = name
 							return option
 						}))
 					}
@@ -361,6 +368,10 @@
 			personalAlwaysSearchInput.checked = Boolean(config.personalAlwaysSearch)
 			newDocumentAlertsInput.checked = Boolean(config.newDocumentAlerts)
 			archiveOwnerInput.value = config.archiveOwner || ''
+			documentTabInput.checked = Boolean(config.documentTab)
+			documentTabCompleteInput.checked = Boolean(config.documentTabComplete)
+			publicUrlInput.value = config.publicUrl || ''
+			linkGroupInput.value = config.linkGroup || ''
 			archiveOwnerMissing.textContent = config.archiveOwnerMissing
 				? translate('The archive account {account} does not exist.', { account: config.archiveOwner || config.syncAccount })
 				: ''
@@ -399,8 +410,9 @@
 		urlInput.addEventListener('input', updateToken)
 		updateToken()
 		updateResetButton()
-		suggestAccounts(archiveOwnerInput, field('archive-owner-users'))
-		suggestAccounts(field('try-user'), field('try-user-users'))
+		suggest(archiveOwnerInput, field('archive-owner-users'), root.dataset.usersUrl, 'users')
+		suggest(field('try-user'), field('try-user-users'), root.dataset.usersUrl, 'users')
+		suggest(linkGroupInput, field('link-group-groups'), root.dataset.groupsUrl, 'groups')
 		if (root.dataset.tokenConfigured === 'true') {
 			refreshState()
 		}
@@ -414,6 +426,10 @@
 				personalAlwaysSearch: personalAlwaysSearchInput.checked,
 				newDocumentAlerts: newDocumentAlertsInput.checked,
 				archiveOwner: archiveOwnerInput.value,
+				documentTab: documentTabInput.checked,
+				documentTabComplete: documentTabCompleteInput.checked,
+				publicUrl: publicUrlInput.value,
+				linkGroup: linkGroupInput.value,
 			}
 		}
 

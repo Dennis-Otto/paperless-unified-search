@@ -22,6 +22,7 @@ use OCA\PaperlessUnifiedSearch\Tests\Unit\Files;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\MemoryCache;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Owners;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\SettingsStates;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\TabServices;
 use OCP\App\IAppManager;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\JSONResponse;
@@ -31,6 +32,7 @@ use OCP\Files\IRootFolder;
 use OCP\Http\Client\IClientService;
 use OCP\Http\Client\IResponse;
 use OCP\ICacheFactory;
+use OCP\IGroupManager;
 use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IUserSession;
@@ -55,6 +57,7 @@ final class TrySearchTest extends TestCase {
 	use Owners;
 	use AppServices;
 	use Files;
+	use TabServices;
 
 	/** What Paperless sends of each document besides its ID and title, which stays in the app. */
 	private const CONTENT = ['content' => 'Account number DE00 0000 secret', '__search_hit__' => ['highlights' => 'Account <b>number</b>']];
@@ -539,6 +542,9 @@ final class TrySearchTest extends TestCase {
 			new SearchAccountSetup($this->createStub(IClientService::class), $this->createStub(ISecureRandom::class), $this->createStub(IAppManager::class)),
 			$owners,
 			$this->settingsState($configService, $api, $this->diagnostics(), $this->messages(), $l10n),
+			$this->documentTabs($configService),
+			$this->paperlessObjects($api, $configService),
+			$this->createStub(IGroupManager::class),
 		);
 	}
 

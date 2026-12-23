@@ -16,6 +16,7 @@ use OCA\PaperlessUnifiedSearch\Tests\Unit\AppServices;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\MemoryCache;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Owners;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\SearchAccountPaperless;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\TabServices;
 use OCP\Http\Client\IResponse;
 use OCP\Http\Client\LocalServerException;
 use OCP\ICacheFactory;
@@ -32,6 +33,7 @@ final class SetupTest extends TestCase {
 	use AppServices;
 	use Owners;
 	use SearchAccountPaperless;
+	use TabServices;
 
 	/** The cache of the users of Paperless, when a test fills it before the set-up. */
 	private ?MemoryCache $cache = null;
@@ -82,6 +84,8 @@ final class SetupTest extends TestCase {
 			'Always include Paperless in global search: no',
 			'Users may include Paperless in all their searches: yes',
 			'Users may ask for a notification about new documents: no',
+			'The sidebar of Files shows the document of a file: yes, as the search does',
+			'It links to Paperless: no',
 			'Paperless runs in the local network: yes',
 		], self::lines($tester->getDisplay()));
 		self::assertSame('', $tester->getErrorOutput());
@@ -118,6 +122,7 @@ final class SetupTest extends TestCase {
 		$server = hash('sha256', 'https://paperless.example.com TEST_VALUE');
 		$this->cache->set('users-resting-' . $server, true, 600);
 		$this->cache->set('names-resting-tags-' . $server, true, 600);
+		$this->cache->set('objects-resting-custom_fields-' . $server, true, 600);
 		$tester = $this->tester($this->documents([]));
 		$tester->setInputs(['TEST_VALUE']);
 
@@ -145,7 +150,7 @@ final class SetupTest extends TestCase {
 			'Warning: The account of the API token may not view correspondents in Paperless, so results show without them. Give the account the permission View for Correspondents.',
 			'Archive account: archive',
 		], array_slice(self::lines($tester->getDisplay()), 0, 4));
-		self::assertSame('changes_documents,hides_correspondents,hides_users', $this->settings[AppConstants::APP_ID . '.token_warnings']);
+		self::assertSame('changes_documents,hides_correspondents,hides_users,hides_custom_fields', $this->settings[AppConstants::APP_ID . '.token_warnings']);
 	}
 
 	public function testTakesTheTokenFromAnEnvironmentVariable(): void {
@@ -281,8 +286,55 @@ final class SetupTest extends TestCase {
 			'Always include Paperless in global search: yes',
 			'Users may include Paperless in all their searches: no',
 			'Users may ask for a notification about new documents: yes',
+			'The sidebar of Files shows the document of a file: yes, as the search does',
+			'It links to Paperless: no',
 			'Paperless runs in the local network: no',
 		], self::lines($tester->getDisplay()));
+	}
+
+	/**
+	 * @return array<string, array{array<string, bool|string>, list<string>, array<string, bool|string>}>
+	 */
+	public static function tabs(): array {
+		return [
+			'everything, with a link for a group' => [
+				['--document-tab-complete' => true, '--public-url' => 'https://dms.example.com/', '--link-group' => 'office'],
+				['The sidebar of Files shows the document of a file: yes, with its tags, its archive serial number and its custom fields', 'It links to Paperless: yes, at https://dms.example.com, for the group office'],
+				['document_tab' => true, 'document_tab_complete' => true, 'paperless_public_url' => 'https://dms.example.com', 'paperless_link_group' => 'office'],
+			],
+			'a link for everyone' => [
+				['--public-url' => 'https://dms.example.com'],
+				['The sidebar of Files shows the document of a file: yes, as the search does', 'It links to Paperless: yes, at https://dms.example.com'],
+				['document_tab' => true, 'document_tab_complete' => false, 'paperless_public_url' => 'https://dms.example.com'],
+			],
+			'no tab' => [
+				['--document-tab' => false],
+				['The sidebar of Files shows the document of a file: no', 'It links to Paperless: no'],
+				['document_tab' => false, 'document_tab_complete' => false],
+			],
+		];
+	}
+
+	/**
+	 * @param array<string, bool|string> $options
+	 * @param list<string> $lines
+	 * @param array<string, bool|string> $stored
+	 */
+	#[DataProvider('tabs')]
+	public function testSetsUpTheTabInTheSidebarOfFiles(array $options, array $lines, array $stored): void {
+		$this->connected();
+		$tester = $this->tester($this->documents([]));
+
+		self::assertSame(Command::SUCCESS, $tester->execute(['--url' => 'https://paperless.example.com'] + $options));
+
+		self::assertSame($lines, array_slice(self::lines($tester->getDisplay()), 5, 2));
+		$settings = [];
+		foreach (['document_tab', 'document_tab_complete', 'paperless_public_url', 'paperless_link_group'] as $key) {
+			if (isset($this->settings[AppConstants::APP_ID . '.' . $key])) {
+				$settings[$key] = $this->settings[AppConstants::APP_ID . '.' . $key];
+			}
+		}
+		self::assertSame($stored, $settings);
 	}
 
 	/**
@@ -309,6 +361,8 @@ final class SetupTest extends TestCase {
 			'Always include Paperless in global search: no',
 			'Users may include Paperless in all their searches: yes',
 			'Users may ask for a notification about new documents: no',
+			'The sidebar of Files shows the document of a file: yes, as the search does',
+			'It links to Paperless: no',
 			'Paperless runs in the local network: no',
 		], self::lines($tester->getDisplay()));
 	}
@@ -418,6 +472,8 @@ final class SetupTest extends TestCase {
 			'Always include Paperless in global search: no',
 			'Users may include Paperless in all their searches: yes',
 			'Users may ask for a notification about new documents: yes',
+			'The sidebar of Files shows the document of a file: yes, as the search does',
+			'It links to Paperless: no',
 			'Paperless runs in the local network: yes',
 		], self::lines($tester->getDisplay()));
 		self::assertSame('https://paperless.example.com', $this->settings[AppConstants::APP_ID . '.paperless_url']);
@@ -478,7 +534,7 @@ final class SetupTest extends TestCase {
 			$cacheFactory->method('createDistributed')->willReturn($this->cache);
 		}
 
-		return new Setup($configService, $api, $this->messages(), $this->searchAccountSetup($client), $this->documentOwners($api, $configService, $accounts, $cacheFactory), $this->paperlessNames($api, $configService, $cacheFactory));
+		return new Setup($configService, $api, $this->messages(), $this->searchAccountSetup($client), $this->documentOwners($api, $configService, $accounts, $cacheFactory), $this->paperlessNames($api, $configService, $cacheFactory), $this->documentTabs($configService), $this->paperlessObjects($api, $configService, $cacheFactory));
 	}
 
 	/**

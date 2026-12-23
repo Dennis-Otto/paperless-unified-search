@@ -23,6 +23,7 @@ use OCA\PaperlessUnifiedSearch\Tests\Unit\AppServices;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Owners;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\SearchAccountPaperless;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\SettingsStates;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\TabServices;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\EventDispatcher\IEventDispatcher;
@@ -30,6 +31,7 @@ use OCP\Files\IRootFolder;
 use OCP\Http\Client\IResponse;
 use OCP\ICacheFactory;
 use OCP\IConfig;
+use OCP\IGroupManager;
 use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IUserSession;
@@ -54,6 +56,7 @@ final class CreateAccountTest extends TestCase {
 	use Owners;
 	use AppServices;
 	use SearchAccountPaperless;
+	use TabServices;
 
 	/** @var list<array{string, string, array<string, mixed>}> what the log got: its level, its message and its context */
 	private array $log = [];
@@ -88,6 +91,10 @@ final class CreateAccountTest extends TestCase {
 			'tokenWarnings' => [],
 			'newDocumentAlerts' => true,
 			'perUserArchives' => false,
+			'documentTab' => true,
+			'documentTabComplete' => false,
+			'publicUrl' => '',
+			'linkGroup' => '',
 			'searchAccount' => ['username' => 'nextcloud-search', 'workflow' => true, 'documents' => 2, 'names' => 1],
 		], $this->payload($response));
 		self::assertSame(self::ACCOUNT_TOKEN, $this->storedToken);
@@ -346,6 +353,9 @@ final class CreateAccountTest extends TestCase {
 			$this->searchAccountSetup($client),
 			$owners,
 			$this->settingsState($configService, $api, $this->diagnostics(), $this->messages(), $l10n),
+			$this->documentTabs($configService),
+			$this->paperlessObjects($api, $configService),
+			$this->createStub(IGroupManager::class),
 		);
 	}
 

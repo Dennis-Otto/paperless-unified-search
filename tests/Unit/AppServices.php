@@ -43,7 +43,7 @@ trait AppServices {
 	/**
 	 * What Paperless answers to /api/ui_settings/, what the account of the token may do,
 	 * or the error of that request: by default, that it may view documents,
-	 * correspondents, document types, tags, notes and users, and nothing else.
+	 * correspondents, document types, tags, notes, users and custom fields, and nothing else.
 	 */
 	private IResponse|Throwable|null $privileges = null;
 
@@ -108,7 +108,7 @@ trait AppServices {
 		$client->method('get')->willReturnCallback(function (string $url, array $options) use (&$answers): IResponse {
 			$this->requests[] = [$url, $options];
 			$answer = match (true) {
-				str_ends_with($url, '/api/ui_settings/') => $this->privileges ?? $this->uiSettings(['view_document', 'view_correspondent', 'view_documenttype', 'view_tag', 'view_note', 'view_user']),
+				str_ends_with($url, '/api/ui_settings/') => $this->privileges ?? $this->uiSettings(['view_document', 'view_correspondent', 'view_documenttype', 'view_tag', 'view_note', 'view_user', 'view_customfield']),
 				isset($options['query']['text']) => $this->insideWords ?? $this->documents([]),
 				default => array_shift($answers),
 			};
