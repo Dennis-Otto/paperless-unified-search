@@ -64,6 +64,7 @@ plugins:
           Reference: Referenz
           Project: Projekt
           Compare: Vergleich
+          Development: Entwicklung
           Architecture: Architektur
           Security design: Sicherheitsdesign
           Decisions: Entscheidungen
@@ -87,6 +88,7 @@ nav:
   - Reference: reference.md
   - Project:
       - Compare: compare.md
+      - Development: development.md
       - Architecture: architecture.md
       - Security design: security.md
       - Roadmap: roadmap.md

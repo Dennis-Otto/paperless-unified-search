@@ -24,7 +24,7 @@ Six questions, one after the other, find why a document doesn't show for a user,
   <img src="images/diagrams/why-the-search-shows-no-paperless-documents.svg" alt="Why the search shows no Paperless documents: jamie searches for invoice and doesn't see document 412 under Paperless documents. Six questions, one after the other, find the cause. Is Search connected services switched on, or is Paperless trusted in the settings? If not, switch it on, again after every reload of the page. Is there an archive account in the settings? If not, enter the account that owns the synchronized files. Does Search problems in the settings list failed searches? If so, fix the error that it names. Does Paperless find document 412 for the term, signed in as the account of the API token? If not, let that account view the document, or rebuild the index of Paperless with document_index reindex. Does the archive account have a file with [P412] in its name? If not, let the synchronization write it, and scan an external storage with occ files:scan. Can jamie open that file? If not, share the file or its folder read-only with jamie. Then document 412 shows under Paperless documents.">
 </picture>
 
-1. **Search connected services.** Nextcloud asks Paperless only while the user has switched it on in the search, and turns it off at every reload of the page ([why](usage.md#why-the-switch-is-off-after-a-reload)). **Always search my Paperless documents** in the personal settings asks Paperless in every search of that user instead, and **Always include Paperless in global search** in the settings in every search of everyone.
+1. **Search connected services.** Nextcloud asks Paperless only while the user has switched it on in the search, in Nextcloud 35 with the button **More from connected services** below the results, and turns it off at every reload of the page ([why](usage.md#why-the-switch-is-off-after-a-reload)). **Always search my Paperless documents** in the personal settings asks Paperless in every search of that user instead, and **Always include Paperless in global search** in the settings in every search of everyone.
 2. **The archive account.** Without one, no file stands for a document, and the search doesn't even ask Paperless. The settings take the account of [Paperless Sync](https://github.com/Dennis-Otto/paperless-sync) when the field is blank, and warn when the account of the field doesn't exist. When they say that the stored API token can't be decrypted, as after a move of Nextcloud with another `secret` in `config.php`, enter it again.
 3. **Search problems.** A search that failed shows up there with its error; [below](#search-problems) is what each line means, and the tables of [the test of the connection](#when-the-test-of-the-connection-fails) say how to fix the errors, since a search fails for the same reasons as the test.
 4. **What Paperless finds.** Sign in to Paperless as the account of the API token and search for the same term. Paperless shows that account only the documents that it may view: give it the permission to view the others, or to a group that it is in, as [Configure](configure.md#a-paperless-account-for-the-search) describes. When Paperless itself doesn't find a document whose text has the term, its index misses the document: [rebuild it](#the-index-of-paperless).
@@ -96,7 +96,45 @@ Neither counts when the archive account in the settings is another account than 
 
 ## When the test of the connection fails
 
---8<-- "README.md:connection-test"
+**Test connection and save** saves the connection only once Paperless answers with a list of documents. When it doesn't, the message says what failed and what to correct, in the language of your account, and the log of Nextcloud gets a warning with the error itself, such as `cURL error 6: Could not resolve host`, without the token and without the query of the URL.
+
+While a connection is stored, the archive account and the three switches below it are saved all the same, and the URL, the API token and **Paperless runs in my local network** stay as they were. So you can turn off **Always include Paperless in global search** or the notifications exactly while Paperless is down, slow or being moved, and the message, in the colour of a warning, says so.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/what-the-test-of-the-connection-checks.dark.svg">
+  <img src="images/diagrams/what-the-test-of-the-connection-checks.svg" alt="What the test of the connection checks: Test connection and save asks Paperless for one document. First Nextcloud has to reach Paperless at the URL: find its host, be allowed to connect to its address, connect within 3 seconds, trust its certificate and get an answer within 10 seconds; otherwise the message names which of these failed. Then Paperless has to answer with a status of 2xx; a refused token, a refused host name, a wrong path, a redirect or an error of the server each have their own message. Last, the answer has to be a list of documents of Paperless-ngx. Only then are the settings saved. After that, Paperless says what the account of the token may do, when it may view its UI settings, and the settings warn below the token about a superuser, an admin, an account that may change documents or one that may not view what the results show: correspondents, document types, tags and notes, and those of the newest documents that another user owns.">
+</picture>
+
+| The message says | What failed | What to do |
+| --- | --- | --- |
+| Paperless rejected the API token (HTTP 401 or 403) | Paperless doesn't know the token, or its account may not view documents. Or the URL redirects to another scheme, host or port, and Nextcloud leaves the token out | Copy the token again from the profile of the Paperless account, and let the account view documents. Or enter the address that the URL forwards to |
+| This URL answers, but not with the API of Paperless (HTTP 404) | The path of the URL, or a proxy in front of Paperless | Enter the address that opens Paperless in the browser, with the path when Paperless runs under one, such as `https://example.com/paperless` |
+| This URL forwards to another address | The URL redirects, and with **Paperless runs in my local network** Nextcloud follows no redirect | Enter the address that it forwards to, such as the one with `https` |
+| Paperless is older than 2.16 | Paperless answered HTTP 406: it doesn't speak version 9 of its API, which the app asks for | Update Paperless-ngx to 2.16 or newer |
+| Paperless no longer speaks version 10 of its API | This Paperless is newer than the app, or it was downgraded or restored from an older backup (HTTP 406) | Update Paperless Unified Search; after a downgrade or a restore, **Test connection and save** fixes it |
+| Paperless answered with an error | Paperless itself failed, with a status of 5xx, or Paperless or a proxy in front of it answered another status that no row here names, such as HTTP 400 | Look into the log of Paperless and of the proxy, or try again later |
+| Paperless does not accept the host name of its URL (HTTP 400) | Since Paperless-ngx 3.5, Paperless answers only the host of `PAPERLESS_URL` and `localhost` once `PAPERLESS_URL` is set. Its log names the host that it refused: `Invalid HTTP_HOST header` | Add the host name of the Paperless URL, such as `paperless`, to `PAPERLESS_ALLOWED_HOSTS` of Paperless and restart it. Or enter the URL with the host name of `PAPERLESS_URL` |
+| This URL answers, but not like Paperless-ngx | Another service, or the login page of a proxy | Check the address and its path |
+| Nextcloud does not connect to addresses of the local network | Paperless runs at an address of the local network | Select **Paperless runs in my local network**, as [Paperless in your local network](#paperless-in-your-local-network) describes |
+| Nextcloud does not trust the certificate of Paperless | A certificate of your own authority, a self-signed one, or one for another name | Import the certificate of the authority with `occ security:certificates:import`, or use the name that the certificate is for |
+| Nextcloud could not set up an encrypted connection | Mostly `https` at a port that speaks plain HTTP | Enter the URL with `http`, or the port of HTTPS |
+| Nextcloud could not find the host of this URL | The name doesn't resolve, as a Docker service outside the network of Nextcloud doesn't | Check its spelling, and put Nextcloud and Paperless into one Docker network |
+| Paperless did not answer in time | No connection within 3 seconds or no answer within 10 | Check that Paperless runs and isn't busy, and that no firewall drops the requests |
+| Nextcloud could not reach Paperless at this URL | The connection was refused, as at a wrong port | Check the address and the port, and that Paperless runs |
+| The settings could not be saved | Something after the test, such as the database | Look into the log of Nextcloud |
+
+The answer of the settings route carries a `code` beside the message, such as `unauthorized`, `not_found` or `unknown_host`, for scripts that save the settings.
+
+When Nextcloud itself can't take the request, the page says so in one sentence instead of showing the page of the error:
+
+| The message says | What happened | What to do |
+| --- | --- | --- |
+| Nextcloud is in maintenance mode | Nextcloud is being upgraded or maintained, and answers every request with HTTP 503 and a header that says so | Try again in a few minutes |
+| Your session has expired | The session of your login ended, or its request token is no longer valid (HTTP 401 or 412) | Reload the page and try again |
+| Nextcloud could not be reached | The browser lost its connection to Nextcloud | Check your connection and try again |
+| The request failed (HTTP 502) | A proxy in front of Nextcloud answered with an error of its own, such as 502, 503 or 504, or Nextcloud has a problem with its set-up, such as an unwritable data folder | Check that Nextcloud runs, its log and the log of the proxy, and reload the page |
+| Confirm your password to change the settings | The dialog that asks for your Nextcloud password was closed, or didn't confirm the password | Select **Test connection and save** or **Disconnect** again, and confirm with your Nextcloud password |
+| Nextcloud gave an unexpected answer | Something in front of Nextcloud, such as the login page of a proxy, answered instead of the app | Reload the page and try again |
 
 Before the test, the settings check what you entered, and **Create the search account and save** what Paperless has already. These messages name what to correct:
 

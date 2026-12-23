@@ -152,7 +152,7 @@ Es sagt, dass Paperless antwortet, wie viele Dokumente eine Datei haben und mit 
 
 ## 5. Das Archiv teilen und suchen
 
-Melde dich bei Nextcloud als `paperless` an, öffne in *Dateien* das Menü des Ordners mit den Dokumenten und teile ihn mit dir selbst oder mit einer Gruppe, als **Nur anzeigen**. Melde dich dann als du selbst an, öffne die Suche, schalte **Verbundene Dienste durchsuchen** ein und tippe ein Wort, das *in* deinem Dokument steht: Es erscheint unter **Paperless-Dokumente**, und ein Klick öffnet seine Datei.
+Melde dich bei Nextcloud als `paperless` an, öffne in *Dateien* das Menü des Ordners mit den Dokumenten und teile ihn mit dir selbst oder mit einer Gruppe, als **Nur anzeigen**. Melde dich dann als du selbst an, öffne die Suche, schalte **Verbundene Dienste durchsuchen** ein, in Nextcloud 35 die Schaltfläche **Mehr von verbundenen Diensten**, und tippe ein Wort, das *in* deinem Dokument steht: Es erscheint unter **Paperless-Dokumente**, und ein Klick öffnet seine Datei.
 
 Kein Dokument? Frag als `admin` nach dem Grund, für einen Benutzer und ein Wort:
 

@@ -19,7 +19,21 @@ Ein Index heißt: nichts weiter zu betreiben, zu sichern oder aktuell zu halten,
 
 ## Auf einen Blick
 
---8<-- "README.de.md:comparison"
+<!-- --8<-- [start:comparison] -->
+
+Die Tabelle stellt sie neben die anderen Wege, Paperless-Dokumente aus Nextcloud heraus zu finden, Stand Dezember 2026. Jeder Weg außer der Weboberfläche von Paperless braucht die Dokumente als Dateien in Nextcloud, etwa die von Paperless Sync.
+
+| | Durchsucht den OCR-Text | Die Freigaben von Nextcloud entscheiden, wer einen Treffer sieht | Öffnet im Viewer und in den Mobil-Apps von Nextcloud | Zusätzliche Infrastruktur | Führt einen zweiten Index |
+| --- | --- | --- | --- | --- | --- |
+| **Paperless Unified Search** | **Ja, im Index von Paperless** | **Ja** | **Ja** | **Keine** | **Nein** |
+| [Full text search](https://apps.nextcloud.com/apps/fulltextsearch) mit Elasticsearch | Nur in Dateien mit Textebene | Ja | Ja | Ein Elasticsearch-Server | Ja |
+| [Workflow OCR](https://apps.nextcloud.com/apps/workflow_ocr) | Keine eigene Suche: fügt eine Textebene für eine andere Suche hinzu | — | — | OCRmyPDF oder sein Backend-Container | Nein, aber die Suche, die es speist |
+| [Paperless integration](https://apps.nextcloud.com/apps/integration_paperless) | Keine Suche: schickt Dateien an Paperless | — | — | Keine | Nein |
+| [Context Chat](https://apps.nextcloud.com/apps/context_chat) | Nur in Dateien mit Textebene, als Antworten auf Fragen | Ja | Seine Antworten verlinken die Dateien | AppAPI, sein Backend-Container und ein Sprachmodell | Ja, aus Vektoren |
+| [Findling](https://apps.nextcloud.com/apps/findling) | Ja, mit eigener OCR | Ja | Ja | AppAPI und sein Backend-Container | Ja, aus Wörtern und aus Vektoren |
+| Die Weboberfläche von Paperless-ngx | Ja | Nein: Konten und Berechtigungen von Paperless | Nein: Dokumente öffnen sich in Paperless | Keine | Nein |
+
+<!-- --8<-- [end:comparison] -->
 
 ## Die Alternativen einzeln
 

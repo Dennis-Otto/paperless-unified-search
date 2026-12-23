@@ -93,7 +93,7 @@ Nextcloud 33 bis 35 mit Paperless-ngx 2.16 oder neuer, 3.x eingeschlossen: [Was 
 
 ## Wie sie sich vergleicht
 
---8<-- "README.de.md:comparison"
+--8<-- "docs/compare.de.md:comparison"
 
 [Im Detail vergleichen](compare.de.md){ .md-button }
 
