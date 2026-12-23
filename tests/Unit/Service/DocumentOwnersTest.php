@@ -90,7 +90,7 @@ final class DocumentOwnersTest extends TestCase {
 
 	/**
 	 * An owner with a saved view gets the documents of the view and of their tags in their own
-	 * files (decision 0644), and the target user the others that they own: their files stand for
+	 * files (decision 0646), and the target user the others that they own: their files stand for
 	 * the former alone, in the order of the documents, and those of other owners as before.
 	 */
 	public function testTheFilesOfAnOwnerWithASavedViewStandOnlyForTheirCopies(): void {

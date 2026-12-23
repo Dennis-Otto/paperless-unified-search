@@ -100,7 +100,7 @@ final class UserTagsTest extends TestCase {
 	 * A user with a saved view meets the documents that Paperless Sync has put into their
 	 * files, by a tag or by a view, and no other, whatever its tags: not one with their tag
 	 * that Paperless Sync keeps back, nor one of another user with the same view (decision
-	 * 0644). Paperless isn't asked for its tags.
+	 * 0646). Paperless isn't asked for its tags.
 	 */
 	public function testAUserWithASavedViewSeesTheCopiesOfPaperlessSync(): void {
 		$this->settings['paperless_sync.user_tags'] = "robin = Robin, view:3\nsam = view:3";

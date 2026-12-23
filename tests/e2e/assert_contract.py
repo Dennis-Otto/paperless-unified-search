@@ -1102,7 +1102,7 @@ def check_tags(paperless, ids, viewer, report):
 
 def check_copies(paperless, ids, viewer, line, report):
     """The documents that Paperless Sync has put into the files of a user with a saved view
-    (decision 0644): the app names up to 500 of them with id__in beside every search of the
+    (decision 0646): the app names up to 500 of them with id__in beside every search of the
     user and for their dashboard, as UserTags::filtersFor writes them. Paperless has to read
     that many in one address and to apply them to its full-text search, to the words inside
     longer ones, to the documents similar to one and to a list, whichever it knows."""

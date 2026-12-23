@@ -276,7 +276,7 @@ final class DocumentDetailsTest extends TestCase {
 	}
 
 	/**
-	 * A user with a saved view (decision 0644) sees the documents that Paperless Sync has put
+	 * A user with a saved view (decision 0646) sees the documents that Paperless Sync has put
 	 * into their files, in the tab and in the preview of a link by the ID and by the archive
 	 * serial number, whatever their tags; of any other they learn nothing, whatever file they
 	 * have of it.

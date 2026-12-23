@@ -405,7 +405,7 @@ final class NewDocumentAlertsTest extends TestCase {
 	}
 
 	/**
-	 * Only the copy tells whether a saved view shows a new document (decision 0644): it waits
+	 * Only the copy tells whether a saved view shows a new document (decision 0646): it waits
 	 * for everyone, for about ten minutes from the moment that its file arrived. Then the user with
 	 * the view hears about it when Paperless Sync has put it into their files, and else about
 	 * nothing, whatever file they have of it.

@@ -327,7 +327,7 @@ The user reads it too: the section **Paperless** of their personal settings begi
 
 #### A user with a saved view
 
-Paperless Sync can also give a user the documents of a saved view of Paperless, such as an accountant those of the tax return: the line then names the view by its ID, beside tags or alone, such as `accountant = Taxes, view:3`. The search shows such a user the documents that Paperless Sync has put into their files, and no other ([decision 0644](decisions/0644-show-a-user-with-a-saved-view-the-copies-that-paperless-sync-gave-them.md)):
+Paperless Sync can also give a user the documents of a saved view of Paperless, such as an accountant those of the tax return: the line then names the view by its ID, beside tags or alone, such as `accountant = Taxes, view:3`. The search shows such a user the documents that Paperless Sync has put into their files, and no other ([decision 0646](decisions/0646-show-a-user-with-a-saved-view-the-copies-that-paperless-sync-gave-them.md)):
 
 - **What Paperless Sync has decided counts,** for the tags of the line as well: what an excluded tag or the inbox of Paperless keeps back stays hidden, whatever the view shows, and so does a document that only a file of the user is named after.
 - **A document shows once its copy is there,** and as long as it is. After a change of the view, of a tag or of the line, that takes until the next run of Paperless Sync.

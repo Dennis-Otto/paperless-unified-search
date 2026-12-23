@@ -140,7 +140,7 @@ final class PaperlessApiService {
 	/**
 	 * The filter of Paperless for some documents by their IDs separated by commas, such as
 	 * 412,389, which Paperless-ngx 2 and 3 take beside a search: for a user with a saved view,
-	 * whose documents Paperless Sync has noted (decision 0644).
+	 * whose documents Paperless Sync has noted (decision 0646).
 	 */
 	public const IDS_ANY = 'id__in';
 

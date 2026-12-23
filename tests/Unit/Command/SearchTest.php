@@ -588,7 +588,7 @@ final class SearchTest extends TestCase {
 	}
 
 	/**
-	 * For a user with a saved view (decision 0644), the table and the reasons name a document
+	 * For a user with a saved view (decision 0646), the table and the reasons name a document
 	 * that Paperless Sync hasn't put into their files, and what can keep it back.
 	 */
 	public function testExplainsTheDocumentsThatPaperlessSyncDidNotGiveTheUser(): void {

@@ -208,7 +208,7 @@ final class PaperlessSearchProvider implements IExternalProvider, IFilteringProv
 		}
 
 		// A user who may see only the documents with some tags or of some saved views asks
-		// Paperless for those alone, and meets none while there is none (decisions 0015 and 0644).
+		// Paperless for those alone, and meets none while there is none (decisions 0015 and 0646).
 		$userFilters = $this->userTags->filtersFor($user->getUID());
 		if ($userFilters === null) {
 			return $this->nothing();

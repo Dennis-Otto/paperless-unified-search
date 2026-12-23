@@ -145,7 +145,7 @@ final class SearchExplainerTest extends TestCase {
 	}
 
 	/**
-	 * For a user with a saved view (decision 0644), a document without a copy that Paperless
+	 * For a user with a saved view (decision 0646), a document without a copy that Paperless
 	 * Sync put into their files is explained as such, also one with their tag and a file with
 	 * its marker, as after a rename; one whose copy they deleted since has no file.
 	 */

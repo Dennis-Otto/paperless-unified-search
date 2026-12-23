@@ -115,7 +115,7 @@ final class PersonalSettingsTest extends TestCase {
 
 	/**
 	 * A user with a saved view gets its name in place of view:3, and the section says that the
-	 * files decide (decision 0644).
+	 * files decide (decision 0646).
 	 */
 	public function testTheFormNamesTheSavedViewsThatTheUserMaySee(): void {
 		$this->settings['paperless_sync.user_tags'] = 'robin = Robin, view:3';

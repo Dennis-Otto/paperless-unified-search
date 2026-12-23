@@ -35,7 +35,7 @@ use Throwable;
  * Between the names, view:3 stands for the saved view of Paperless with the ID 3, whose documents
  * the user may see as well (decision 0743 of Paperless Sync). Such a user meets exactly the
  * documents that Paperless Sync has put into their files, by a tag or by a view, as SyncCopies
- * reads them (decision 0644).
+ * reads them (decision 0646).
  */
 final class UserTags {
 	/** The seconds that the cache keeps the tags of Paperless, and a list that it refused. */

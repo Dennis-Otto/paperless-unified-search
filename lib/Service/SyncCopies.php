@@ -19,7 +19,7 @@ use Throwable;
  * Which documents Paperless Sync has put into the files of a user, as it notes them itself:
  * its table paperless_sync_export has a row for each document of each user, with the path of
  * the copy, from the run that writes the copy to the one that takes it away. For the users who
- * may see a saved view of Paperless (decision 0644): which documents the view shows, and which of
+ * may see a saved view of Paperless (decision 0646): which documents the view shows, and which of
  * them an excluded tag, the inbox or another setting keeps back all the same, Paperless Sync
  * has decided in its last run, and nobody but that run writes the table, unlike the name of a file.
  *

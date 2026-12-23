@@ -245,7 +245,7 @@ abstract class SearchListWidget implements IReloadableWidget, IIconWidget, IButt
 	 * page. As the search does (decision 0017), the widget looks through further pages while it
 	 * has fewer than wanted, through more of them while it has none, and through none after
 	 * PAGING_SECONDS. A user who may see only the documents with some tags or of some saved views
-	 * gets only those, and none while there is none (decisions 0015 and 0644).
+	 * gets only those, and none while there is none (decisions 0015 and 0646).
 	 *
 	 * @param bool $filesFailed becomes true when a file failed to answer
 	 * @return ?list<array{array<array-key, mixed>, File}>

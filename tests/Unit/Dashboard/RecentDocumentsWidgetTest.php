@@ -494,7 +494,7 @@ final class RecentDocumentsWidgetTest extends TestCase {
 	}
 
 	/**
-	 * A user with a saved view (decision 0644) gets the newest of the documents that Paperless
+	 * A user with a saved view (decision 0646) gets the newest of the documents that Paperless
 	 * Sync has put into their files, whatever others Paperless added since, and no request by an
 	 * owner; without any, Paperless isn't asked.
 	 */

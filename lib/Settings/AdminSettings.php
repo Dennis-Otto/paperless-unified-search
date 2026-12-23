@@ -69,7 +69,7 @@ final class AdminSettings implements ISettings {
 			// which occ changes (decision 0019).
 			'trustedMounts' => $this->messages->forTrustedMounts($this->trustedMounts->names()),
 			// The users whom Paperless Sync lets see only the documents with some tags or of some
-			// saved views, which its own settings change (decisions 0015 and 0644).
+			// saved views, which its own settings change (decisions 0015 and 0646).
 			'userTags' => $this->userTags(),
 		]);
 	}

@@ -240,7 +240,7 @@ final class OwnSearchWidgetTest extends TestCase {
 	}
 
 	/**
-	 * A user with a saved view (decision 0644) gets the documents that Paperless Sync has put
+	 * A user with a saved view (decision 0646) gets the documents that Paperless Sync has put
 	 * into their files, and Paperless is asked for these alone; without any, for nothing.
 	 */
 	public function testAUserWithASavedViewGetsTheirCopies(): void {

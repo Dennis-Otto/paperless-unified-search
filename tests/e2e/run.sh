@@ -1344,7 +1344,7 @@ curl --fail-with-body --silent --show-error \
 expect_text 'the documents that have one of these tags in Paperless: robin.' "${TMP_DIR}/personal-tagged.html" \
 	"The personal settings of e2e-other don't name the tag robin that Paperless Sync lets it see."
 
-# The line can name a saved view of Paperless as well, beside the tag or alone (decision 0644).
+# The line can name a saved view of Paperless as well, beside the tag or alone (decision 0646).
 # Paperless Sync notes the copies that it puts into the files of each user, and the search asks
 # Paperless for these documents alone. e2e-other got 610, which has the tag, and 626, which only
 # the view shows, so 624 and 635 stay hidden, although they have the tag and the folder Pages

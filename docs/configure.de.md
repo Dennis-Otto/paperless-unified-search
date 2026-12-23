@@ -327,7 +327,7 @@ Der Benutzer liest es auch selbst: Der Abschnitt **Paperless** seiner persönlic
 
 #### Ein Benutzer mit einer gespeicherten Ansicht
 
-Paperless Sync kann einem Benutzer auch die Dokumente einer gespeicherten Ansicht von Paperless geben, etwa einem Steuerberater die der Steuererklärung: Die Zeile nennt die Ansicht dann mit ihrer ID, neben Tags oder allein, etwa `accountant = Taxes, view:3`. Die Suche zeigt einem solchen Benutzer die Dokumente, die Paperless Sync in seine Dateien gelegt hat, und keine anderen ([Entscheidung 0644](decisions/0644-show-a-user-with-a-saved-view-the-copies-that-paperless-sync-gave-them.md)):
+Paperless Sync kann einem Benutzer auch die Dokumente einer gespeicherten Ansicht von Paperless geben, etwa einem Steuerberater die der Steuererklärung: Die Zeile nennt die Ansicht dann mit ihrer ID, neben Tags oder allein, etwa `accountant = Taxes, view:3`. Die Suche zeigt einem solchen Benutzer die Dokumente, die Paperless Sync in seine Dateien gelegt hat, und keine anderen ([Entscheidung 0646](decisions/0646-show-a-user-with-a-saved-view-the-copies-that-paperless-sync-gave-them.md)):
 
 - **Es zählt, was Paperless Sync entschieden hat,** auch für die Tags der Zeile: Was ein ausgeschlossener Tag oder der Posteingang von Paperless zurückhält, bleibt verborgen, gleich was die Ansicht zeigt, ebenso ein Dokument, nach dem nur eine Datei des Benutzers benannt ist.
 - **Ein Dokument erscheint, sobald seine Kopie da ist,** und solange sie da ist. Nach einer Änderung der Ansicht, eines Tags oder der Zeile dauert das bis zum nächsten Lauf von Paperless Sync.

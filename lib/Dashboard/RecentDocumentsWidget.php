@@ -169,7 +169,7 @@ final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IBu
 		$filesFailed = false;
 		try {
 			// A user who may see only the documents with some tags or of some saved views gets
-			// the newest of those, and none while there is none (decisions 0015 and 0644).
+			// the newest of those, and none while there is none (decisions 0015 and 0646).
 			$filters = $this->userTags->filtersFor($user->getUID(), newest: true);
 			$shown = $filters === null ? [] : $this->findShown($user, $archiveOwner, $filters, $since, max(1, $limit), $filesFailed);
 			if ($shown === null) {

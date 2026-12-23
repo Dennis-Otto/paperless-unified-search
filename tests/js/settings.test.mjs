@@ -891,7 +891,7 @@ test('Try a search sends the term and the user, and shows why each document show
 			['ID: 360', 'Title: Letter', 'Shown or why not: No file with [P360]'],
 			// Paperless Sync lets jamie see only the documents with some tags (decision 0015).
 			['ID: 355', 'Title: Tax return', 'Shown or why not: Not among the tags that jamie may see'],
-			// And with a saved view the documents that it has put into the files (decision 0644).
+			// And with a saved view the documents that it has put into the files (decision 0646).
 			['ID: 348', 'Title: Salary', 'Shown or why not: Paperless Sync gave jamie no copy'],
 			['ID: 7', 'Title: Old', 'Shown or why not: Hidden'],
 			// The file lies in a Team folder that the administrator trusts, where jamie may write.

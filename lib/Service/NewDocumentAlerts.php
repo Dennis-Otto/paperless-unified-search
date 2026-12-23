@@ -76,7 +76,7 @@ final class NewDocumentAlerts {
 
 	/**
 	 * The seconds that a document with a file waits for everyone when a user with a saved view
-	 * asked for notifications and has no copy of it (decision 0644): only the copy tells whether
+	 * asked for notifications and has no copy of it (decision 0646): only the copy tells whether
 	 * the view shows it, and Paperless Sync writes it a little after the file of the archive
 	 * account. Short, since most documents may never get one: a minute less than two times the
 	 * five minutes between two runs of the job, which the cron of Nextcloud starts a little

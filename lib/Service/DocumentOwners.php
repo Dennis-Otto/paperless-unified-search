@@ -39,7 +39,7 @@ use Throwable;
  *
  * A user with tags in Paperless Sync's table Tags that a user may see gets only the documents
  * with one of them (decision 0015), in their own files, and one with a saved view there those of
- * the view as well (decision 0644): so their own files stand for those documents in their own
+ * the view as well (decision 0646): so their own files stand for those documents in their own
  * search, and for nobody any other document, which Paperless Sync gives the target user instead,
  * even when that user owns it in Paperless.
  */

@@ -69,7 +69,7 @@ final class PersonalSettings implements ISettings {
 			'dashboardSearches' => array_map(static fn (DashboardSearch $search): array => $search->jsonSerialize(), $dashboard),
 			'dashboardUrl' => $this->urlGenerator->linkToRoute(AppConstants::APP_ID . '.personalSettings.saveDashboardSearches'),
 			'tags' => $this->messages->forTagsAndViews($tags, $this->configService->getSyncViewNames()),
-			// With a saved view, the copies of Paperless Sync decide, not the tags (decision 0644).
+			// With a saved view, the copies of Paperless Sync decide, not the tags (decision 0646).
 			'seesAView' => UserTags::nameAView($tags),
 		]);
 	}
