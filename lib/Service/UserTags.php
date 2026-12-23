@@ -20,7 +20,7 @@ use Throwable;
  * The tags of Paperless that some users of Nextcloud may see, from the table Tags that a user
  * may see of Paperless Sync (its decision 0038, and decision 0015 here): one line for each
  * such user, with their user ID of Nextcloud, an equals sign and the names of the tags,
- * separated by commas, such as katja = Katja, Household. Such a user meets only the documents
+ * separated by commas, such as robin = Robin, Household. Such a user meets only the documents
  * with at least one of their tags, whatever the case of the names, everywhere the search
  * shows a document: a user without a line, or with a line without tags, meets every document
  * that a file of theirs stands for, as before.

@@ -155,11 +155,11 @@ final class AdminSettingsTest extends TestCase {
 	 */
 	public function testTheFormNamesTheUsersWithTags(): void {
 		$config = new MemoryAppConfig();
-		$config->seed('paperless_sync', 'user_tags', "katja = Katja, Household\nalex =", lazy: true);
+		$config->seed('paperless_sync', 'user_tags', "robin = Robin, Household\nalex =", lazy: true);
 
 		$params = $this->settings($config, $this->createStub(ICredentialsManager::class), $this->createStub(IURLGenerator::class))->getForm()->getParams();
 
-		self::assertSame(['katja' => ['Katja', 'Household']], $params['userTags']);
+		self::assertSame(['robin' => ['Robin', 'Household']], $params['userTags']);
 		self::assertSame([], $this->settings(new MemoryAppConfig(), $this->createStub(ICredentialsManager::class), $this->createStub(IURLGenerator::class))->getForm()->getParams()['userTags']);
 	}
 

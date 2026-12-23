@@ -77,7 +77,7 @@ final class ConfigService {
 	/**
 	 * And in every choice, since its version 1.9.0, its table Tags that a user may see: one
 	 * line for each user of Nextcloud who may see only the documents with some tags of
-	 * Paperless, such as katja = Katja, Household (decision 0015).
+	 * Paperless, such as robin = Robin, Household (decision 0015).
 	 */
 	private const SYNC_USER_TAGS_KEY = 'user_tags';
 	private const DEFAULT_PORTS = ['http' => 80, 'https' => 443];
@@ -226,7 +226,7 @@ final class ConfigService {
 
 	/**
 	 * The table Tags that a user may see of Paperless Sync, as it stores it: one line such as
-	 * katja = Katja, Household for each user of Nextcloud who may see only the documents with
+	 * robin = Robin, Household for each user of Nextcloud who may see only the documents with
 	 * at least one of those tags of Paperless.
 	 */
 	public function getSyncUserTags(): string {

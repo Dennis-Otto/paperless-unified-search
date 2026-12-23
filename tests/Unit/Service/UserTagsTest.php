@@ -42,8 +42,8 @@ final class UserTagsTest extends TestCase {
 	/** @var list<array{string, string, array<string, mixed>}> what the service logged */
 	private array $logged = [];
 
-	/** The tags of Paperless: the inbox, Katja twice, of two owners and in two cases, Household and Taxes. */
-	private const TAGS = [['id' => 1, 'name' => 'Inbox'], ['id' => 8, 'name' => 'Katja'], ['id' => 9, 'name' => 'KATJA'], ['id' => 10, 'name' => 'Household'], ['id' => 11, 'name' => 'Taxes']];
+	/** The tags of Paperless: the inbox, Robin twice, of two owners and in two cases, Household and Taxes. */
+	private const TAGS = [['id' => 1, 'name' => 'Inbox'], ['id' => 8, 'name' => 'Robin'], ['id' => 9, 'name' => 'ROBIN'], ['id' => 10, 'name' => 'Household'], ['id' => 11, 'name' => 'Taxes']];
 
 	protected function setUp(): void {
 		$this->connected();
@@ -57,13 +57,13 @@ final class UserTagsTest extends TestCase {
 	 * for nobody, and a user ID counts only as Nextcloud spells it.
 	 */
 	public function testReadsTheLinesAsPaperlessSyncDoes(): void {
-		$this->settings['paperless_sync.user_tags'] = "katja = Katja, Household\r\n\n  sam=Tax 2026 , TAX 2026,\nno equals sign\n = Orphan\nalex =  , \n12345 = Taxes\njules = Über, über, a=b\nkatja = Later";
+		$this->settings['paperless_sync.user_tags'] = "robin = Robin, Household\r\n\n  sam=Tax 2026 , TAX 2026,\nno equals sign\n = Orphan\nalex =  , \n12345 = Taxes\njules = Über, über, a=b\nrobin = Later";
 		$tags = $this->userTags();
 
-		self::assertSame(['katja' => ['Later'], 'sam' => ['Tax 2026'], '12345' => ['Taxes'], 'jules' => ['Über', 'a=b']], $tags->lines());
-		self::assertTrue($tags->restricts('katja'));
+		self::assertSame(['robin' => ['Later'], 'sam' => ['Tax 2026'], '12345' => ['Taxes'], 'jules' => ['Über', 'a=b']], $tags->lines());
+		self::assertTrue($tags->restricts('robin'));
 		self::assertTrue($tags->restricts('12345'));
-		self::assertFalse($tags->restricts('Katja'));
+		self::assertFalse($tags->restricts('Robin'));
 		self::assertFalse($tags->restricts('alex'));
 		self::assertSame(['Tax 2026'], $tags->namesOf('sam'));
 		self::assertSame([], $tags->namesOf('alex'));
@@ -76,7 +76,7 @@ final class UserTagsTest extends TestCase {
 	 * the line breaks before, which left no line at all, and so every user met every document.
 	 */
 	public function testBytesThatAreNotUtf8KeepTheLines(): void {
-		self::assertSame(['katja' => ['Katja', 'B?ro'], 'sam' => ['Taxes']], UserTags::parse("katja = Katja, B\xFCro\nsam = Taxes"));
+		self::assertSame(['robin' => ['Robin', 'B?ro'], 'sam' => ['Taxes']], UserTags::parse("robin = Robin, B\xFCro\nsam = Taxes"));
 	}
 
 	/**
@@ -84,7 +84,7 @@ final class UserTagsTest extends TestCase {
 	 * Paperless is never asked for its tags.
 	 */
 	public function testAUserWithoutTagsSeesEveryDocumentWithoutARequest(): void {
-		$this->settings['paperless_sync.user_tags'] = 'katja = Katja';
+		$this->settings['paperless_sync.user_tags'] = 'robin = Robin';
 		$tags = $this->userTags();
 
 		self::assertNull($tags->tagIdsOf('dennis'));
@@ -98,10 +98,10 @@ final class UserTagsTest extends TestCase {
 	 * search of ten minutes.
 	 */
 	public function testTheNamesBecomeTheIdsOfEveryTagWithOneOfThemWhateverTheCase(): void {
-		$this->settings['paperless_sync.user_tags'] = "katja = katja, household\nsam = Taxes\njules = über";
+		$this->settings['paperless_sync.user_tags'] = "robin = robin, household\nsam = Taxes\njules = über";
 		$tags = $this->userTags($this->tags([...self::TAGS, ['id' => 12, 'name' => 'ÜBER']]), $this->tags(self::TAGS));
 
-		self::assertSame([8, 9, 10], $tags->tagIdsOf('katja'));
+		self::assertSame([8, 9, 10], $tags->tagIdsOf('robin'));
 		self::assertSame([11], $tags->tagIdsOf('sam'));
 		self::assertSame([12], $tags->tagIdsOf('jules'));
 		self::assertCount(1, $this->requests);
@@ -110,11 +110,11 @@ final class UserTagsTest extends TestCase {
 		self::assertSame(['tags-' . hash('sha256', 'https://paperless.example.com TEST_VALUE')], array_keys($this->cache()->values()));
 
 		$this->now += 599;
-		self::assertSame([8, 9, 10], $tags->tagIdsOf('katja'));
+		self::assertSame([8, 9, 10], $tags->tagIdsOf('robin'));
 		self::assertCount(1, $this->requests);
 
 		$this->now += 2;
-		self::assertSame([8, 9, 10], $tags->tagIdsOf('katja'));
+		self::assertSame([8, 9, 10], $tags->tagIdsOf('robin'));
 		self::assertCount(2, $this->requests);
 	}
 
@@ -125,10 +125,10 @@ final class UserTagsTest extends TestCase {
 	 * order of the caller, also an ID that the document sends as text.
 	 */
 	public function testAUserWithTagsSeesOnlyTheDocumentsWithOneOfThem(): void {
-		$this->settings['paperless_sync.user_tags'] = 'katja = Katja';
+		$this->settings['paperless_sync.user_tags'] = 'robin = Robin';
 		$tags = $this->userTags($this->tags(self::TAGS));
 
-		self::assertSame([7, 412, 356], $tags->visibleIds('katja', [7, 389, 412, 371, 402, 356, 999], [
+		self::assertSame([7, 412, 356], $tags->visibleIds('robin', [7, 389, 412, 371, 402, 356, 999], [
 			['id' => 412, 'tags' => [1, 9]],
 			['id' => '7', 'tags' => [8]],
 			['id' => 389, 'tags' => [1, 10]],
@@ -147,11 +147,11 @@ final class UserTagsTest extends TestCase {
 	 * user without another tag meets none at all, never every document.
 	 */
 	public function testATagThatPaperlessDoesNotHaveShowsNoDocument(): void {
-		$this->settings['paperless_sync.user_tags'] = 'katja = Kattja';
+		$this->settings['paperless_sync.user_tags'] = 'robin = Robbin';
 		$tags = $this->userTags($this->tags(self::TAGS));
 
-		self::assertSame([], $tags->tagIdsOf('katja'));
-		self::assertSame([], $tags->visibleIds('katja', [412], [['id' => 412, 'tags' => [8]]]));
+		self::assertSame([], $tags->tagIdsOf('robin'));
+		self::assertSame([], $tags->visibleIds('robin', [412], [['id' => 412, 'tags' => [8]]]));
 	}
 
 	/**
@@ -159,17 +159,17 @@ final class UserTagsTest extends TestCase {
 	 * ten minutes, the users with tags meet no document meanwhile, and the log says why.
 	 */
 	public function testTagsThatTheAccountMayNotViewRestForTenMinutes(): void {
-		$this->settings['paperless_sync.user_tags'] = 'katja = Katja';
+		$this->settings['paperless_sync.user_tags'] = 'robin = Robin';
 		$tags = $this->userTags($this->answer(403, '{"detail":"You do not have permission to perform this action."}'), $this->tags(self::TAGS));
 
-		self::assertSame([], $tags->tagIdsOf('katja'));
+		self::assertSame([], $tags->tagIdsOf('robin'));
 		self::assertSame(['warning', 'Paperless gave no tags, so the users with tags meet no document ({error})', ['app' => 'paperless_unified_search', 'error' => 'Paperless returned HTTP 403.']], $this->logged[0]);
 		self::assertSame(['tags-resting-' . hash('sha256', 'https://paperless.example.com TEST_VALUE')], array_keys($this->cache()->values()));
 		$this->now += 599;
-		self::assertSame([], $tags->tagIdsOf('katja'));
+		self::assertSame([], $tags->tagIdsOf('robin'));
 		self::assertCount(1, $this->requests);
 		$this->now += 2;
-		self::assertSame([8, 9], $tags->tagIdsOf('katja'));
+		self::assertSame([8, 9], $tags->tagIdsOf('robin'));
 	}
 
 	/**
@@ -186,16 +186,16 @@ final class UserTagsTest extends TestCase {
 
 	#[DataProvider('failures')]
 	public function testAFailureRestsForAMinute(?int $status, string $logged): void {
-		$this->settings['paperless_sync.user_tags'] = 'katja = Katja';
+		$this->settings['paperless_sync.user_tags'] = 'robin = Robin';
 		$failure = $status === null ? new RuntimeException('cURL error 7: Failed to connect') : $this->answer($status, '<html>Bad gateway</html>');
 		$tags = $this->userTags($failure, $this->tags(self::TAGS));
 
-		self::assertSame([], $tags->tagIdsOf('katja'));
+		self::assertSame([], $tags->tagIdsOf('robin'));
 		self::assertSame($logged, $this->logged[0][2]['error']);
 		$this->now += 59;
-		self::assertSame([], $tags->tagIdsOf('katja'));
+		self::assertSame([], $tags->tagIdsOf('robin'));
 		$this->now += 2;
-		self::assertSame([8, 9], $tags->tagIdsOf('katja'));
+		self::assertSame([8, 9], $tags->tagIdsOf('robin'));
 		self::assertCount(2, $this->requests);
 	}
 
@@ -204,11 +204,11 @@ final class UserTagsTest extends TestCase {
 	 * none, and the log says so.
 	 */
 	public function testAFailingCacheShowsNoDocument(): void {
-		$this->settings['paperless_sync.user_tags'] = 'katja = Katja';
+		$this->settings['paperless_sync.user_tags'] = 'robin = Robin';
 		$cache = $this->createStub(ICache::class);
 		$cache->method('get')->willThrowException(new RuntimeException('Redis is gone'));
 
-		self::assertSame([], $this->userTagsWith($cache, [$this->tags(self::TAGS)])->tagIdsOf('katja'));
+		self::assertSame([], $this->userTagsWith($cache, [$this->tags(self::TAGS)])->tagIdsOf('robin'));
 		self::assertSame(['warning', 'The tags of Paperless could not be read, so the users with tags meet no document ({errorType})', ['app' => 'paperless_unified_search', 'errorType' => RuntimeException::class]], $this->logged[0]);
 		self::assertSame([], $this->requests);
 	}
@@ -218,14 +218,14 @@ final class UserTagsTest extends TestCase {
 	 * nothing: Paperless is asked again.
 	 */
 	public function testACacheWithoutTagsAsksPaperless(): void {
-		$this->settings['paperless_sync.user_tags'] = 'katja = Katja';
+		$this->settings['paperless_sync.user_tags'] = 'robin = Robin';
 		$tags = $this->userTags($this->tags(self::TAGS), $this->tags(self::TAGS));
-		$tags->tagIdsOf('katja');
+		$tags->tagIdsOf('robin');
 		foreach (array_keys($this->cache()->values()) as $key) {
-			$this->cache()->set($key, [8 => 'Katja', 9 => 7]);
+			$this->cache()->set($key, [8 => 'Robin', 9 => 7]);
 		}
 
-		self::assertSame([8, 9], $tags->tagIdsOf('katja'));
+		self::assertSame([8, 9], $tags->tagIdsOf('robin'));
 		self::assertCount(2, $this->requests);
 	}
 
@@ -234,12 +234,12 @@ final class UserTagsTest extends TestCase {
 	 * Paperless and a list that rests count no longer.
 	 */
 	public function testForgetAsksAgain(): void {
-		$this->settings['paperless_sync.user_tags'] = 'katja = Katja';
+		$this->settings['paperless_sync.user_tags'] = 'robin = Robin';
 		$tags = $this->userTags($this->answer(403, '{"detail":"Forbidden"}'), $this->tags(self::TAGS));
 
-		self::assertSame([], $tags->tagIdsOf('katja'));
+		self::assertSame([], $tags->tagIdsOf('robin'));
 		$tags->forget();
-		self::assertSame([8, 9], $tags->tagIdsOf('katja'));
+		self::assertSame([8, 9], $tags->tagIdsOf('robin'));
 	}
 
 	/**

@@ -2029,10 +2029,10 @@ final class PaperlessApiServiceTest extends TestCase {
 					['id' => 7],
 					'no tag',
 				]]
-				: ['count' => 1002, 'next' => null, 'results' => [['id' => 8, 'name' => 'Katja']]]));
+				: ['count' => 1002, 'next' => null, 'results' => [['id' => 8, 'name' => 'Robin']]]));
 		});
 
-		self::assertSame([1 => 'Inbox', 8 => 'Katja'], $this->service($client)->findTags());
+		self::assertSame([1 => 'Inbox', 8 => 'Robin'], $this->service($client)->findTags());
 		self::assertSame([['page' => 1, 'page_size' => 1000], ['page' => 2, 'page_size' => 1000]], $queries);
 	}
 

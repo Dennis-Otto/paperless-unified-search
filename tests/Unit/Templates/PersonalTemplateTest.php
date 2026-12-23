@@ -171,10 +171,10 @@ final class PersonalTemplateTest extends TestCase {
 	 * reads nothing of it (#412).
 	 */
 	public function testAUserWithTagsReadsWhichTagsTheSearchShows(): void {
-		$tagged = $this->render(false, false, alerts: ['alwaysSearchAllowed' => false, 'alertsAllowed' => false, 'dashboardSearchAllowed' => false, 'tags' => ['Katja', '<b>Household</b>']]);
+		$tagged = $this->render(false, false, alerts: ['alwaysSearchAllowed' => false, 'alertsAllowed' => false, 'dashboardSearchAllowed' => false, 'tags' => ['Robin', '<b>Household</b>']]);
 
 		$line = $this->element($tagged, 'paperless-unified-search-personal-tags');
-		self::assertSame('Your administrator lets you find only the documents that have one of these tags in Paperless: Katja, <b>Household</b>.', $this->text($line));
+		self::assertSame('Your administrator lets you find only the documents that have one of these tags in Paperless: Robin, <b>Household</b>.', $this->text($line));
 		self::assertSame(0, $line->getElementsByTagName('b')->length);
 		self::assertSame('h2', $this->query($tagged, '//*[@id="paperless-unified-search-personal-tags"]/preceding-sibling::*[1]')->nodeName);
 		self::assertNull($tagged->getElementById(self::CHECKBOX));

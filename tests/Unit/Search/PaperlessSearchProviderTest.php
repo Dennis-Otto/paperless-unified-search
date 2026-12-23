@@ -1501,11 +1501,11 @@ final class PaperlessSearchProviderTest extends TestCase {
 	 */
 	#[DataProvider('tagsOfTheSource')]
 	public function testAUserWithTagsFindsDocumentsLikeOneOnlyWithOneOfTheirTags(array $sourceTags, array $titles): void {
-		$this->config->seed('paperless_sync', 'user_tags', 'dennis = katja', true);
+		$this->config->seed('paperless_sync', 'user_tags', 'dennis = robin', true);
 		$client = $this->createStub(IClient::class);
 		$client->method('get')->willReturnCallback(function (string $url, array $options) use ($sourceTags): IResponse {
 			if (str_ends_with($url, '/api/tags/')) {
-				return $this->response(['count' => 2, 'next' => null, 'results' => [['id' => 8, 'name' => 'Katja'], ['id' => 11, 'name' => 'Taxes']]]);
+				return $this->response(['count' => 2, 'next' => null, 'results' => [['id' => 8, 'name' => 'Robin'], ['id' => 11, 'name' => 'Taxes']]]);
 			}
 			if (($options['query']['fields'] ?? null) === 'id,owner,tags') {
 				return $this->response(['count' => 1, 'next' => null, 'results' => [['id' => 412, 'owner' => null, 'tags' => $sourceTags]]]);
@@ -2134,15 +2134,15 @@ final class PaperlessSearchProviderTest extends TestCase {
 	 * so does a document whose tags Paperless didn't send.
 	 */
 	public function testAUserWithTagsFindsOnlyTheDocumentsWithOneOfThem(): void {
-		$this->config->seed('paperless_sync', 'user_tags', "dennis = katja\nsam = Taxes", true);
+		$this->config->seed('paperless_sync', 'user_tags', "dennis = robin\nsam = Taxes", true);
 		$client = $this->createStub(IClient::class);
 		$client->method('get')->willReturnCallback(function (string $url, array $options): IResponse {
 			$this->requests[] = [$url, $options['query']];
 
 			return str_ends_with($url, '/api/tags/')
-				? $this->response(['count' => 3, 'next' => null, 'results' => [['id' => 1, 'name' => 'Inbox'], ['id' => 8, 'name' => 'Katja'], ['id' => 11, 'name' => 'Taxes']]])
+				? $this->response(['count' => 3, 'next' => null, 'results' => [['id' => 1, 'name' => 'Inbox'], ['id' => 8, 'name' => 'Robin'], ['id' => 11, 'name' => 'Taxes']]])
 				: $this->response(['count' => 4, 'next' => null, 'results' => [
-					['id' => 7, 'title' => 'Payslip of Katja', 'tags' => [1, 8], 'owner' => 5],
+					['id' => 7, 'title' => 'Payslip of Robin', 'tags' => [1, 8], 'owner' => 5],
 					['id' => 8, 'title' => 'Letter of sam', 'tags' => [11]],
 					['id' => 9, 'title' => 'Dentist', 'tags' => [8]],
 					['id' => 10, 'title' => 'Without tags'],
@@ -2158,7 +2158,7 @@ final class PaperlessSearchProviderTest extends TestCase {
 			->search($this->user(), $this->query('letter'))
 			->jsonSerialize();
 
-		self::assertSame(['Payslip of Katja', 'Dentist'], self::titles($result['entries']));
+		self::assertSame(['Payslip of Robin', 'Dentist'], self::titles($result['entries']));
 		self::assertSame('https://paperless.example.com/api/tags/', $this->requests[0][0]);
 		self::assertSame('8', $this->requests[1][1]['tags__id__in']);
 	}
@@ -2168,12 +2168,12 @@ final class PaperlessSearchProviderTest extends TestCase {
 	 * doesn't send its tags, the user finds no document, and Paperless isn't searched.
 	 */
 	public function testAUserWithTagsThatPaperlessDoesNotHaveFindsNothing(): void {
-		$this->config->seed('paperless_sync', 'user_tags', 'dennis = Kattja', true);
+		$this->config->seed('paperless_sync', 'user_tags', 'dennis = Robbin', true);
 		$client = $this->createStub(IClient::class);
 		$client->method('get')->willReturnCallback(function (string $url): IResponse {
 			$this->requests[] = $url;
 
-			return $this->response(['count' => 1, 'next' => null, 'results' => [['id' => 8, 'name' => 'Katja']]]);
+			return $this->response(['count' => 1, 'next' => null, 'results' => [['id' => 8, 'name' => 'Robin']]]);
 		});
 
 		$result = $this->provider($client, [7 => $this->file(7, 'Invoice [P7].pdf', 'sync')], archiveOwner: '', syncAccount: 'sync')

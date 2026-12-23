@@ -76,8 +76,8 @@ final class DocumentOwnersTest extends TestCase {
 	 * Paperless didn't send. The files of other owners count as before.
 	 */
 	public function testTheFilesOfAnOwnerWithTagsStandOnlyForTheirDocumentsWithOneOfThem(): void {
-		$this->settings['paperless_sync.user_tags'] = 'jamie = Katja';
-		$owners = $this->owners($this->users(self::USERS), $this->tags([['id' => 1, 'name' => 'Inbox'], ['id' => 8, 'name' => 'katja']]));
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Robin';
+		$owners = $this->owners($this->users(self::USERS), $this->tags([['id' => 1, 'name' => 'Inbox'], ['id' => 8, 'name' => 'robin']]));
 
 		self::assertSame(
 			[1 => 'jamie', 3 => 'sam'],
@@ -91,7 +91,7 @@ final class DocumentOwnersTest extends TestCase {
 	 * owner, as before.
 	 */
 	public function testAUserWithoutTagsSeesEveryDocumentWithTheFilesOfTheOwners(): void {
-		$this->settings['paperless_sync.user_tags'] = 'jamie = Katja';
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Robin';
 		$owners = $this->owners($this->users(self::USERS));
 
 		self::assertSame(
@@ -106,8 +106,8 @@ final class DocumentOwnersTest extends TestCase {
 	 * files, their own files stand for each of them, whoever owns it in Paperless.
 	 */
 	public function testAUserWithTagsSeesTheDocumentsWithOneOfThemThroughTheirOwnFiles(): void {
-		$this->settings['paperless_sync.user_tags'] = 'jamie = Katja';
-		$owners = $this->owners($this->tags([['id' => 8, 'name' => 'Katja']]));
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Robin';
+		$owners = $this->owners($this->tags([['id' => 8, 'name' => 'Robin']]));
 
 		self::assertSame(
 			[[3, 1], [3 => 'jamie', 1 => 'jamie']],
@@ -123,8 +123,8 @@ final class DocumentOwnersTest extends TestCase {
 	 */
 	public function testAUserWithTagsAndAnotherArchiveAccountSeesOnlyItsFiles(): void {
 		$this->settings['paperless_unified_search.archive_owner'] = 'sam';
-		$this->settings['paperless_sync.user_tags'] = 'jamie = Katja';
-		$owners = $this->ownersWith([$this->tags([['id' => 8, 'name' => 'Katja']])], configAccounts: ['archive', 'sam']);
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Robin';
+		$owners = $this->ownersWith([$this->tags([['id' => 8, 'name' => 'Robin']])], configAccounts: ['archive', 'sam']);
 
 		self::assertSame([[1], []], $owners->forUser($this->account('jamie'), [1, 2], [['id' => 1, 'owner' => 6, 'tags' => [8]], ['id' => 2, 'owner' => 5]]));
 	}
@@ -134,8 +134,8 @@ final class DocumentOwnersTest extends TestCase {
 	 * Paperless along with its users.
 	 */
 	public function testForgettingForgetsTheTagsToo(): void {
-		$this->settings['paperless_sync.user_tags'] = 'jamie = Katja';
-		$owners = $this->owners($this->tags([]), $this->tags([['id' => 8, 'name' => 'Katja']]));
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Robin';
+		$owners = $this->owners($this->tags([]), $this->tags([['id' => 8, 'name' => 'Robin']]));
 
 		self::assertSame([[], []], $owners->forUser($this->account('jamie'), [1], [['id' => 1, 'tags' => [8]]]));
 		$owners->forget();
@@ -399,8 +399,8 @@ final class DocumentOwnersTest extends TestCase {
 	 * again for each user, and a search for each of its pages.
 	 */
 	public function testWithoutAMemoryCacheTheUsersAndTheTagsComeOncePerProcess(): void {
-		$this->settings['paperless_sync.user_tags'] = 'jamie = Katja';
-		$owners = $this->ownersWith([$this->users(self::USERS), $this->tags([['id' => 8, 'name' => 'Katja']])], cacheFactory: $this->noMemoryCache());
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Robin';
+		$owners = $this->ownersWith([$this->users(self::USERS), $this->tags([['id' => 8, 'name' => 'Robin']])], cacheFactory: $this->noMemoryCache());
 		$documents = [['id' => 1, 'owner' => 5, 'tags' => [8]], ['id' => 2, 'owner' => 6, 'tags' => []]];
 
 		foreach (['sam', 'jamie', 'alex', 'sam'] as $user) {

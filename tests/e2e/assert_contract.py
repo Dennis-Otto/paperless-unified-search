@@ -104,7 +104,7 @@ CORRESPONDENT = "Contract Energy"
 DOCUMENT_TYPE = "Contract bill"
 TAG_NAME = "Contract unpaid"
 # A tag that no document has, as one that Paperless Sync lets a user see (decision 0015).
-OTHER_TAG = "Contract Katja"
+OTHER_TAG = "Contract Robin"
 INBOX_TAG = "Contract inbox"
 # A second correspondent, type and tag, which no document names: a list filtered by
 # id__in leaves them out unless the app asks for them. And an ID that no object of
