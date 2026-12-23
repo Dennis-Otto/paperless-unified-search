@@ -22,8 +22,11 @@
 .github/blueprint/adopt.py
 .github/blueprint/advisories.py
 .github/blueprint/after_checks.py
+.github/blueprint/after_release.py
 .github/blueprint/annotate.py
+.github/blueprint/answers.py
 .github/blueprint/app.py
+.github/blueprint/auto_merge.py
 .github/blueprint/best_practices.py
 .github/blueprint/bestpractices-criteria.json
 .github/blueprint/binaries.py
@@ -57,8 +60,12 @@
 .github/blueprint/ownership.py
 .github/blueprint/pages.py
 .github/blueprint/pr_report.py
+.github/blueprint/project_files.py
+.github/blueprint/release_checks.py
+.github/blueprint/release_commit.py
 .github/blueprint/renovate_fix.py
 .github/blueprint/ruff.toml
+.github/blueprint/same_files.py
 .github/blueprint/screenshots.py
 .github/blueprint/settings.py
 .github/blueprint/site_check.py
@@ -140,6 +147,7 @@
 .github/workflows/register-app.yml
 .github/workflows/release.yml
 .github/workflows/renovate-fix.yml
+.github/workflows/same-files.yml
 .github/workflows/sbom.yml
 .github/workflows/scorecard.yml
 .github/workflows/screenshot-bot.yml

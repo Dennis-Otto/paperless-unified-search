@@ -40,6 +40,11 @@ close_with_release = true
 # release, so Issue lifecycle doesn't follow the end of every run of Release, most
 # of which publish nothing (decision 0182 of the blueprint).
 sweep_after_release_workflow = false
+# An issue that only maintainers and bots take part in gets no comment of the fix and of
+# the release: its label, its milestone and the closing say it already. As soon as
+# somebody else writes, reacts or is mentioned, the comments come. With true, they
+# always do.
+comment_on_own_issues = false
 
 [findings]
 # After the scan of a pull request, a job of After the checks dismisses its accepted

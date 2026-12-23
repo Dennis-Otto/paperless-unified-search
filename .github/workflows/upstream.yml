@@ -234,10 +234,11 @@ jobs:
           case "$state" in
             OPEN)
               echo "The pull request for Nextcloud $newest is open already: #$number."
-              # A run that failed after it opened the pull request left it waiting.
+              # A run that failed after it opened the pull request left it waiting, but
+              # a person who turned its auto-merge off meant it (decision 1476).
               if [[ "$waits" == true && "$AUTOMERGE" != "off" && "$DRY_RUN" != true ]]; then
-                gh pr merge "$number" --auto --squash
-                echo "#$number merges itself now once every check passes."
+                merges="$(python3 .github/blueprint.py --repo "$GH_REPO" auto-merge "$number" --app "$APP_SLUG")"
+                echo "#$number $merges."
               fi
               exit 0
               ;;

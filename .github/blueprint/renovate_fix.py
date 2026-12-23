@@ -70,13 +70,12 @@ from blueprint.fixes import (
     allowed,
     blob_sha,
     files_of,
-    merge_itself,
     point,
     runs_with_rights,
     signed_off,
 )
 from blueprint.github import Api, Json
-from blueprint.update import graphql, post
+from blueprint.update import graphql, post, turn_on_auto_merge
 
 # Renovate's branches, and those of the fixes, after the name of Renovate's branch.
 RENOVATE = "renovate/"
@@ -1311,7 +1310,7 @@ def apply_fix(
             "body": body_of(pull, fix, engine, url, change.summary),
         },
     )
-    merge_itself(api, repo, int(created["number"]))
+    turn_on_auto_merge(api, repo, int(created["number"]))
     return "\n".join(
         [
             f"#{created['number']} from {code(branch, NAME_LENGTH)} has the fix of "

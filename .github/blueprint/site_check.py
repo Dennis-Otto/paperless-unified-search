@@ -977,10 +977,11 @@ def candidates(found: dict[str, str]) -> list[str]:
 def name_of(address: str) -> str:
     """The name of the file that address names, in lower case and without its folder,
     its ending and what the website adds to it, so that a picture has the same name
-    in the Markdown and on the website: guide for images/guide.de.png and for
-    https://example.org/guide.png#only-dark."""
+    in the Markdown and on the website: guide for images/guide.de.png, for
+    https://example.org/guide.png#only-dark and for guide.png.webp, which the hooks
+    show in the place of guide.png."""
     path = unquote(address.split("#")[0].split("?")[0])
-    file = path.rpartition("/")[2]
+    file = re.sub(r"(?<=\.png)\.webp$", "", path.rpartition("/")[2], flags=re.I)
     stem = file.rpartition(".")[0] or file
     return (SUFFIXES.sub("", stem, count=1) or stem).lower()
 

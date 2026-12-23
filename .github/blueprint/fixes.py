@@ -70,6 +70,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from urllib.parse import quote
 
+from blueprint.auto_merge import turn_on
 from blueprint.bot_health import started_after
 from blueprint.branches import decides_what_runs
 from blueprint.changelog import FRAGMENT_NAME, FRAGMENTS
@@ -1743,10 +1744,6 @@ def holds(api: Api, repo: str, pull: Json, sha: str, fixes: Fixes) -> bool:
     return files_of(api, repo, head) == files | fixed
 
 
-def merge_itself(api: Api, repo: str, number: int) -> None:
-    gh(api, "pr", "merge", str(number), "--repo", repo, "--auto", "--squash")
-
-
 def heal_main(
     api: Api, repo: str, sha: str, base: str, fixes: Fixes, app: str, url: str
 ) -> str:
@@ -1787,11 +1784,13 @@ def heal_main(
     # the first one made: a new commit would only start the checks of the pull request
     # again, and those of one that is stuck anew every week. It only asks for the merge
     # again when the run that made the commit failed to, or the pull request would wait
-    # for a person.
+    # for a person; one whose auto-merge a person turned off does.
     if pull is not None and holds(api, repo, pull, sha, fixes):
-        if pull.get("auto_merge") is None:
-            merge_itself(api, repo, int(pull["number"]))
-        return f"#{pull['number']} from {BRANCH} holds these fixes of {base} already.\n"
+        merges = turn_on(api, repo, int(pull["number"]), f"{app}[bot]")
+        return (
+            f"#{pull['number']} from {BRANCH} holds these fixes of {base} already, and "
+            f"{merges}.\n"
+        )
     # The commit starts from the commit of main that the checks fixed, on a branch of
     # its own, and the branch of the pull request moves to it in one step: a pull
     # request whose head is a commit of main would be closed by GitHub.
@@ -1814,8 +1813,5 @@ def heal_main(
     else:
         number = int(pull["number"])
         api.patch(f"repos/{repo}/pulls/{number}", {"body": text})
-    merge_itself(api, repo, number)
-    return (
-        f"#{number} from {BRANCH} has the fixes of {base} in {made[:7]}, and merges "
-        "itself once every check passes.\n"
-    )
+    merges = turn_on(api, repo, number, f"{app}[bot]")
+    return f"#{number} from {BRANCH} has the fixes of {base} in {made[:7]}, and {merges}.\n"

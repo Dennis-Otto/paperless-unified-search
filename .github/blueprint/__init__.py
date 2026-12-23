@@ -10,10 +10,13 @@ release app with app, and the steps of the bots, such as the changelog of a rele
     python3 blueprint.py commit-overrides   the titles that release-please reads (the release bot)
     python3 blueprint.py release dependency-only ...
                                             whether a release of dependency updates merges itself
+    python3 blueprint.py release checks ... whether the checks of the release pull request run
+    python3 blueprint.py same-files ...     whether a pull request passed a check for the files of main
     python3 blueprint.py fragments [--fix]  check the fragments of the changelog in changelog.d/
     python3 blueprint.py notices ...        the licenses of the third-party components
     python3 blueprint.py update-commit ...  the pull request of an update (the blueprint bot)
     python3 blueprint.py bot-health ...     one issue per failing bot (the bot-health bot)
+    python3 blueprint.py auto-merge ...     turn it on once for a pull request of a bot
     python3 blueprint.py next-branch        the next pull request for auto-merge up to date (the branch bot)
     python3 blueprint.py stale-runs [--dry-run]
                                             cancel the runs of commits that a newer push replaced

@@ -192,7 +192,8 @@ def notice(time: str = TIME) -> str:
             "The release bot merges this pull request in its daily run once its checks"
             f" pass. GitHub starts that run from {time} on, {LATER_ON}. A release that"
             " went out earlier the same UTC day, such as one started by hand, moves it"
-            " to the daily run of the next day.",
+            " to the daily run of the next day. Its checks start with that run as well,"
+            " or once you turn auto-merge on.",
             "",
             "For a fix that can't wait, such as one for the repositories that a"
             " release broke, release at once: start the workflow Release by hand,"

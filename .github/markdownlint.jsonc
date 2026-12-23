@@ -9,6 +9,10 @@
   "MD033": false,
   // A changelog and a guide repeat headings such as "Features" in their sections.
   "MD024": { "siblings_only": true },
+  // The title in the front matter of a page of the website is that of its tab and for
+  // search engines, not a second heading: a home page has one with words that people
+  // search for, beside its heading with the name of the project.
+  "MD025": { "front_matter_title": "" },
   // Fragments, such as the pull request template, the prompts and the description
   // of the project for the issue assistant, start without a title.
   "MD041": false

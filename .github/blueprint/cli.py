@@ -25,6 +25,7 @@ import blueprint
 from blueprint import (
     advisories,
     after_checks,
+    after_release,
     annotate,
     best_practices,
     composer_refresh,
@@ -36,14 +37,19 @@ from blueprint import (
     mutation,
     npm_overrides,
     npm_refresh,
+    release_checks,
+    release_commit,
     renovate_fix,
+    same_files,
     screenshots,
     translations,
     versions,
     website,
 )
 from blueprint.adopt import AdoptError, adopt
+from blueprint.answers import change
 from blueprint.app import TIMEOUT, connect, register
+from blueprint.auto_merge import turn_on
 from blueprint.binaries import binaries
 from blueprint.bootstrap import CreateError, create, doctor
 from blueprint.bot_health import renovate_report, sweep, watch_run, watch_stop
@@ -413,6 +419,11 @@ def signatures_command(api: Api, repo: str, arguments: argparse.Namespace) -> in
     return 1
 
 
+NO_RELEASE_TO_FOLLOW = (
+    "No release of the last days, older than two hours, starts anything after it."
+)
+
+
 def bot_health_command(
     api: Api, repo: str, arguments: argparse.Namespace, root: Path
 ) -> int:
@@ -427,9 +438,19 @@ def bot_health_command(
         text, done = watch_stop(api, repo, arguments.run_id)
         print(text)
         return 0 if done else 1
+    if arguments.action == "after-release":
+        print(after_release.look(api, repo, root, now) or NO_RELEASE_TO_FOLLOW)
+        return 0
     if arguments.action == "sweep":
         summary, healthy = sweep(api, repo, root, now, notices=notices)
         print(summary, end="")
+        try:
+            followed = after_release.look(api, repo, root, now)
+        except GitHubError as error:
+            followed = f"Couldn't look: {error}"
+            healthy = healthy and catches_up(error)
+        if followed:
+            print(f"\n#### What follows a release\n\n{followed}")
         for notice in notices:
             print(notice, file=sys.stderr)
         return 0 if healthy else 1
@@ -1512,12 +1533,75 @@ def dependabot_command(
     return 0
 
 
+def same_files_command(
+    api: Api, repo: str, arguments: argparse.Namespace, _root: Path
+) -> int:
+    """Whether the pull request of a commit of main passed a check for the very same
+    files, and the artifacts of its run that others read, into the folder."""
+    proof = same_files.look(
+        api,
+        repo,
+        arguments.sha,
+        arguments.workflow,
+        arguments.check,
+        arguments.branch,
+        arguments.artifacts.split(),
+        Path(arguments.folder),
+        downloader(api, repo),
+    )
+    with Path(arguments.output).open("a", encoding="utf-8") as output:
+        output.write(same_files.outputs(proof))
+    print(proof.text)
+    return 0
+
+
+def auto_merge_command(
+    api: Api, repo: str, arguments: argparse.Namespace, _root: Path
+) -> int:
+    """Turn the auto-merge of a pull request of a bot on, once, and say how it merges."""
+    print(turn_on(api, repo, arguments.number, f"{arguments.app}[bot]"))
+    return 0
+
+
 def release_command(
     api: Api, repo: str, arguments: argparse.Namespace, root: Path
 ) -> int:
     """Whether the release pull request merges itself in this run of the release bot,
-    into the file of the step, with the notice of the daily release (decision 0180); or
-    whether its version is one that a release may have, before anything else happens."""
+    into the file of the step, with the notice of the daily release (decision 0180);
+    whether its checks run in it, or why they wait, as a commit status on its head
+    (decision 1472); the one commit of its branch (decision 1482); or whether its
+    version is one that a release may have, before anything else happens."""
+    if arguments.action == "waiting":
+        print(release_checks.explain(api, repo))
+        return 0
+    if arguments.action == "write":
+        named = [each.partition("=") for each in arguments.file]
+        said = release_commit.write(
+            api,
+            repo,
+            arguments.branch,
+            arguments.head,
+            arguments.version,
+            {path: Path(file).read_bytes() for path, _, file in named},
+            json.loads(arguments.deletions),
+            arguments.checks != "false",
+        )
+        print(said)
+        return 0
+    if arguments.action == "checks":
+        verdict = release_checks.decide(
+            api,
+            repo,
+            arguments.event,
+            arguments.actor,
+            arguments.merge,
+            arguments.merges == "true",
+            asked=arguments.wanted == "true",
+        )
+        with Path(arguments.output).open("a", encoding="utf-8") as output:
+            output.write(f"run={'true' if verdict.run else 'false'}\n")
+        print(verdict.text)
+        return 0
     if arguments.action == "version":
         pull, problem = unexpected_version(api, repo, root)
         if pull is None:
@@ -1532,7 +1616,7 @@ def release_command(
     time = schedule_time(
         workflow.read_text(encoding="utf-8") if workflow.is_file() else ""
     )
-    verdict = dependency_release(
+    decision = dependency_release(
         api,
         repo,
         arguments.event,
@@ -1541,14 +1625,14 @@ def release_command(
         time=time,
     )
     Path(arguments.output).write_text(
-        f"merge={'true' if verdict.merge else 'false'}\n", encoding="utf-8"
+        f"merge={'true' if decision.merge else 'false'}\n", encoding="utf-8"
     )
     if arguments.notice:
         daily = arguments.merge.strip() == DAILY
         Path(arguments.notice).write_text(
             f"{release_notice(time)}\n" if daily else "", encoding="utf-8"
         )
-    print(verdict.text)
+    print(decision.text)
     return 0
 
 
@@ -2387,6 +2471,13 @@ def checklist_command(api: Api, repo: str, settings: Settings, root: Path) -> in
     return 0 if all(step.done is not False for step in steps) else 1
 
 
+# What a person does in a new repository, once create has made it.
+FIRST_CHANGE = (
+    "https://dennis-otto.github.io/repo-blueprint/own-account.html"
+    "#9-the-first-change-and-the-first-release"
+)
+
+
 def create_command(api: Api, arguments: argparse.Namespace, root: Path) -> int:
     """blueprint.py create: the repository on GitHub of a new copy, then its settings
     and its checklist. The settings load first, so that a configuration that can't be
@@ -2438,7 +2529,19 @@ def create_command(api: Api, arguments: argparse.Namespace, root: Path) -> int:
             registering = 2
     applied = settings_command(api, repo, settings, "apply", arguments.config)
     checklist_command(api, repo, settings, root)
+    print(f"None of it holds up your first change: {FIRST_CHANGE}")
     return 2 if 2 in (applied, registering) else 0
+
+
+def answer_command(arguments: argparse.Namespace, root: Path) -> int:
+    """blueprint.py answer: another answer of Copier, in a pull request. Git, gh and
+    Copier do the work, and the settings play no part in it."""
+    try:
+        change(root, arguments.data, dry_run=arguments.dry_run)
+    except (CreateError, OSError) as error:
+        print(f"blueprint.py: {error}", file=sys.stderr)
+        return 2
+    return 0
 
 
 def app_command(arguments: argparse.Namespace, root: Path) -> int:
@@ -2497,6 +2600,22 @@ def add_settings_parsers(
     )
     commands.add_parser(
         "checklist", help="the steps outside the API, and which are done"
+    )
+    answer_parser = commands.add_parser(
+        "answer",
+        help="another answer of Copier, such as topics or the owner after a move, in "
+        "a pull request of its own",
+    )
+    answer_parser.add_argument(
+        "data",
+        nargs="+",
+        metavar="NAME=VALUE",
+        help="an answer of .copier-answers.yml, such as 'topics=python, pypi, cli'",
+    )
+    answer_parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print the commands, and run none of them",
     )
     app_parser = commands.add_parser(
         "app",
@@ -2601,6 +2720,41 @@ def add_settings_parsers(
     )
 
 
+def add_same_files_parser(
+    commands: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    """What the checks that run on main ask after a merge."""
+    parser = commands.add_parser(
+        "same-files",
+        help="whether the pull request of a commit of main passed a check for the very "
+        "same files, so that nothing has to repeat it",
+    )
+    parser.add_argument("--sha", required=True, help="the commit of main")
+    parser.add_argument("--branch", required=True, help="the default branch")
+    parser.add_argument(
+        "--workflow",
+        required=True,
+        help="the workflow of the check, GITHUB_WORKFLOW_REF",
+    )
+    parser.add_argument(
+        "--check", required=True, help="the name of the check, such as check (python)"
+    )
+    parser.add_argument(
+        "--artifacts",
+        default="",
+        help="the artifacts of its run that others read, apart by blanks",
+    )
+    parser.add_argument(
+        "--folder", required=True, help="the folder to download the artifacts into"
+    )
+    parser.add_argument(
+        "--output",
+        required=True,
+        help="the file to add passed=true or passed=false to, and a line for each "
+        "artifact",
+    )
+
+
 def add_release_parsers(
     commands: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
@@ -2640,6 +2794,61 @@ def add_release_parsers(
         "--notice",
         help="the file to write the comment into that says in the release pull "
         "request when it goes, with RELEASE_MERGE daily; empty otherwise",
+    )
+    checks_parser = release_actions.add_parser(
+        "checks",
+        help="whether the checks of the release pull request run in this run, or wait "
+        "until it is about to merge",
+    )
+    checks_parser.add_argument(
+        "--event", required=True, help="the event of the run of the release bot"
+    )
+    checks_parser.add_argument(
+        "--actor", default="", help="who started the run, GITHUB_TRIGGERING_ACTOR"
+    )
+    checks_parser.add_argument(
+        "--merge", default="", help="the variable RELEASE_MERGE, such as daily"
+    )
+    checks_parser.add_argument(
+        "--merges", default="", help="true when this run merges the release"
+    )
+    checks_parser.add_argument(
+        "--wanted", default="", help="true when the run only asks for them"
+    )
+    checks_parser.add_argument(
+        "--output",
+        required=True,
+        help="the file to add run=true or run=false to",
+    )
+    write_parser = release_actions.add_parser(
+        "write",
+        help="make the branch of the release pull request one commit of the bot, with "
+        "nothing in it that would keep GitHub from starting the workflows of its merge",
+    )
+    write_parser.add_argument("--branch", required=True, help="the branch")
+    write_parser.add_argument(
+        "--head", required=True, help="its last commit, as the files were read"
+    )
+    write_parser.add_argument("--version", required=True, help="the version")
+    write_parser.add_argument(
+        "--checks", default="", help="false while the checks of the release wait"
+    )
+    write_parser.add_argument(
+        "--file",
+        action="append",
+        default=[],
+        metavar="PATH=FILE",
+        help="a file of the branch and the one that has its new content",
+    )
+    write_parser.add_argument(
+        "--deletions",
+        default="[]",
+        help="the files that leave the branch, as a list of JSON",
+    )
+    release_actions.add_parser(
+        "waiting",
+        help="say on the head of a release pull request whose checks wait, as a commit "
+        "status, what starts them",
     )
     release_actions.add_parser(
         "version",
@@ -2788,6 +2997,21 @@ def add_update_parsers(
         help="a folder with what the blueprint rendered for the version before, which "
         "tells the changes of the repository that the update drops; without it, every "
         "file that the update deletes or replaces as binary waits for a person",
+    )
+    auto_merge_parser = commands.add_parser(
+        "auto-merge",
+        help="turn the auto-merge of a pull request of a bot on, unless a person turned "
+        "it off, and say how it merges",
+    )
+    auto_merge_parser.add_argument(
+        "number", type=int, help="the number of the pull request"
+    )
+    auto_merge_parser.add_argument(
+        "--app",
+        required=True,
+        metavar="SLUG",
+        help="the name of the release app in its links, which opens the pull requests "
+        "of the bots",
     )
     next_branch_parser = commands.add_parser(
         "next-branch",
@@ -2975,6 +3199,11 @@ def add_bot_health_parsers(
     )
     stopped_parser.add_argument(
         "run_id", type=int, metavar="RUN", help="the id of the run"
+    )
+    health.add_parser(
+        "after-release",
+        help="whether what follows the last release ran, such as its verification and "
+        "the Rollout; start what is missing and keep an issue",
     )
     health.add_parser(
         "sweep",
@@ -3855,6 +4084,7 @@ def parser() -> argparse.ArgumentParser:
         add_settings_parsers,
         add_changelog_parsers,
         add_release_parsers,
+        add_same_files_parser,
         add_update_parsers,
         add_coach_parsers,
         add_ownership_parser,
@@ -3884,6 +4114,7 @@ PERSON_COMMANDS = (
     "checklist",
     "settings",
     "app",
+    "answer",
     "workflows",
     "fragments",
     "fix",
@@ -3969,12 +4200,14 @@ def standalone_command(
         except (OSError, ElementTree.ParseError, ValueError) as error:
             print(f"blueprint.py: {error}", file=sys.stderr)
             return 2
-    if arguments.command == "annotate":
-        return annotate_command(arguments, root)
-    if arguments.command == "ownership":
-        return ownership_command(arguments, root)
-    if arguments.command == "app":
-        return app_command(arguments, root)
+    local = {
+        "annotate": annotate_command,
+        "answer": answer_command,
+        "app": app_command,
+        "ownership": ownership_command,
+    }
+    if arguments.command in local:
+        return local[arguments.command](arguments, root)
     if arguments.command == "doctor":
         # Git and gh only answer, and the settings play no part in it.
         try:
@@ -4138,10 +4371,12 @@ def waits_out_an_outage(arguments: argparse.Namespace) -> bool:
 # The commands of a repository that take its arguments and the root alone, by name: a
 # table, so that main() stays small enough for the copies of mutmut (#219).
 REPOSITORY_COMMANDS: dict[str, Callable[[Api, str, argparse.Namespace, Path], int]] = {
+    "auto-merge": auto_merge_command,
     "best-practices": best_practices_command,
     "bot-health": bot_health_command,
     "fix": fix_bot_command,
     "release": release_command,
+    "same-files": same_files_command,
     "renovate-fix": renovate_fix_command,
 }
 

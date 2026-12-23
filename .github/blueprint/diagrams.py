@@ -78,10 +78,12 @@ TAG = re.compile(
     re.I,
 )
 EMPHASIS = {"b": "**", "strong": "**", "i": "*", "em": "*"}
-# What the diagram bots commit: the sources, the pictures and the pages of Markdown,
-# by paths of plain names.
+# What the diagram bots commit: the sources and the pictures by paths of plain names, and
+# the pages of Markdown, whose names a person chose, with letters of any language, blanks
+# and the marks between words too, but none that means anything to Git or a shell.
 KEPT = (SOURCES.as_posix(), PICTURES.as_posix(), "*.md")
 PART = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
+PAGE_PART = re.compile(r"\w(?:[\w .,()+-]*[\w)])?")
 COMMIT = (
     "mutation($input: CreateCommitOnBranchInput!) "
     "{ createCommitOnBranch(input: $input) { commit { oid } } }"
@@ -564,11 +566,13 @@ def keep(root: Path, folder: Path) -> Changes:
 
 
 def committable(path: str) -> bool:
-    """Whether the diagram bot may write a file: a source in docs/diagrams/, a
-    picture in docs/images/diagrams/ or a page of Markdown, by a path of plain names
-    that stays in the repository and out of .git."""
+    """Whether the diagram bot may write a file: a source in docs/diagrams/ or a
+    picture in docs/images/diagrams/, by a path of plain names, or a page of Markdown,
+    whose name may have blanks and letters of any language, such as docs/Über uns.md;
+    each stays in the repository and out of .git."""
     parts = path.split("/")
-    if not all(PART.fullmatch(part.removeprefix(".")) for part in parts):
+    plain = PAGE_PART if path.endswith(".md") else PART
+    if not all(plain.fullmatch(part.removeprefix(".")) for part in parts):
         return False
     if parts[0] == ".git":
         return False

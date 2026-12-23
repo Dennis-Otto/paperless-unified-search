@@ -355,7 +355,10 @@ decision of a maintainer; the next update of the blueprint brings it back."""
 [check."conventional title"]
 title = "The title of the pull request"
 problem = """The title of the pull request is no Conventional Commit, such as
-`feat(settings): add a dark mode` or `fix: keep the token secret`.
+`feat(settings): add a dark mode` or `fix: keep the token secret`, or it holds words in
+brackets at which GitHub starts no workflow for the merge, such as *skip ci*. The same
+words in a line `Signed-off-by` or `Co-authored-by` of a commit fail it as well: the merge
+takes these lines into the message of its commit.
 When the step *Make sure that Harden-Runner blocks* stopped the job, Harden-Runner
 had no agent that blocks, mostly because an outage of GitHub kept it from downloading
 it, or because its agent took itself away again after a lookup of a host that it
@@ -364,12 +367,15 @@ annotation names: that is no problem of the change, and the check passes when it
 runs again."""
 why = """The pull request becomes one commit named after its title. The release bot
 reads these titles to choose the next version, `fix` a patch, `feat` a minor and `!`
-a major one, and to write the changelog."""
+a major one, and to write the changelog. A commit on `main` with the words that skip the
+runs would start neither its checks nor the release."""
 fix = """Edit the title of the pull request: a type, which is feat, fix, docs, perf,
 refactor, test, ci, build, chore, style or revert, a scope in parentheses if you like,
 `!` for a breaking change, a colon and what the change does. The check runs again by
 itself. On a branch of this repository, the fix bot corrects a title that names its type
-and differs only in its form, such as `Feat: add a dark mode`."""
+and differs only in its form, such as `Feat: add a dark mode`. For a line of a commit, write
+its message anew without the words, with `git commit --amend` for the last one or
+`git rebase -i` for an older one, and push with `--force-with-lease`."""
 docs = "CONTRIBUTING.md#workflow"
 autofix = """No command changes a title. After the check, `fix own` of the fix bot sets
 the title that the PR coach suggests, on a branch of this repository, when the title
@@ -881,7 +887,9 @@ a file of `tests/answers/` can't be read or names none, or the step that install
 Copier failed. When that step failed, a download failed or hung until the step ran out
 of its time: that usually passes when the job runs again, which the flaky-test bot does
 once by itself. A project that fails to render doesn't fail the plan: every leg runs
-then, and its log names the project."""
+then, and its log names the project. An update from the latest release that fails or
+gives other files than a new repository doesn't fail it either: its leg runs and shows
+why."""
 why = """No leg of the Variants starts without the plan, so the required check `variants`
 fails with it, rather than count the skipped legs as passed."""
 fix = """Run the plan on your machine, for the commits of the pull request. It names what it
@@ -1320,6 +1328,20 @@ request."""
 
 # ---------------------------------------------------------------- the steps of scripts/check.sh
 
+[step.Tools]
+rerun = false
+problem = """The checks stopped before the first of them: this machine lacks a tool that
+they can't do without, or has one that is too old, such as Ruff and mypy of a Python
+project, the packages of `package-lock.json` or `composer.lock`, or the Node of `.nvmrc`.
+The log names it, with the commands that set it up."""
+why = """The checks run the same tools as the CI, in the versions of the lock files of the
+repository, so that what passes here passes there."""
+fix = """Run the commands that the log names, once, and the checks again. The dev
+container of `.devcontainer/` has everything, in VS Code, in GitHub Codespaces or with
+the command line of dev containers."""
+docs = "CONTRIBUTING.md#checks"
+autofix = """What a machine lacks, only the person who uses it can install."""
+
 [step."Text files"]
 rerun = false
 problem = """A text file has CRLF line endings, a line with trailing whitespace, no
@@ -1719,7 +1741,10 @@ without type hints; the log names each line, and in the CI each one is an annota
 its line."""
 why = """Type hints catch a whole class of bugs before the code runs, and tell the next
 reader what a function takes and gives."""
-fix = """Fix each line that mypy names, and add the type hints that it asks for:"""
+fix = """For `Cannot find implementation or library stub for module named …`, the
+package isn't installed here: a new dependency goes into the list of the tools as well,
+such as `requirements-dev.in`, as *A new dependency* in CONTRIBUTING.md shows. Fix each
+other line that mypy names, and add the type hints that it asks for:"""
 commands = ["mypy"]
 docs = "CONTRIBUTING.md#coding-standards"
 autofix = """Only a person knows which type is right."""
@@ -1929,12 +1954,17 @@ rerun = true
 problem = """`package-lock.json` no longer locks what `package.json` asks for, as after a
 change of `package.json` by hand: it lacks a package, or locks one in a version
 outside the range of `package.json`. `npm ci --ignore-scripts` stops at such a lock
-file, and the log names each package."""
+file, and the log names each package. Or `node_modules` lacks a package of the lock file,
+which the log names with `add`: a pull moved the lock file since the last install, or the
+download of an optional package failed, such as that of the compiler of TypeScript for
+this system, which npm passes over without a word."""
 why = """The CI, the release and every machine install exactly what the lock file locks,
 so that every install is the same; npm can't install from a lock file that
 `package.json` no longer agrees with."""
-fix = """Lock the packages of `package.json` again, which keeps every other package at
-its version, and commit `package-lock.json`:"""
+fix = """For a package that `node_modules` lacks, install the packages again with
+`npm ci --ignore-scripts`; in the CI, the job usually passes when it runs again. Otherwise
+lock the packages of `package.json` again, which keeps every other package at its version,
+and commit `package-lock.json`:"""
 commands = ["npm install --package-lock-only --ignore-scripts"]
 docs = "CONTRIBUTING.md#checks"
 # Only for a lock file that npm refuses, which the dry run of its clean install finds

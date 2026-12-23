@@ -127,8 +127,9 @@
 }
 
 /* A video for one scheme alone hides in the other, as Material hides a picture with
-   #only-light or #only-dark, and doesn't play or load there; a browser does load its
-   poster, which is small and which blueprint.py site-check counts. */
+   #only-light or #only-dark, and doesn't play or load there; a browser that doesn't know
+   loading="lazy" on a video does load its poster, which is small and which blueprint.py
+   site-check counts. */
 [data-md-color-scheme="default"] .md-typeset video.blueprint-only-dark,
 [data-md-color-scheme="slate"] .md-typeset video.blueprint-only-light {
   display: none;
