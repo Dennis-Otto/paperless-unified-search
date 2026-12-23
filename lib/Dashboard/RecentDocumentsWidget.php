@@ -9,10 +9,9 @@ declare(strict_types=1);
 
 namespace OCA\PaperlessUnifiedSearch\Dashboard;
 
-use DateTime;
-use Exception;
 use OCA\PaperlessUnifiedSearch\AppInfo\AppConstants;
 use OCA\PaperlessUnifiedSearch\Service\ConfigService;
+use OCA\PaperlessUnifiedSearch\Service\CreatedDate;
 use OCA\PaperlessUnifiedSearch\Service\DocumentOwners;
 use OCA\PaperlessUnifiedSearch\Service\RecentDocuments;
 use OCA\PaperlessUnifiedSearch\Service\UserTags;
@@ -43,12 +42,6 @@ use Throwable;
  */
 final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IButtonWidget, IConditionalWidget {
 	public const ID = AppConstants::APP_ID . '-recent';
-
-	/**
-	 * The moment that Paperless added a document, as it sends it, such as
-	 * 2026-08-27T14:00:00.123456+02:00.
-	 */
-	private const MOMENT_PATTERN = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/';
 
 	/**
 	 * The seconds after which the dashboard asks Paperless for no further page, and keeps
@@ -273,7 +266,7 @@ final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IBu
 	 */
 	private function dayAdded(array $document): array {
 		$added = self::addedOf($document);
-		$moment = self::momentOf($added);
+		$moment = CreatedDate::momentOf($added);
 
 		return $moment === null ? ['', ''] : [$this->dateTimeFormatter->formatDate($moment, 'medium'), $added];
 	}
@@ -286,14 +279,14 @@ final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IBu
 	 * @return list<array<array-key, mixed>>
 	 */
 	private static function addedAfter(array $documents, ?string $since): array {
-		$after = self::momentOf($since ?? '');
+		$after = CreatedDate::momentOf($since ?? '');
 		if ($after === null) {
 			return $documents;
 		}
 
 		$later = [];
 		foreach ($documents as $document) {
-			$added = self::momentOf(self::addedOf($document));
+			$added = CreatedDate::momentOf(self::addedOf($document));
 			if ($added !== null && $added > $after) {
 				$later[] = $document;
 			}
@@ -312,24 +305,5 @@ final class RecentDocumentsWidget implements IReloadableWidget, IIconWidget, IBu
 		$added = $document['added'] ?? null;
 
 		return is_string($added) ? $added : '';
-	}
-
-	/**
-	 * A moment as Paperless writes it, in the timezone that it names, or null for any
-	 * other text, also for a day that doesn't exist, such as 2026-02-30, which PHP would
-	 * turn into March 2.
-	 */
-	private static function momentOf(string $text): ?DateTime {
-		if (preg_match(self::MOMENT_PATTERN, $text) !== 1) {
-			return null;
-		}
-
-		try {
-			$moment = new DateTime($text);
-		} catch (Exception) {
-			return null;
-		}
-
-		return $moment->format('Y-m-d') === substr($text, 0, 10) ? $moment : null;
 	}
 }

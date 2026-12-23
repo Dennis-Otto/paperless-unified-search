@@ -4,7 +4,7 @@
  */
 
 // The section Paperless of the personal settings: whether every search of the user
-// includes Paperless, without the switch Search connected services, the search whose
+// includes Paperless, without the switch Search connected services, the searches whose
 // documents the dashboard of the user lists, and what the user wants to be notified about.
 // The checkbox of the search stores the choice as soon as it changes, as the personal
 // settings of Nextcloud do; the searches, which take some typing, go with their buttons.
@@ -83,6 +83,7 @@
 				error.message = translate('Line {line}: {message}', { line: payload.line, message: error.message })
 				error.line = payload.line
 			}
+			error.list = payload?.list
 			throw error
 		}
 
@@ -192,77 +193,124 @@
 		})
 	}
 
-	// What the list on the dashboard shows now, for the message after a save, so that the user
-	// sees at once whether the search finds what it is meant for: the titles of the first
-	// documents, or why there are none, in the words of the list. Nothing when Nextcloud
-	// doesn't say, such as without its app Dashboard.
-	async function listedNow() {
-		const list = 'paperless_unified_search-search'
+	// What the first lists on the dashboard show now, for the message at each after a save, so
+	// that the user sees at once whether the searches find what they are meant for: the titles of
+	// the first documents, or why there are none, in the words of the list. Nothing when
+	// Nextcloud doesn't say, such as without its app Dashboard.
+	async function listedNow(count) {
+		const lists = Array.from({ length: count }, (_, place) => 'paperless_unified_search-search' + (place === 0 ? '' : '-' + (place + 1)))
+		const query = lists.map((list) => '&widgets%5B%5D=' + list).join('')
 		try {
-			const response = await window.fetch(window.OC.linkToOCS('apps/dashboard/api/v2', 2) + 'widget-items?limit=3&widgets%5B%5D=' + list, {
+			const response = await window.fetch(window.OC.linkToOCS('apps/dashboard/api/v2', 2) + 'widget-items?limit=3' + query, {
 				credentials: 'same-origin',
 				headers: { Accept: 'application/json', 'OCS-APIRequest': 'true', requesttoken: window.OC.requestToken },
 			})
-			const shown = (await response.json()).ocs.data[list]
-			return shown.items.length === 0
-				? shown.emptyContentMessage
-				: translate('It finds, for example: {titles}', { titles: shown.items.slice(0, 3).map((item) => item.title).join(' · ') })
+			const shown = (await response.json()).ocs.data
+			return lists.map((list) => shown[list].items.length === 0
+				? shown[list].emptyContentMessage
+				: translate('It finds, for example: {titles}', { titles: shown[list].items.slice(0, 3).map((item) => item.title).join(' · ') }))
 		} catch (error) {
-			return ''
+			return []
 		}
 	}
 
-	function setUpDashboardSearch(root) {
-		const term = document.getElementById('paperless-unified-search-personal-dashboard-term')
-		if (!term) {
+	// The searches on the dashboard. The page has every list that a user can have, with the
+	// unused ones at the end hidden: to add a list shows the next one, and to remove one moves
+	// the lists behind it up. Everything counts with the next save.
+	function setUpDashboardSearches(root) {
+		const lists = []
+		for (let number = 1; ; number++) {
+			const [box, term, title, finds, remove] = ['', '-term', '-title', '-finds', '-remove']
+				.map((part) => document.getElementById('paperless-unified-search-personal-dashboard-list-' + number + part))
+			if (!box) {
+				break
+			}
+			lists.push({ box, term, title, finds, remove })
+		}
+		if (lists.length === 0) {
 			return
 		}
-		const title = document.getElementById('paperless-unified-search-personal-dashboard-title')
-		const button = document.getElementById('paperless-unified-search-personal-dashboard-save')
+		const save = document.getElementById('paperless-unified-search-personal-dashboard-save')
+		const add = document.getElementById('paperless-unified-search-personal-dashboard-add')
 		const status = document.getElementById('paperless-unified-search-personal-dashboard-status')
 
-		async function save() {
-			button.disabled = true
+		const used = () => lists.filter(({ box }) => !box.hidden)
+		const entered = () => used().map(({ term, title }) => ({ term: term.value, title: title.value }))
+
+		// The searches in their lists, at least one, and what each finds as far as it is known.
+		function show(searches, finds = []) {
+			const count = Math.max(1, searches.length)
+			lists.forEach(({ box, term, title, finds: line, remove }, place) => {
+				box.hidden = place >= count
+				term.value = searches[place]?.term ?? ''
+				title.value = searches[place]?.title ?? ''
+				line.textContent = finds[place] ?? ''
+				remove.hidden = count === 1
+			})
+			add.hidden = count === lists.length
+		}
+
+		async function saveAll() {
+			save.disabled = true
 			showStatus(status, translate('Saving…'), 'pending')
-			const sent = { term: term.value, title: title.value }
+			const sent = entered()
 			try {
-				const payload = await post(root.dataset.dashboardUrl, sent, (answer) => typeof answer?.term === 'string' && typeof answer?.title === 'string')
-				// The server asks Paperless whether it can read the search, which takes a while:
-				// what the user changed meanwhile stays, for the next save.
-				const changed = term.value !== sent.term || title.value !== sent.title
+				const payload = await post(root.dataset.dashboardUrl, { searches: sent }, (answer) => Array.isArray(answer?.searches))
+				const finds = payload.checked === false ? [] : await listedNow(payload.searches.length)
+				// The server asks Paperless whether it can read each new search, which takes a
+				// while: what the user changed meanwhile stays, for the next save.
+				const changed = JSON.stringify(entered()) !== JSON.stringify(sent)
 				if (!changed) {
-					term.value = payload.term
-					title.value = payload.title
+					show(payload.searches, finds)
 				}
-				let message = translate('Saved. Your dashboard shows the list once you add it there with “Customize”.')
-				if (payload.term === '') {
+				let message = translate('Saved. Your dashboard shows each list once you add it there with “Customize”.')
+				if (payload.searches.length === 0) {
 					message = translate('Saved. Your dashboard lists no search of yours.')
 				} else if (payload.checked === false) {
-					message = translate('Saved, but Paperless could not check your search. A search that Paperless can\'t read finds no documents.')
-				} else {
-					message = (message + ' ' + await listedNow()).trim()
+					message = translate('Saved, but Paperless could not check your new searches. A search that Paperless can\'t read finds no documents.')
 				}
 				if (changed) {
 					message += ' ' + translate('What you changed meanwhile is not saved yet.')
 				}
 				showStatus(status, message, 'success')
 			} catch (error) {
-				showStatus(status, error.message, 'error')
+				const refused = used()[error.list - 1]
+				showStatus(status, refused && used().length > 1
+					? translate('List {number}: {message}', { number: error.list, message: error.message })
+					: error.message, 'error')
+				refused?.term.focus()
 			} finally {
-				button.disabled = false
+				save.disabled = false
 			}
 		}
 
-		button.addEventListener('click', save)
-		// Enter saves, as in a form of one search; the button rests while a save runs.
-		for (const field of [term, title]) {
-			field.addEventListener('keydown', function(event) {
-				if (event.key === 'Enter' && !event.isComposing && !button.disabled) {
-					event.preventDefault()
-					save()
-				}
+		save.addEventListener('click', saveAll)
+		add.addEventListener('click', function() {
+			show([...entered(), { term: '', title: '' }], used().map(({ finds }) => finds.textContent))
+			used().pop().term.focus()
+		})
+		lists.forEach(({ term, title, finds, remove }, place) => {
+			// What the search before found says nothing about the one being typed.
+			term.addEventListener('input', function() {
+				finds.textContent = ''
 			})
-		}
+			remove.addEventListener('click', function() {
+				const others = (values) => values.filter((_, index) => index !== place)
+				show(others(entered()), others(used().map(({ finds }) => finds.textContent)))
+				showStatus(status, translate('Select “Save” to take the list off your dashboard.'), '')
+				// The button may be gone, so the focus goes to the list that took the place.
+				used()[Math.min(place, used().length - 1)].term.focus()
+			})
+			// Enter saves, as in a form of one search; the button rests while a save runs.
+			for (const field of [term, title]) {
+				field.addEventListener('keydown', function(event) {
+					if (event.key === 'Enter' && !event.isComposing && !save.disabled) {
+						event.preventDefault()
+						saveAll()
+					}
+				})
+			}
+		})
 	}
 
 	document.addEventListener('DOMContentLoaded', function() {
@@ -272,7 +320,7 @@
 		}
 
 		setUpAlwaysSearch(root)
-		setUpDashboardSearch(root)
+		setUpDashboardSearches(root)
 		setUpAlerts(root)
 	})
 })()

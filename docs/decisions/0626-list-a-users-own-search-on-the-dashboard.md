@@ -4,7 +4,7 @@ description: "Why a user can keep the documents of one search of their own on Ne
 
 # List the documents of a user's own search on the dashboard
 
-- Status: accepted
+- Status: accepted, amended by [0643](0643-the-same-rule-for-numbers-notes-and-further-lists.md)
 - Date: 2026-12-22
 
 ## Context

@@ -24,6 +24,7 @@ The settings are under **Administration settings → Paperless Unified Search**,
 | **Let users ask for notifications about new documents** | Lets each user save searches for notifications in their personal settings; off hides the choice, and the job asks Paperless nothing | On where Nextcloud has a memory cache, until an administrator chooses | `new_document_alerts` |
 | **Show the tab Paperless in the sidebar of Files** | Shows in the details of a file what the search shows of its document; off, nobody has the tab ([details](configure.md#the-tab-in-the-sidebar-of-files)) | On | `document_tab` |
 | **Also show the tags, the archive serial number and the custom fields there** | Shows them to everybody who can open the file; the custom fields need **View** for **CustomField** in Paperless | Off | `document_tab_complete` |
+| **Also show the notes of the document there** | Shows them to everybody who can open the file, with their dates, and with their authors where the account of the token may view users | Off | `document_tab_notes` |
 | **Address of Paperless in the browser** | The address of the link **Open in Paperless** in the tab, and of the [links to documents in Paperless](configure.md#links-to-documents-in-paperless) that show their files; blank, there is neither | None | `paperless_public_url` |
 | **Group that gets the link in the tab** | The ID of the group whose members get the link; blank, every user gets it | Every user | `paperless_link_group` |
 
@@ -36,7 +37,7 @@ Under **Personal settings → Paperless**, each user can select **Always search 
 | Setting | Default | User preference |
 | --- | --- | --- |
 | **Always search my Paperless documents** | Off | `always_search` of the app, stored only while it is chosen |
-| **My Paperless search on the dashboard** | None | `dashboard_search` of the app, a lazy value, stored only while there is a search, as JSON: the search in `term`, up to 500 characters, and the title of the list in `title`, up to 60 |
+| **My Paperless searches on the dashboard** | None | `dashboard_search` of the app, a lazy value, stored only while there is a search, as JSON: the first search in `term`, up to 500 characters, and the title of its list in `title`, up to 60, and the others, up to 4, in the list `more`, each with a `term` and a `title` |
 | **Notify me about new documents** | Off | `new_document_alerts` of the app, a lazy value, stored only while it asks for something, as JSON: `everyDocument`, and the saved searches in `terms` |
 
 An administrator reads the choice of a user with `occ user:setting <user> paperless_unified_search always_search` and takes it back with `occ user:setting <user> paperless_unified_search always_search --delete`. While **Let users include Paperless in all their searches** is off, the stored choices stay but count for nothing; they count again once it is on.
@@ -61,6 +62,7 @@ occ config:app:get paperless_unified_search paperless_url
 | `new_document_alerts` | Whether users may ask for notifications about new documents; missing means yes where Nextcloud has a memory cache |
 | `document_tab` | Whether the sidebar of Files has the tab **Paperless**; missing means yes |
 | `document_tab_complete` | Whether the tab also shows the tags, the archive serial number and the custom fields; missing means no |
+| `document_tab_notes` | Whether the tab also shows the notes of the document; missing means no |
 | `paperless_public_url` | The address of Paperless for the link in the tab and the previews of pasted links, without a slash at its end; missing when there is neither |
 | `paperless_link_group` | The ID of the group whose members get the link; missing when every user gets it |
 | `new_document_alerts_progress` | How far the job of the notifications has come, as JSON: the hash of the URL of the server, the highest ID seen, the moment of the last answer, the documents that wait for their files with their titles, the IDs that Paperless skipped in the last hour, and the failures in a row with the end of the rest; a lazy key. The job deletes it while nobody asks for notifications |
@@ -104,6 +106,7 @@ While a connection is stored, a failed test still saves `--archive-account`, the
 | `--new-document-alerts`, `--no-new-document-alerts` | **Let users ask for notifications about new documents** |
 | `--document-tab`, `--no-document-tab` | **Show the tab Paperless in the sidebar of Files** |
 | `--document-tab-complete`, `--no-document-tab-complete` | **Also show the tags, the archive serial number and the custom fields there** |
+| `--document-tab-notes`, `--no-document-tab-notes` | **Also show the notes of the document there** |
 | `--public-url=URL` | **Address of Paperless in the browser**; empty for no link in the tab and no previews of pasted links |
 | `--link-group=ID` | **Group that gets the link in the tab**; empty for every user |
 | `--create-account` | Creates the search account `nextcloud-search` in Paperless with the API token of a superuser, which is not stored, and saves the settings with the token of that account |
@@ -277,21 +280,32 @@ Otherwise it names the Paperless that the app is connected to, with the version 
 
 The settings page saves through five routes of the app and reads through three more, which only administrators may call, each with Nextcloud's CSRF token, and the personal settings through three more that every user who signed in may call, as well as the one that says whether searches fail and the one of the tab in the sidebar of Files. A script calls the eight with the login of an administrator, and the others with the login of the user whose choice they store, each with the header `OCS-APIRequest: true`, as the end-to-end tests do; `/index.php` goes before `/apps` where Nextcloud runs without pretty URLs.
 
-| Route | Does |
-| --- | --- |
-| `POST /apps/paperless_unified_search/settings` | Tests the connection and saves, with the parameters `url`, `token`, `archiveOwner`, `allowLocal`, `alwaysSearch`, `personalAlwaysSearch`, `newDocumentAlerts`, `documentTab`, `documentTabComplete`, `publicUrl` and `linkGroup`; asks for the password |
-| `POST /apps/paperless_unified_search/settings/account` | **Create the search account and save**, with the parameters above, and in place of `token` with `superuserToken`, which it neither stores nor logs, and `viewNew` and `viewExisting`, both on unless `false`; asks for the password |
-| `DELETE /apps/paperless_unified_search/settings` | **Disconnect**: deletes the settings, the token and the history; asks for the password |
-| `DELETE /apps/paperless_unified_search/settings/diagnostics` | **Clear history** |
-| `GET /apps/paperless_unified_search/settings/state` | **At a glance**: tests the connection with the stored settings, as `occ paperless_unified_search:test` does, and answers under `state` for `connection`, `archive` and `searches` a `level`, one of `ok`, `warning`, `error` and `todo`, and a `text` in the language of the administrator, and under `shares` how the archive account shares its files |
-| `GET /apps/paperless_unified_search/settings/users` | Up to ten accounts whose ID or name holds the parameter `search`, each with its `id` and `name`, for the fields that take an account |
-| `GET /apps/paperless_unified_search/settings/groups` | The same for the groups, for **Group that gets the link in the tab** |
-| `POST /apps/paperless_unified_search/settings/try` | **Try a search**: searches with the parameter `term` as the account `user` and says for each document whether it shows and why not, with its ID, title and tags alone; for the marker of a document such as `[P412]`, about that one alone; for a term such as `like:412` whose document 412 doesn't show to the account, no document, and that one with its verdict in `hiddenSource`; the log records which administrator tried a search as whom, without the term |
-| `POST /apps/paperless_unified_search/personal` | **Always search my Paperless documents** of the user who signed in, with the parameter `alwaysSearch`; answers `{"alwaysSearch": true}` or `false`, and HTTP 403 with the code `not_allowed` while the administrators don't let users choose |
-| `POST /apps/paperless_unified_search/personal/dashboard` | **My Paperless search on the dashboard** of the user who signed in, with the parameters `term`, empty for none, and `title`; answers both as the server keeps them, and `checked`, which is `false` when Paperless didn't answer whether it can read a new search |
-| `POST /apps/paperless_unified_search/personal/alerts` | **Notify me about new documents** of the user who signed in, with the parameters `everyDocument` and `terms`, a list; answers the choice as the server keeps it, and `checked`, which is `false` when Paperless didn't answer whether it can read each new search |
-| `GET /apps/paperless_unified_search/search/state` | Whether searches fail now, `{"fails": true}` or `false`, which an empty page of results doesn't tell; the dialog of **Find similar documents in Paperless** asks it |
-| `GET /apps/paperless_unified_search/files/{fileId}/document` | What the tab in the sidebar of Files says to the user who signed in about the file with this ID: `state`, which is `document` with the `document` for a file that stands for one, `away` while Paperless doesn't answer, and `none` for every other file, whatever the reason |
+- `POST /apps/paperless_unified_search/settings`
+    - Tests the connection and saves, with the parameters `url`, `token`, `archiveOwner`, `allowLocal`, `alwaysSearch`, `personalAlwaysSearch`, `newDocumentAlerts`, `documentTab`, `documentTabComplete`, `documentTabNotes`, `publicUrl` and `linkGroup`; asks for the password.
+- `POST /apps/paperless_unified_search/settings/account`
+    - **Create the search account and save**, with the parameters above, and in place of `token` with `superuserToken`, which it neither stores nor logs, and `viewNew` and `viewExisting`, both on unless `false`; asks for the password.
+- `DELETE /apps/paperless_unified_search/settings`
+    - **Disconnect**: deletes the settings, the token and the history; asks for the password.
+- `DELETE /apps/paperless_unified_search/settings/diagnostics`
+    - **Clear history**.
+- `GET /apps/paperless_unified_search/settings/state`
+    - **At a glance**: tests the connection with the stored settings, as `occ paperless_unified_search:test` does, and answers under `state` for `connection`, `archive` and `searches` a `level`, one of `ok`, `warning`, `error` and `todo`, and a `text` in the language of the administrator, and under `shares` how the archive account shares its files.
+- `GET /apps/paperless_unified_search/settings/users`
+    - Up to ten accounts whose ID or name holds the parameter `search`, each with its `id` and `name`, for the fields that take an account.
+- `GET /apps/paperless_unified_search/settings/groups`
+    - The same for the groups, for **Group that gets the link in the tab**.
+- `POST /apps/paperless_unified_search/settings/try`
+    - **Try a search**: searches with the parameter `term` as the account `user` and says for each document whether it shows and why not, with its ID, title and tags alone; for the marker of a document such as `[P412]`, about that one alone; for a term such as `like:412` whose document 412 doesn't show to the account, no document, and that one with its verdict in `hiddenSource`; the log records which administrator tried a search as whom, without the term.
+- `POST /apps/paperless_unified_search/personal`
+    - **Always search my Paperless documents** of the user who signed in, with the parameter `alwaysSearch`; answers `{"alwaysSearch": true}` or `false`, and HTTP 403 with the code `not_allowed` while the administrators don't let users choose.
+- `POST /apps/paperless_unified_search/personal/dashboard`
+    - **My Paperless searches on the dashboard** of the user who signed in, with the parameter `searches`, a list of up to 5 with a `term` and a `title` each, empty for none; or with `term` and `title` alone for the first list, which leaves the others as they are. Answers `searches` as the server keeps them, the first one's `term` and `title` by themselves, and `checked`, which is `false` when Paperless didn't answer whether it can read a new search; a refusal names with `list` the number of the search that it is about.
+- `POST /apps/paperless_unified_search/personal/alerts`
+    - **Notify me about new documents** of the user who signed in, with the parameters `everyDocument` and `terms`, a list; answers the choice as the server keeps it, and `checked`, which is `false` when Paperless didn't answer whether it can read each new search.
+- `GET /apps/paperless_unified_search/search/state`
+    - Whether searches fail now, `{"fails": true}` or `false`, which an empty page of results doesn't tell; the dialog of **Find similar documents in Paperless** asks it.
+- `GET /apps/paperless_unified_search/files/{fileId}/document`
+    - What the tab in the sidebar of Files says to the user who signed in about the file with this ID: `state`, which is `document` with the `document` for a file that stands for one, `away` while Paperless doesn't answer, and `none` for every other file, whatever the reason.
 
 ```sh
 curl -u admin -H 'OCS-APIRequest: true' -H 'Accept: application/json' \
@@ -308,7 +322,7 @@ A save answers HTTP 200 with the settings as JSON, never with the token:
 - **The connection:** `url`, `tokenConfigured`, `tokenUnreadable`, `allowLocal`, `paperlessVersion`, `paperlessApiVersion` and `tokenWarnings`, the [warnings about the account of the token](troubleshooting.md#warnings-about-the-api-token) as the key `token_warnings` names them, but `hides_tags_of_users` in place of `hides_tags` while Paperless Sync lets a user see only the documents with some tags, empty when there are none or Paperless didn't say.
 - **The archive:** `archiveOwner`, `archiveOwnerMissing`, `syncAccount`, the account of Paperless Sync, and `perUserArchives`, whether Paperless Sync also gives users copies of the documents that they may only view.
 - **The switches:** `alwaysSearch`, `personalAlwaysSearch` and `newDocumentAlerts`.
-- **The tab in the sidebar of Files:** `documentTab`, `documentTabComplete`, `publicUrl` and `linkGroup`.
+- **The tab in the sidebar of Files:** `documentTab`, `documentTabComplete`, `documentTabNotes`, `publicUrl` and `linkGroup`.
 - **After a failed test,** while a connection is stored: the settings as stored, with `connectionFailure`, the `message` and the `code` of the failure.
 - **After the set-up of the search account:** `searchAccount`, with its `username`, whether a `workflow` lets it view new documents, and how many `documents` and `names` it may view since.
 
@@ -373,6 +387,7 @@ A refusal answers HTTP 400, or 500 when something after the test failed, with th
 ### My Paperless search
 
 - **ID:** `paperless_unified_search-search`, with the title that the user gave it, or *My Paperless search*, offered where the other one is, while **Let users include Paperless in all their searches** is on.
+- **Further lists:** `paperless_unified_search-search-2` to `-5` for the second to the fifth search of the user, each offered only to a user who saved it; everything below holds for each.
 - **Items:** as above, but with the date of the document at the start of the line, and without a `sinceId`, since a new tag brings a document of any date into the list; `sinceIds` changes nothing.
 - **The button:** `setup`, *Choose a search* or *Change the search*, which leads to the personal settings; Nextcloud's web dashboard shows it while the list is empty.
 - **Paperless:** One request for the 25 documents of the search with the latest date, at most once a minute for all users with the same search and the same tags of Paperless Sync, given a memory cache; one for each next page while the user can open too few, up to 4 pages, or up to 20 while they can open none, and none after 5 seconds.
@@ -413,11 +428,11 @@ Every request to Paperless comes from the Nextcloud server. Each is a `GET`, whi
 - **A document by its marker:** For a term such as `[P412]` alone, `id__in=412` in place of `query`, with the fields and the filters of a search. A saved search of the notifications such as `[P412]` asks for nothing.
 - **A search for similar documents:** For a term such as `like:412`, first `id__in=412`, `page=1`, `page_size=1` and `fields=id,owner,tags`, by which the search decides whether the user may see that document, and only then `more_like_id=412` in place of `query`, with the fields, the pages and the filters of a search; no request for an ID larger than 2147483647, which no document can have.
 - **The names of a page:** `id__in` with the IDs that the cache doesn't hold, and `page_size`, one request per kind; 3 seconds for the answer and no second try.
-- **The document of a file, for the tab in the sidebar of Files:** Once a user opens the tab, and only when the file may stand for a document: `id__in` with its ID, `page=1`, `page_size=1` and `fields=id,title,created,correspondent,document_type,tags,owner`, with 5 seconds for the answer and no second try, then the names of its correspondent and its type as above. Once the administrators let the tab show everything, the fields `archive_serial_number` and `custom_fields` as well, and then `/api/tags/` and `/api/custom_fields/` with `id__in` and `page_size` for the colors of the tags and what the custom fields mean, which the cache keeps for ten minutes for all users as the names; nothing of the document itself stays in a cache. For the documents that a custom field links, one more request to `/api/documents/`, with their IDs in `id__in`, at most 100 of them, and `fields=id,title,owner,tags`, by which the app decides which of them the user sees.
-- **The document of a link that somebody pasted:** Each time that Nextcloud is asked for the preview of a link to a document in Paperless, and only for a reader who can open a file that may stand for the document: the same request as for the tab with what the search shows, and the names of its correspondent and its type.
+- **The document of a file, for the tab in the sidebar of Files:** Once a user opens the tab, and only when the file may stand for a document: `id__in` with its ID, `page=1`, `page_size=1` and `fields=id,title,created,correspondent,document_type,tags,owner`, with 5 seconds for the answer and no second try, then the names of its correspondent and its type as above. Once the administrators let the tab show everything, the fields `archive_serial_number` and `custom_fields` as well, and then `/api/tags/` and `/api/custom_fields/` with `id__in` and `page_size` for the colors of the tags and what the custom fields mean, which the cache keeps for ten minutes for all users as the names; nothing of the document itself stays in a cache. Once they let it show the notes, the field `notes` as well. For the documents that a custom field links, one more request to `/api/documents/`, with their IDs in `id__in`, at most 100 of them, and `fields=id,title,owner,tags`, by which the app decides which of them the user sees.
+- **The document of a link that somebody pasted:** Each time that Nextcloud is asked for the preview of a link to a document in Paperless, and only for a reader who can open a file that may stand for the document: the same request as for the tab with what the search shows, and the names of its correspondent and its type. For a link such as `/asn/1287`, whoever reads it: `archive_serial_number` with the number instead of `id__in`, and that field beside the others, by which the app checks the answer.
 - **The test of the connection:** `page_size=1` and `fields=id`; once Paperless answers, `/api/ui_settings/` without parameters, with 3 seconds for the answer and no second try, for the warnings about the account of the token. Of its answer, the app reads only `user.is_superuser`, `user.is_staff` and `permissions`; Paperless answers HTTP 403 to an account that may not view its UI settings, and the warnings stay unknown: `occ` and the overview then forget those of an earlier test, which a request without answer, another status or an answer that isn't JSON keep. Of an account that isn't a superuser and may view documents, it then asks for the 25 newest with `ordering=-added`, `page=1` and `fields=id,correspondent,document_type,tags`, and for the names of their correspondents, types and tags, again with 3 seconds and no second try, for the warning about those that another user owns.
 - **The newest documents of the dashboard:** `ordering=-added`, `page=1`, `page_size=25` and `fields=id,title,added,correspondent,document_type,tags,owner`, and `page=2` to `4` while a user can open too few, then `owner__id__in` with the ID of the user's own user of Paperless; for a user who may see only the documents with some tags, `tags__id__in` with the IDs of those tags and no `owner__id__in`, a page that the cache keeps apart for each set of tags, and no request at all while Paperless has none of them; at most once a minute for all users, with 5 seconds for the answer and no second try.
-- **A user's own search on the dashboard:** `query` with the term, `ordering=-created`, `page`, `page_size=25` and `fields=id,title,created,correspondent,document_type,tags,owner`, with `tags__id__in` as for a search, never in the simple mode; for a term such as `like:412`, first the question for that document, as for a search, and no `ordering`; with 5 seconds for the answer and no second try.
+- **A user's own searches on the dashboard,** each: `query` with the term, `ordering=-created`, `page`, `page_size=25` and `fields=id,title,created,correspondent,document_type,tags,owner`, with `tags__id__in` as for a search, never in the simple mode; for a term such as `like:412`, first the question for that document, as for a search, and no `ordering`; with 5 seconds for the answer and no second try.
 - **The users of Paperless:** Only with Paperless Sync's ownership `per-user` or `per-user-shared`: `/api/users/` with `page` from 1 to at most 10 and `page_size=1000`, by the number of each page, never by the link of the next one; 3 seconds for the answer and no second try. The app keeps only the ID and username of each user, for ten minutes for all users, or without a memory cache for the one search or run of the job, by the server and the token; after HTTP 403 or another answer that isn't a list it asks again after ten minutes, after a request without answer after a minute, and at once after a save of the settings and in `occ paperless_unified_search:check`.
 - **Every document:** Only `occ paperless_unified_search:check`: `ordering=id`, `page` from 1 to at most 100 and `page_size=1000`, with `fields=id` on version 10 of the API, whose lists don't name the IDs of all documents, and `fields=id,owner,tags` with Paperless Sync's ownership `per-user` or `per-user-shared`; 10 seconds for each answer and no second try.
 - **The tags of Paperless:** Only while Paperless Sync lets a user see only the documents with some tags: `/api/tags/` with `page` from 1 to at most 10 and `page_size=1000`, by the number of each page, never by the link of the next one; 3 seconds for the answer and no second try. The app keeps the ID and name of each tag, for ten minutes for all users, or without a memory cache for the one search or run of the job, by the server and the token, and turns the names of a user's tags into their IDs, whatever the case; after HTTP 401 or 403 it asks again after ten minutes, after any other failure after a minute, and at once after a save of the settings and in `occ paperless_unified_search:check`. Meanwhile, a user with tags finds no document.
@@ -443,25 +458,40 @@ Every request to Paperless comes from the Nextcloud server. Each is a `GET`, whi
 
 ## Data flows
 
-| From | To | What | When |
-| --- | --- | --- | --- |
-| The browser or an app of the user | Nextcloud | The search term | Whenever the user searches |
-| Nextcloud | Paperless | The term, the page and the fields to answer with, and the API token | With **Search connected services** on, after choosing **Paperless documents** in the smart picker, through the API, in every search of a user who chose **Always search my Paperless documents**, or in every search when an administrator trusts Paperless |
-| Paperless | Nextcloud | Of each document that the account of the token may view: its ID, title, date, the IDs of its correspondent, its type and its tags, and the excerpt around the term; the versions of Paperless and of its API | In every answer |
-| Nextcloud | Paperless | The request for what the account of the token may do, and for the IDs and names of the correspondents, types and tags of its newest documents, with the API token | With every test of the connection: **Test connection and save**, `occ paperless_unified_search:setup`, `test` and `check` |
-| Paperless | Nextcloud | The user of the token with its ID and name, whether it is a superuser or staff, its groups, its permissions and those of its groups, and the settings of the web interface of Paperless for it; the app keeps only the warnings that follow from whether it is a superuser or staff and from its permissions | In every answer to an account that may view its UI settings |
-| Nextcloud | Paperless | The user, the permissions and the workflow of the search account, with the API token of a superuser | Once, with **Create the search account and save** or `occ paperless_unified_search:setup --create-account` |
-| Nextcloud | The browser or an app of the user | Of each document whose file the user can open: its title, date, the names of its correspondent, its type and up to two of its tags, and its excerpt, and the link, the ID and the path of its file | In every answer |
-| Nextcloud | Paperless | The request for the document of one file, and for the names, the colors of its tags and its custom fields when the administrators let the tab show them, with the API token | When a user opens the tab **Paperless** in the sidebar of a file that may stand for a document |
-| Nextcloud | The browser of the user | Of the document of that file: its ID, title, date, correspondent and type; its tags, its archive serial number and its custom fields only when the administrators let the tab show them, and its address in Paperless only for whom they chose | In the answer to that request, for this user alone, which no cache may keep |
-| Nextcloud | Paperless | The request for the document of a link and for the names of its correspondent and its type, with the API token | When Nextcloud is asked for the preview of a link to a document in Paperless, once the settings name its address, for a reader who can open a file that may stand for the document |
-| Nextcloud | The browser or the app of the reader | Of the document of that link: its title, date, correspondent and type, and the ID of its file | In the preview, for this reader alone; Nextcloud's cache and the browser keep it for up to an hour, as that of every link |
-| Nextcloud | Paperless | The request for the 25 documents that Paperless added last, and for the next ones or those of an owner, with the fields that the dashboard shows, and the API token | At most once a minute, when the dashboard of a user shows the widget |
-| Paperless | Nextcloud | Of each of these documents that the account of the token may view: its ID, title, the moment that Paperless added it and the IDs of its correspondent, its type and its tags | In every answer |
-| Nextcloud | The browser or an app of the user | Of each of the newest documents whose file the user can open: its title, the day that Paperless added it, its correspondent, its type and up to two of its tags, and the link and the preview of its file | Whenever the dashboard shows the widget |
-| Nextcloud | Paperless | The saved searches of the users who asked for notifications, among the IDs of the new documents with files, and the API token | Once per distinct search, when a new document has its file, and once per new search as a user saves it |
-| Paperless | Nextcloud | The IDs and titles of the documents that it added since the last run, and the IDs of those that each search finds | Every five minutes while someone asks for notifications |
-| Nextcloud | The browser or an app of the user | The number of the new documents that the user asked for and can open, and of the newest three the title, the ID and the path of the file | As the client fetches its notifications |
+- **The browser or an app of the user → Nextcloud.** The search term.
+    - When: whenever the user searches.
+- **Nextcloud → Paperless.** The term, the page and the fields to answer with, and the API token.
+    - When: with **Search connected services** on, after choosing **Paperless documents** in the smart picker, through the API, in every search of a user who chose **Always search my Paperless documents**, or in every search when an administrator trusts Paperless.
+- **Paperless → Nextcloud.** Of each document that the account of the token may view: its ID, title, date, the IDs of its correspondent, its type and its tags, and the excerpt around the term; the versions of Paperless and of its API.
+    - When: in every answer.
+- **Nextcloud → Paperless.** The request for what the account of the token may do, and for the IDs and names of the correspondents, types and tags of its newest documents, with the API token.
+    - When: with every test of the connection: **Test connection and save**, `occ paperless_unified_search:setup`, `test` and `check`.
+- **Paperless → Nextcloud.** The user of the token with its ID and name, whether it is a superuser or staff, its groups, its permissions and those of its groups, and the settings of the web interface of Paperless for it; the app keeps only the warnings that follow from whether it is a superuser or staff and from its permissions.
+    - When: in every answer to an account that may view its UI settings.
+- **Nextcloud → Paperless.** The user, the permissions and the workflow of the search account, with the API token of a superuser.
+    - When: once, with **Create the search account and save** or `occ paperless_unified_search:setup --create-account`.
+- **Nextcloud → The browser or an app of the user.** Of each document whose file the user can open: its title, date, the names of its correspondent, its type and up to two of its tags, and its excerpt, and the link, the ID and the path of its file.
+    - When: in every answer.
+- **Nextcloud → Paperless.** The request for the document of one file, and for the names, the colors of its tags, its custom fields and its notes when the administrators let the tab show them, with the API token.
+    - When: when a user opens the tab **Paperless** in the sidebar of a file that may stand for a document.
+- **Nextcloud → The browser of the user.** Of the document of that file: its ID, title, date, correspondent and type; its tags, its archive serial number, its custom fields and its notes with their authors only when the administrators let the tab show them, and its address in Paperless only for whom they chose.
+    - When: in the answer to that request, for this user alone, which no cache may keep.
+- **Nextcloud → Paperless.** The request for the document of a link and for the names of its correspondent and its type, with the API token.
+    - When: when Nextcloud is asked for the preview of a link to a document in Paperless, once the settings name its address, for a reader who can open a file that may stand for the document, or for every reader of a link by an archive serial number.
+- **Nextcloud → The browser or the app of the reader.** Of the document of that link: its title, date, correspondent and type, and the ID of its file.
+    - When: in the preview, for this reader alone; Nextcloud's cache and the browser keep it for up to an hour, as that of every link.
+- **Nextcloud → Paperless.** The request for the 25 documents that Paperless added last, and for the next ones or those of an owner, with the fields that the dashboard shows, and the API token.
+    - When: at most once a minute, when the dashboard of a user shows the widget.
+- **Paperless → Nextcloud.** Of each of these documents that the account of the token may view: its ID, title, the moment that Paperless added it and the IDs of its correspondent, its type and its tags.
+    - When: in every answer.
+- **Nextcloud → The browser or an app of the user.** Of each of the newest documents whose file the user can open: its title, the day that Paperless added it, its correspondent, its type and up to two of its tags, and the link and the preview of its file.
+    - When: whenever the dashboard shows the widget.
+- **Nextcloud → Paperless.** The saved searches of the users who asked for notifications, among the IDs of the new documents with files, and the API token.
+    - When: once per distinct search, when a new document has its file, and once per new search as a user saves it.
+- **Paperless → Nextcloud.** The IDs and titles of the documents that it added since the last run, and the IDs of those that each search finds.
+    - When: every five minutes while someone asks for notifications.
+- **Nextcloud → The browser or an app of the user.** The number of the new documents that the user asked for and can open, and of the newest three the title, the ID and the path of the file.
+    - When: as the client fetches its notifications.
 
 <div class="diagram-wide" markdown tabindex="0" role="region" aria-label="Diagram of the data flow of a search">
 
@@ -487,7 +517,7 @@ Nextcloud stores the settings in its app configuration, with the warnings about 
 
 - A document shows only to a user who can open its file, of the archive account or of the owner that Paperless Sync names, and may only read it: a file that the user may change could carry the marker of any document. The settings, `occ paperless_unified_search:check` and the overview warn about every share of the archive that allows changes.
 - A user whom Paperless Sync lets see only the documents with some tags meets only those that carry one of them in Paperless, everywhere the app shows a document.
-- The dashboard, the notifications, the tab in the sidebar of Files, the link of the smart picker and the preview of a link to a document in Paperless follow the same rule. The tab and the preview show no more of a document than the search does, unless an administrator lets the tab show the tags, the archive serial number and the custom fields.
+- The dashboard, the notifications, the tab in the sidebar of Files, the link of the smart picker and the preview of a link to a document in Paperless follow the same rule. The tab and the preview show no more of a document than the search does, unless an administrator lets the tab show the tags, the archive serial number and the custom fields, or the notes.
 - **Try a search** shows administrators which documents a user finds, by their IDs, titles and tags alone. The audit log of the app *Auditing / Logging* (`admin_audit`) records who tried a search as whom, whatever the log level, and so does the log of Nextcloud at level info, both without the term.
 
 **Search terms go to Paperless only by a choice,** from server to server, never from the browser:

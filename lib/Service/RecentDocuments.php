@@ -66,7 +66,7 @@ final class RecentDocuments {
 	 */
 	public function find(?array $tagIds = null, int $page = 1): ?array {
 		return $this->page(
-			($tagIds === null ? 'all' : 'tags ' . implode(',', $tagIds)) . ' page ' . $page,
+			sprintf('%s page %d', self::tagsIn($tagIds), $page),
 			$page,
 			fn (): array => $this->paperlessApi->findRecentDocuments(self::COUNT, self::withTags($tagIds), $page),
 		);
@@ -85,10 +85,20 @@ final class RecentDocuments {
 	 */
 	public function findBySearch(string $term, ?array $tagIds, int $page = 1): ?array {
 		return $this->page(
-			'search ' . ($tagIds === null ? 'all' : 'tags ' . implode(',', $tagIds)) . ' page ' . $page . ' ' . $term,
+			sprintf('search %s page %d %s', self::tagsIn($tagIds), $page, $term),
 			$page,
 			fn (): array => $this->paperlessApi->findListedDocuments($term, self::COUNT, self::withTags($tagIds), $page),
 		);
+	}
+
+	/**
+	 * The tags that a list is about, in its key of the cache: no user with some tags gets the
+	 * documents that the cache keeps for others.
+	 *
+	 * @param ?list<int> $tagIds
+	 */
+	private static function tagsIn(?array $tagIds): string {
+		return $tagIds === null ? 'all' : 'tags ' . implode(',', $tagIds);
 	}
 
 	/**

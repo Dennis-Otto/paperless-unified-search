@@ -76,6 +76,7 @@ final class ConfigServiceTest extends TestCase {
 			'perUserArchives' => false,
 			'documentTab' => true,
 			'documentTabComplete' => false,
+			'documentTabNotes' => false,
 			'publicUrl' => '',
 			'linkGroup' => '',
 		], $serialized);
@@ -842,7 +843,7 @@ final class ConfigServiceTest extends TestCase {
 	public function testResetDeletesTheUrlTheSwitchesTheArchiveAccountAndTheToken(): void {
 		$deletedKeys = [];
 		$config = $this->createMock(IAppConfig::class);
-		$config->expects(self::exactly(14))
+		$config->expects(self::exactly(15))
 			->method('deleteKey')
 			->willReturnCallback(static function (string $app, string $key) use (&$deletedKeys): void {
 				$deletedKeys[] = $app . '.' . $key;
@@ -866,6 +867,7 @@ final class ConfigServiceTest extends TestCase {
 			AppConstants::APP_ID . '.new_document_alerts',
 			AppConstants::APP_ID . '.document_tab',
 			AppConstants::APP_ID . '.document_tab_complete',
+			AppConstants::APP_ID . '.document_tab_notes',
 			AppConstants::APP_ID . '.paperless_public_url',
 			AppConstants::APP_ID . '.paperless_link_group',
 			AppConstants::APP_ID . '.new_document_alerts_progress',
@@ -890,6 +892,7 @@ final class ConfigServiceTest extends TestCase {
 			'perUserArchives' => false,
 			'documentTab' => true,
 			'documentTabComplete' => false,
+			'documentTabNotes' => false,
 			'publicUrl' => '',
 			'linkGroup' => '',
 		], $result->jsonSerialize());

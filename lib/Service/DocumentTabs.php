@@ -28,6 +28,12 @@ final class DocumentTabs {
 	 */
 	private const DOCUMENT_PATH = '~^(?:/api)?/documents/([1-9]\d*)(?:/|$)~';
 
+	/**
+	 * The path of a document by its archive serial number, such as /asn/1287, from which
+	 * Paperless leads to the page of the document: the link of a QR code on the paper.
+	 */
+	private const ARCHIVE_NUMBER_PATH = '~^/asn/(\d{1,10})/?$~';
+
 	/** @psalm-suppress PossiblyUnusedMethod */
 	public function __construct(
 		private ConfigService $configService,
@@ -41,7 +47,7 @@ final class DocumentTabs {
 	 *
 	 * @throws InvalidSettingException when the address is none of the web, or no such group exists
 	 */
-	public function choose(?bool $shown, ?bool $complete, ?string $publicUrl, ?string $linkGroup): DocumentTab {
+	public function choose(?bool $shown, ?bool $complete, ?string $publicUrl, ?string $linkGroup, ?bool $notes = null): DocumentTab {
 		$stored = $this->configService->getDocumentTab();
 		$group = $linkGroup === null ? $stored->linkGroup : trim($linkGroup);
 		if ($group !== '' && $group !== $stored->linkGroup && !$this->groupManager->groupExists($group)) {
@@ -53,6 +59,7 @@ final class DocumentTabs {
 			$complete ?? $stored->complete,
 			$publicUrl === null ? $stored->publicUrl : $this->publicUrlOf($publicUrl),
 			$group,
+			$notes ?? $stored->notes,
 		);
 	}
 
@@ -74,18 +81,31 @@ final class DocumentTabs {
 	 * and for every link without an address in the settings, which says which links are meant.
 	 */
 	public function documentIdIn(string $link): ?int {
+		return preg_match(self::DOCUMENT_PATH, $this->pathIn($link), $match) === 1 ? PaperlessApiService::documentIdOf($match[1]) : null;
+	}
+
+	/**
+	 * The archive serial number of the document that a link into Paperless leads to, under the
+	 * same terms, or null for any other link, such as one with the ID of the document.
+	 */
+	public function archiveNumberIn(string $link): ?int {
+		return preg_match(self::ARCHIVE_NUMBER_PATH, $this->pathIn($link), $match) === 1 ? PaperlessApiService::archiveNumberOf($match[1]) : null;
+	}
+
+	/**
+	 * The path of a link behind the address of the settings, such as /documents/412/details, or
+	 * '' for a link that leads somewhere else.
+	 */
+	private function pathIn(string $link): string {
 		$publicUrl = $this->configService->getDocumentTab()->publicUrl;
 		if ($publicUrl === '' || $this->configService->originOf($link) !== $this->configService->originOf($publicUrl)) {
-			return null;
+			return '';
 		}
 
 		$folder = (string)parse_url($publicUrl, PHP_URL_PATH);
 		$path = (string)parse_url($link, PHP_URL_PATH);
-		if (!str_starts_with($path, $folder) || preg_match(self::DOCUMENT_PATH, substr($path, strlen($folder)), $match) !== 1) {
-			return null;
-		}
 
-		return PaperlessApiService::documentIdOf($match[1]);
+		return str_starts_with($path, $folder) ? substr($path, strlen($folder)) : '';
 	}
 
 	/**

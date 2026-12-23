@@ -339,6 +339,23 @@ $stateLinks = ['connection' => 'connection-heading', 'archive' => 'archive-headi
 					<?php p($l->t('For the custom fields, the account of the API token needs the permission View for Custom Fields in Paperless. The test of the connection says when it lacks it, and a search account that you create while this is selected gets it.')); ?>
 				</p>
 			</div>
+
+			<div class="paperless-unified-search-option">
+				<input
+					id="paperless-unified-search-document-tab-notes"
+					name="documentTabNotes"
+					type="checkbox"
+					aria-describedby="paperless-unified-search-document-tab-notes-hint"
+					<?php if ($config->documentTab->notes) {
+						print_unescaped('checked');
+					} ?>>
+				<label for="paperless-unified-search-document-tab-notes">
+					<?php p($l->t('Also show the notes of the document there')); ?>
+				</label>
+				<p id="paperless-unified-search-document-tab-notes-hint" class="settings-hint">
+					<?php p($l->t('Everybody who can open the file then reads them, with their dates, and with their authors where the account of the API token may view users in Paperless. Notes are written for those with an account there, so ask them before you turn this on.')); ?>
+				</p>
+			</div>
 		</section>
 
 		<section aria-labelledby="paperless-unified-search-links-heading" class="paperless-unified-search-group">

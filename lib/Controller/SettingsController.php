@@ -106,8 +106,8 @@ final class SettingsController extends Controller {
 	 * include Paperless in all their searches, in their personal settings, and
 	 * $newDocumentAlerts lets them ask for a notification about new documents there. The tab
 	 * in the sidebar of Files shows with $documentTab, with $documentTabComplete also what no
-	 * result of the search shows, and with $publicUrl a link to Paperless, for the members of
-	 * $linkGroup or for everyone. A save without one of these keeps its stored choice, so that
+	 * result of the search shows, with $documentTabNotes the notes of the document, and with
+	 * $publicUrl a link to Paperless, for the members of $linkGroup or for everyone. A save without one of these keeps its stored choice, so that
 	 * no script turns it back on.
 	 * After a save, the search asks Paperless anew for its users and for its lists of
 	 * correspondents, types and tags, also when it refused them a moment ago, as before the
@@ -127,14 +127,14 @@ final class SettingsController extends Controller {
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings')]
 	#[PasswordConfirmationRequired]
-	public function save(string $url, #[SensitiveParameter] string $token = '', bool $alwaysSearch = false, string $archiveOwner = '', bool $allowLocal = false, ?bool $personalAlwaysSearch = null, ?bool $newDocumentAlerts = null, ?bool $documentTab = null, ?bool $documentTabComplete = null, ?string $publicUrl = null, ?string $linkGroup = null): JSONResponse {
+	public function save(string $url, #[SensitiveParameter] string $token = '', bool $alwaysSearch = false, string $archiveOwner = '', bool $allowLocal = false, ?bool $personalAlwaysSearch = null, ?bool $newDocumentAlerts = null, ?bool $documentTab = null, ?bool $documentTabComplete = null, ?string $publicUrl = null, ?string $linkGroup = null, ?bool $documentTabNotes = null): JSONResponse {
 		$effectiveToken = '';
 		try {
 			$normalizedUrl = $this->configService->normalizeUrl($url);
 			$effectiveToken = $this->configService->resolveToken($token, $normalizedUrl);
 			$owner = $this->configService->resolveArchiveOwner($archiveOwner);
 			$personal = $personalAlwaysSearch ?? $this->configService->isPersonalAlwaysSearchAllowed();
-			$tab = $this->tabs->choose($documentTab, $documentTabComplete, $publicUrl, $linkGroup);
+			$tab = $this->tabs->choose($documentTab, $documentTabComplete, $publicUrl, $linkGroup, $documentTabNotes);
 			try {
 				$status = $this->paperlessApi->probe($normalizedUrl, $effectiveToken, $allowLocal);
 			} catch (PaperlessRequestException $exception) {
@@ -195,12 +195,12 @@ final class SettingsController extends Controller {
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings/account')]
 	#[PasswordConfirmationRequired]
-	public function createAccount(string $url, #[SensitiveParameter] string $superuserToken = '', bool $viewNew = true, bool $viewExisting = true, bool $alwaysSearch = false, string $archiveOwner = '', bool $allowLocal = false, ?bool $personalAlwaysSearch = null, ?bool $newDocumentAlerts = null, ?bool $documentTab = null, ?bool $documentTabComplete = null, ?string $publicUrl = null, ?string $linkGroup = null): JSONResponse {
+	public function createAccount(string $url, #[SensitiveParameter] string $superuserToken = '', bool $viewNew = true, bool $viewExisting = true, bool $alwaysSearch = false, string $archiveOwner = '', bool $allowLocal = false, ?bool $personalAlwaysSearch = null, ?bool $newDocumentAlerts = null, ?bool $documentTab = null, ?bool $documentTabComplete = null, ?string $publicUrl = null, ?string $linkGroup = null, ?bool $documentTabNotes = null): JSONResponse {
 		try {
 			$normalizedUrl = $this->configService->normalizeUrl($url);
 			$owner = $this->configService->resolveArchiveOwner($archiveOwner);
 			$personal = $personalAlwaysSearch ?? $this->configService->isPersonalAlwaysSearchAllowed();
-			$tab = $this->tabs->choose($documentTab, $documentTabComplete, $publicUrl, $linkGroup);
+			$tab = $this->tabs->choose($documentTab, $documentTabComplete, $publicUrl, $linkGroup, $documentTabNotes);
 			$account = $this->accountSetup->create(
 				$normalizedUrl,
 				$superuserToken,

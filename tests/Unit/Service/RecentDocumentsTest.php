@@ -344,6 +344,19 @@ final class RecentDocumentsTest extends TestCase {
 	 * A term that Paperless can't read is no failure of Paperless: the list doesn't rest, so
 	 * that the user's next try asks at once, and the log stays quiet.
 	 */
+	public function testNoTwoListsOfASearchShareAPage(): void {
+		$lists = [['tax', null, 1], ['tax', null, 2], ['tax', null, 11], ['1tax', null, 1], ['tax', [1], 1], ['tax', [1], 21], ['tax', [12], 1], ['tax', [1, 2], 1], ['bills', [1], 1]];
+		$answers = array_map(fn (int $place): IResponse => $this->documents([['id' => $place + 1]]), array_keys($lists));
+		$recent = $this->recent($this->paperless(...$answers));
+
+		foreach ([1, 2] as $time) {
+			foreach ($lists as $place => [$term, $tagIds, $page]) {
+				self::assertSame([['id' => $place + 1]], $recent->findBySearch($term, $tagIds, $page)['documents'] ?? null);
+			}
+			self::assertCount(count($lists), $this->requests, "Each list costs one request, also the {$time}. time.");
+		}
+	}
+
 	public function testARefusedSearchDoesNotRest(): void {
 		$logger = $this->createMock(LoggerInterface::class);
 		$logger->expects(self::never())->method('warning');

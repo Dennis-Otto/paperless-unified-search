@@ -26,23 +26,46 @@ final class DashboardSearchesTest extends TestCase {
 
 	private const KEY = 'jamie.' . AppConstants::APP_ID . '.dashboard_search';
 
-	public function testKeepsTheSearchOfAUserWhileThereIsOne(): void {
+	public function testKeepsTheSearchesOfAUserWhileThereIsOne(): void {
 		$searches = $this->searches();
-		self::assertSame(['term' => '', 'title' => ''], $searches->of('jamie')->jsonSerialize());
+		self::assertSame([], $searches->of('jamie'));
 
-		$searches->choose('jamie', DashboardSearch::of('tag:unpaid', 'Unpaid bills'));
+		$searches->choose('jamie', [DashboardSearch::of('tag:unpaid', 'Unpaid bills')]);
 		self::assertSame(['term' => 'tag:unpaid', 'title' => 'Unpaid bills'], $this->preferences[self::KEY]);
-		self::assertSame(['term' => 'tag:unpaid', 'title' => 'Unpaid bills'], $searches->of('jamie')->jsonSerialize());
-		self::assertSame('', $searches->of('dennis')->term);
+		self::assertSame([['tag:unpaid', 'Unpaid bills']], $this->shown($searches->of('jamie')));
+		self::assertSame([], $searches->of('dennis'));
 
-		$searches->choose('jamie', new DashboardSearch());
+		$searches->choose('jamie', [DashboardSearch::of('tag:unpaid', 'Unpaid bills'), DashboardSearch::of('tax', ''), DashboardSearch::of('tag:inbox', 'New')]);
+		self::assertSame([
+			'term' => 'tag:unpaid',
+			'title' => 'Unpaid bills',
+			'more' => [['term' => 'tax', 'title' => ''], ['term' => 'tag:inbox', 'title' => 'New']],
+		], $this->preferences[self::KEY]);
+		self::assertSame([['tag:unpaid', 'Unpaid bills'], ['tax', ''], ['tag:inbox', 'New']], $this->shown($searches->of('jamie')));
+
+		$searches->choose('jamie', []);
 		self::assertSame([], $this->preferences);
+	}
+
+	/**
+	 * What something else stored counts for nothing, and never for more lists than there are.
+	 */
+	public function testReadsOnlySearches(): void {
+		$searches = $this->searches();
+		$this->preferences[self::KEY] = ['term' => ' ', 'more' => [['title' => 'Without a search'], 'tax', ['term' => 'tax'], ['term' => 7]]];
+		self::assertSame([['tax', '']], $this->shown($searches->of('jamie')));
+
+		$this->preferences[self::KEY] = ['term' => 'tax', 'more' => 'tag:unpaid'];
+		self::assertSame([['tax', '']], $this->shown($searches->of('jamie')));
+
+		$this->preferences[self::KEY] = ['term' => '1', 'more' => array_map(static fn (int $number): array => ['term' => (string)$number], range(2, 9))];
+		self::assertSame(['1', '2', '3', '4', '5'], array_column($this->shown($searches->of('jamie')), 0));
 	}
 
 	/**
 	 * Nextcloud loads a lazy value only when somebody asks for it, not with every page.
 	 */
-	public function testKeepsItAsALazyValue(): void {
+	public function testKeepsThemAsALazyValue(): void {
 		$config = $this->createMock(IUserConfig::class);
 		$config->expects(self::once())->method('getValueArray')->with('jamie', AppConstants::APP_ID, 'dashboard_search', [], true)->willReturn(['term' => 'tax']);
 		$config->expects(self::once())->method('setValueArray')->with('jamie', AppConstants::APP_ID, 'dashboard_search', ['term' => 'tax', 'title' => ''], true);
@@ -80,6 +103,14 @@ final class DashboardSearchesTest extends TestCase {
 		$search = DashboardSearch::of($term, $title);
 
 		self::assertSame([$expectedTerm, $expectedTitle], [$search->term, $search->title]);
+	}
+
+	/**
+	 * @param list<DashboardSearch> $searches
+	 * @return list<array{string, string}>
+	 */
+	private function shown(array $searches): array {
+		return array_map(static fn (DashboardSearch $search): array => [$search->term, $search->title], $searches);
 	}
 
 	private function searches(): DashboardSearches {

@@ -135,7 +135,9 @@ final class SearchAccountSetup {
 	 *                                 or the user exists already, or with $viewNew the
 	 *                                 workflow
 	 * @throws PaperlessRequestException when Paperless doesn't answer as asked; nothing of
-	 *                                   the account remains then
+	 *                                   the account remains then, unless Paperless added the
+	 *                                   user and only its answer got lost: the next try names
+	 *                                   that user and says to delete it
 	 * @throws SearchAccountUnfinished when a step failed and the user or the workflow
 	 *                                 couldn't be removed
 	 * @throws Throwable what $save throws, once the account is removed again

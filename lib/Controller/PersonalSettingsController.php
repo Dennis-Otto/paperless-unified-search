@@ -108,32 +108,11 @@ final class PersonalSettingsController extends Controller {
 		}
 
 		$stored = $this->savedSearches->of($user->getUID());
-		$checked = true;
 		// Every document leaves the searches unused, and the field disabled, so they are
 		// checked once they count, when the user takes it back.
-		foreach ($everyDocument ? [] : array_diff($saved, $stored->everyDocument ? [] : $stored->terms) as $term) {
-			try {
-				$this->paperlessApi->checkSavedSearch($term);
-			} catch (PaperlessQueryRejected $rejection) {
-				// Whether Paperless has the document of like:412 that its account may view
-				// is no matter of the syntax, and the user may not be allowed to know.
-				if ($rejection->refusesTheDocument()) {
-					continue;
-				}
-
-				return $this->unreadable(['term' => $term, 'line' => self::lineOf($terms, $term)]);
-			} catch (Throwable $failure) {
-				$checked = false;
-				// Paperless answered this term with an error, such as HTTP 500: the next
-				// term may still be checked, and its answer comes as quickly.
-				if ($failure instanceof PaperlessRequestException && $failure->status !== null) {
-					continue;
-				}
-
-				// Paperless doesn't answer, or isn't connected: the searches are kept, and
-				// each further one would only wait as long again.
-				break;
-			}
+		[$checked, $unreadable] = $this->check($everyDocument ? [] : array_diff($saved, $stored->everyDocument ? [] : $stored->terms));
+		if ($unreadable !== null) {
+			return $this->unreadable(['term' => $unreadable, 'line' => self::lineOf($terms, $unreadable)]);
 		}
 
 		$choice = new AlertChoice($everyDocument, $saved);
@@ -143,16 +122,22 @@ final class PersonalSettingsController extends Controller {
 	}
 
 	/**
-	 * Stores the search whose documents the dashboard of the signed-in user lists, with its
-	 * title, and answers both as stored; an empty search takes the list back. It is refused
-	 * while the administrators don't let users send searches to Paperless without the switch
-	 * Search connected services, and for a search that Paperless can't read, which goes there
-	 * once when it is new, as saveAlerts() has it. When Paperless doesn't answer, the search
-	 * is stored all the same, and the answer says with checked that it could not be checked.
+	 * Stores the searches whose documents the dashboard of the signed-in user lists, each with
+	 * its title, and answers them as stored; one without a term is none, and none takes the
+	 * lists back. They are refused while the administrators don't let users send searches to
+	 * Paperless without the switch Search connected services, for more of them than
+	 * DashboardSearches keeps, and for one that Paperless can't read, as saveAlerts() has it,
+	 * with the number of its list. When Paperless doesn't answer, the searches are stored all
+	 * the same, and the answer says with checked that they could not be checked.
+	 *
+	 * A script that knows of one list alone sends its term and its title instead: that changes
+	 * the first list, and leaves the others as they are.
+	 *
+	 * @param ?array<array-key, mixed> $searches each with a term and a title
 	 */
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'POST', url: '/personal/dashboard')]
-	public function saveDashboardSearch(string $term = '', string $title = ''): JSONResponse {
+	public function saveDashboardSearches(?array $searches = null, string $term = '', string $title = ''): JSONResponse {
 		$user = $this->userSession->getUser();
 		// Nextcloud lets no request without a login reach the route.
 		if ($user === null) {
@@ -162,28 +147,83 @@ final class PersonalSettingsController extends Controller {
 			return $this->refusal($this->l10n->t('Your administrator does not let users include Paperless in all their searches.'), 'not_allowed', Http::STATUS_FORBIDDEN);
 		}
 
-		$search = DashboardSearch::of($term, $title);
-		if (mb_strlen($search->term) > SavedSearches::LONGEST_TERM) {
-			return $this->tooLong();
+		$stored = $this->dashboardSearches->of($user->getUID());
+		$entries = $searches ?? [
+			['term' => $term, 'title' => $title],
+			...array_map(static fn (DashboardSearch $search): array => $search->jsonSerialize(), array_slice($stored, 1)),
+		];
+		$chosen = DashboardSearches::searchesOf($entries);
+		if (count($chosen) > DashboardSearches::MOST) {
+			return $this->refusal($this->l10n->t('Save at most %s searches.', [DashboardSearches::MOST]), 'too_many_searches', Http::STATUS_BAD_REQUEST);
 		}
-
-		$checked = true;
-		if ($search->term !== '' && $search->term !== $this->dashboardSearches->of($user->getUID())->term) {
-			try {
-				$this->paperlessApi->checkSavedSearch($search->term);
-			} catch (PaperlessQueryRejected $rejection) {
-				// Whether Paperless has the document of like:412, the user may not be allowed to know.
-				if (!$rejection->refusesTheDocument()) {
-					return $this->unreadable(['term' => $search->term]);
-				}
-			} catch (Throwable) {
-				$checked = false;
+		$terms = array_map(static fn (DashboardSearch $search): string => $search->term, $chosen);
+		foreach ($terms as $each) {
+			if (mb_strlen($each) > SavedSearches::LONGEST_TERM) {
+				return $this->tooLong(['list' => self::placeOf($entries, $each)]);
 			}
 		}
 
-		$this->dashboardSearches->choose($user->getUID(), $search);
+		[$checked, $unreadable] = $this->check(array_diff(array_unique($terms), array_map(static fn (DashboardSearch $search): string => $search->term, $stored)));
+		if ($unreadable !== null) {
+			return $this->unreadable(['term' => $unreadable, 'list' => self::placeOf($entries, $unreadable)]);
+		}
 
-		return new JSONResponse($search->jsonSerialize() + ['checked' => $checked]);
+		$this->dashboardSearches->choose($user->getUID(), $chosen);
+
+		return new JSONResponse(($chosen[0] ?? new DashboardSearch())->jsonSerialize() + [
+			'searches' => $chosen,
+			'checked' => $checked,
+		]);
+	}
+
+	/**
+	 * Asks Paperless whether it can read each of these new searches, each once.
+	 *
+	 * @param array<array-key, string> $terms
+	 * @return array{bool, ?string} whether all of them could be checked, and the first one that
+	 *                              Paperless can't read, null for none
+	 */
+	private function check(array $terms): array {
+		$checked = true;
+		foreach ($terms as $term) {
+			try {
+				$this->paperlessApi->checkSavedSearch($term);
+			} catch (PaperlessQueryRejected $rejection) {
+				// Whether Paperless has the document of like:412 that its account may view
+				// is no matter of the syntax, and the user may not be allowed to know.
+				if (!$rejection->refusesTheDocument()) {
+					return [$checked, $term];
+				}
+			} catch (Throwable $failure) {
+				$checked = false;
+				// Paperless answered this term with an error, such as HTTP 500: the next
+				// term may still be checked, and its answer comes as quickly. When it doesn't
+				// answer, or isn't connected, each further one would only wait as long again.
+				if (!$failure instanceof PaperlessRequestException || $failure->status === null) {
+					break;
+				}
+			}
+		}
+
+		return [$checked, null];
+	}
+
+	/**
+	 * The number of the list, from 1, that holds a search, as the page sent its lists.
+	 *
+	 * @param array<array-key, mixed> $entries
+	 */
+	private static function placeOf(array $entries, string $term): int {
+		$place = 0;
+		/** @psalm-suppress MixedAssignment Every list is checked by searchesOf(). */
+		foreach ($entries as $entry) {
+			$place++;
+			if ((DashboardSearches::searchesOf([$entry])[0] ?? null)?->term === $term) {
+				break;
+			}
+		}
+
+		return $place;
 	}
 
 	/**
@@ -200,8 +240,11 @@ final class PersonalSettingsController extends Controller {
 		);
 	}
 
-	private function tooLong(): JSONResponse {
-		return $this->refusal($this->l10n->t('A search can be at most %s characters long.', [SavedSearches::LONGEST_TERM]), 'search_too_long', Http::STATUS_BAD_REQUEST);
+	/**
+	 * @param array<string, int|string> $details
+	 */
+	private function tooLong(array $details = []): JSONResponse {
+		return $this->refusal($this->l10n->t('A search can be at most %s characters long.', [SavedSearches::LONGEST_TERM]), 'search_too_long', Http::STATUS_BAD_REQUEST, $details);
 	}
 
 	/**

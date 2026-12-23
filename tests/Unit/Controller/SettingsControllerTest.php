@@ -117,6 +117,7 @@ final class SettingsControllerTest extends TestCase {
 			'perUserArchives' => false,
 			'documentTab' => true,
 			'documentTabComplete' => false,
+			'documentTabNotes' => false,
 			'publicUrl' => '',
 			'linkGroup' => '',
 		], json_decode($response->render(), true, 512, JSON_THROW_ON_ERROR));
@@ -175,10 +176,10 @@ final class SettingsControllerTest extends TestCase {
 		$config = new MemoryAppConfig();
 		$controller = $this->controller($config, $this->createStub(ICredentialsManager::class), $client);
 
-		$answer = json_decode($controller->save('https://paperless.example.com', 'TEST_VALUE', documentTabComplete: true, publicUrl: 'https://dms.example.com/', linkGroup: 'office')->render(), true, 512, JSON_THROW_ON_ERROR);
+		$answer = json_decode($controller->save('https://paperless.example.com', 'TEST_VALUE', documentTabComplete: true, publicUrl: 'https://dms.example.com/', linkGroup: 'office', documentTabNotes: true)->render(), true, 512, JSON_THROW_ON_ERROR);
 
 		self::assertSame(['hides_custom_fields'], $answer['tokenWarnings']);
-		self::assertSame([true, true, 'https://dms.example.com', 'office'], [$answer['documentTab'], $answer['documentTabComplete'], $answer['publicUrl'], $answer['linkGroup']]);
+		self::assertSame([true, true, true, 'https://dms.example.com', 'office'], [$answer['documentTab'], $answer['documentTabComplete'], $answer['documentTabNotes'], $answer['publicUrl'], $answer['linkGroup']]);
 		self::assertTrue($config->stored(AppConstants::APP_ID, 'document_tab_complete'));
 
 		$refusal = $controller->save('https://paperless.example.com', 'TEST_VALUE', linkGroup: 'nobody');
@@ -755,6 +756,7 @@ final class SettingsControllerTest extends TestCase {
 			'perUserArchives' => false,
 			'documentTab' => true,
 			'documentTabComplete' => false,
+			'documentTabNotes' => false,
 			'publicUrl' => '',
 			'linkGroup' => '',
 		], array_diff_key($answer, ['connectionFailure' => true]));
@@ -904,6 +906,7 @@ final class SettingsControllerTest extends TestCase {
 			'perUserArchives' => false,
 			'documentTab' => true,
 			'documentTabComplete' => false,
+			'documentTabNotes' => false,
 			'publicUrl' => '',
 			'linkGroup' => '',
 		], json_decode($response->render(), true, 512, JSON_THROW_ON_ERROR));

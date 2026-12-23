@@ -12,13 +12,18 @@ use OCA\PaperlessUnifiedSearch\Command\Search;
 use OCA\PaperlessUnifiedSearch\Command\Setup;
 use OCA\PaperlessUnifiedSearch\Command\Test;
 use OCA\PaperlessUnifiedSearch\Command\TrustedMountsCommand;
+use OCA\PaperlessUnifiedSearch\Dashboard\FifthSearchWidget;
+use OCA\PaperlessUnifiedSearch\Dashboard\FourthSearchWidget;
 use OCA\PaperlessUnifiedSearch\Dashboard\OwnSearchWidget;
 use OCA\PaperlessUnifiedSearch\Dashboard\RecentDocumentsWidget;
+use OCA\PaperlessUnifiedSearch\Dashboard\SecondSearchWidget;
+use OCA\PaperlessUnifiedSearch\Dashboard\ThirdSearchWidget;
 use OCA\PaperlessUnifiedSearch\Listener\LoadAdditionalScriptsListener;
 use OCA\PaperlessUnifiedSearch\Listener\LoadSidebarListener;
 use OCA\PaperlessUnifiedSearch\Notification\Notifier;
 use OCA\PaperlessUnifiedSearch\Reference\PaperlessReferenceProvider;
 use OCA\PaperlessUnifiedSearch\Search\PaperlessSearchProvider;
+use OCA\PaperlessUnifiedSearch\Service\DashboardSearches;
 use OCA\PaperlessUnifiedSearch\SetupCheck\PaperlessSetupCheck;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IRegistrationContext;
@@ -106,7 +111,16 @@ final class ApplicationTest extends TestCase {
 
 		$this->application()->register($context);
 
-		self::assertSame([RecentDocumentsWidget::class, OwnSearchWidget::class], $widgets);
+		self::assertSame([
+			RecentDocumentsWidget::class,
+			OwnSearchWidget::class,
+			SecondSearchWidget::class,
+			ThirdSearchWidget::class,
+			FourthSearchWidget::class,
+			FifthSearchWidget::class,
+		], $widgets);
+		// A search that no widget shows would be saved for nothing.
+		self::assertCount(1 + DashboardSearches::MOST, $widgets);
 	}
 
 	public function testRegistersTheActionOfFilesAndTheTabOfItsSidebarForTheEventsThatLoadTheScriptsOfApps(): void {

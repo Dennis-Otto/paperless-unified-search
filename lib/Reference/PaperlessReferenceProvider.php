@@ -98,10 +98,10 @@ final class PaperlessReferenceProvider extends ADiscoverableReferenceProvider im
 	}
 
 	/**
-	 * Whether the text is a link to a document in Paperless of which the reader can open a
-	 * file. The provider takes no other link, so that every other reader sees what Nextcloud
-	 * shows of it without the app. The link of a result of the picker leads to its file, which
-	 * Nextcloud's own provider takes.
+	 * Whether the text is a link to a document in Paperless, by its ID or by its archive serial
+	 * number, of which the reader can open a file. The provider takes no other link, so that
+	 * every other reader sees what Nextcloud shows of it without the app. The link of a result
+	 * of the picker leads to its file, which Nextcloud's own provider takes.
 	 */
 	public function matchReference(string $referenceText): bool {
 		return $this->previewOf($referenceText) !== null;
@@ -137,27 +137,28 @@ final class PaperlessReferenceProvider extends ADiscoverableReferenceProvider im
 	 * that it doesn't take the previews of the other links of a text with it.
 	 */
 	private function previewOf(string $link): ?IReference {
-		$documentId = $this->tabs->documentIdIn($link);
-		if ($documentId === null) {
-			return null;
-		}
-
 		$reader = $this->reader();
 		if (!array_key_exists($link, $this->previews[$reader] ?? [])) {
-			$this->previews[$reader][$link] = $this->lookUp($link, $documentId);
+			$this->previews[$reader][$link] = $this->lookUp($link);
 		}
 
 		return $this->previews[$reader][$link];
 	}
 
-	private function lookUp(string $link, int $documentId): ?IReference {
+	private function lookUp(string $link): ?IReference {
+		$documentId = $this->tabs->documentIdIn($link);
+		$archiveNumber = $this->tabs->archiveNumberIn($link);
 		$user = $this->userSession->getUser();
 		if ($user === null) {
 			return null;
 		}
 
 		try {
-			$found = $this->details->ofDocument($user, $documentId);
+			$found = match (true) {
+				$documentId !== null => $this->details->ofDocument($user, $documentId),
+				$archiveNumber !== null => $this->details->ofArchiveNumber($user, $archiveNumber),
+				default => null,
+			};
 
 			return $found === null ? null : $this->describe($link, ...$found);
 		} catch (Throwable $error) {

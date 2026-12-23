@@ -60,7 +60,7 @@ Yes: add **New in Paperless** to your dashboard. It lists the newest documents t
 
 ## Can my dashboard list my unpaid bills?
 
-Yes, and the documents of any other search: enter the search, such as `tag:unpaid`, and a title under **Personal settings → Paperless**, then add **My Paperless search** to your dashboard. It lists those that you can open, the latest first, and a bill leaves the list once the tag goes in Paperless. [Your own search on the dashboard](usage.md#your-own-search-on-the-dashboard) has the details.
+Yes, and the documents of any other search: enter the search, such as `tag:unpaid`, and a title under **Personal settings → Paperless**, then add **My Paperless search** to your dashboard. It lists those that you can open, the latest first, and a bill leaves the list once the tag goes in Paperless. You can have up to five such lists side by side. [Your own search on the dashboard](usage.md#your-own-search-on-the-dashboard) has the details.
 
 ## Why did I get no notification about a new document?
 
@@ -68,14 +68,14 @@ A notification goes out only once the file of the document has reached the archi
 
 ## Can I see in Files what Paperless knows about a document?
 
-Yes: open the details of its file and select the tab **Paperless**. It shows the title, the date, the correspondent and the type of the document, and your administrator can let it show its tags, its archive serial number and its custom fields as well. When the tab says that the file stands for no document that you can see, the file is none of the archive, or one that you may also change: [Usage](usage.md#in-the-sidebar-of-files) explains it, and [Share the archive read-only](configure.md#share-the-archive-read-only) how the archive should be shared.
+Yes: open the details of its file and select the tab **Paperless**. It shows the title, the date, the correspondent and the type of the document, and your administrator can let it show its tags, its archive serial number, its custom fields and its notes as well. When the tab says that the file stands for no document that you can see, the file is none of the archive, or one that you may also change: [Usage](usage.md#in-the-sidebar-of-files) explains it, and [Share the archive read-only](configure.md#share-the-archive-read-only) how the archive should be shared.
 
 ## Why does a link into Paperless show no preview?
 
 Its preview [shows the file](usage.md#links-to-documents-in-paperless) only to somebody who can open it. Otherwise look at these, in this order:
 
 - **The address:** the settings need the **Address of Paperless in the browser**, and the link has to begin with it, with the same `http` or `https`.
-- **The document:** search for `[P412]`, with the number in the link, under **Paperless documents**. When the search doesn't find it, neither does the preview, and your administrator sees why with **Try a search**.
+- **The document:** search for `[P412]`, with the number in the link, or for `asn:1287` for a link such as `/asn/1287`, under **Paperless documents**. When the search doesn't find it, neither does the preview, and your administrator sees why with **Try a search**.
 - **The place:** Talk and Text show previews of links, the comments of Files and Deck show none.
 - **The browser:** it keeps what it learned about a link for an hour. Someone who saw the link before the file was shared sees the preview after that, or at once in another browser.
 

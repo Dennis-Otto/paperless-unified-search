@@ -9,8 +9,12 @@ declare(strict_types=1);
 
 namespace OCA\PaperlessUnifiedSearch\AppInfo;
 
+use OCA\PaperlessUnifiedSearch\Dashboard\FifthSearchWidget;
+use OCA\PaperlessUnifiedSearch\Dashboard\FourthSearchWidget;
 use OCA\PaperlessUnifiedSearch\Dashboard\OwnSearchWidget;
 use OCA\PaperlessUnifiedSearch\Dashboard\RecentDocumentsWidget;
+use OCA\PaperlessUnifiedSearch\Dashboard\SecondSearchWidget;
+use OCA\PaperlessUnifiedSearch\Dashboard\ThirdSearchWidget;
 use OCA\PaperlessUnifiedSearch\Listener\LoadAdditionalScriptsListener;
 use OCA\PaperlessUnifiedSearch\Listener\LoadSidebarListener;
 use OCA\PaperlessUnifiedSearch\Notification\Notifier;
@@ -37,8 +41,13 @@ final class Application extends App implements IBootstrap {
 		// "New in Paperless" on the dashboard, which offers itself only once the
 		// app is set up: Nextcloud asks the widget, as it builds the dashboard.
 		$context->registerDashboardWidget(RecentDocumentsWidget::class);
-		// The search of a user on their dashboard, such as their unpaid bills.
+		// The searches of a user on their dashboard, such as their unpaid bills, each as a list:
+		// as many as DashboardSearches::MOST.
 		$context->registerDashboardWidget(OwnSearchWidget::class);
+		$context->registerDashboardWidget(SecondSearchWidget::class);
+		$context->registerDashboardWidget(ThirdSearchWidget::class);
+		$context->registerDashboardWidget(FourthSearchWidget::class);
+		$context->registerDashboardWidget(FifthSearchWidget::class);
 		// The words of the notifications about new documents, which Nextcloud asks for as a
 		// client fetches them, in the language of the user.
 		$context->registerNotifierService(Notifier::class);

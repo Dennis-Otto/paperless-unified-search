@@ -38,13 +38,13 @@ final class DocumentTabsTest extends TestCase {
 		$this->config()->saveOptions(false, '', true, null, $tab);
 		self::assertSame([], $this->tabSettings());
 
-		$chosen = $this->documentTabs($this->config())->choose(false, true, ' https://dms.example.com/ ', ' office ');
+		$chosen = $this->documentTabs($this->config())->choose(false, true, ' https://dms.example.com/ ', ' office ', true);
 		$this->config()->saveOptions(false, '', true, null, $chosen);
-		self::assertSame(['document_tab' => false, 'document_tab_complete' => true, 'paperless_public_url' => 'https://dms.example.com', 'paperless_link_group' => 'office'], $this->tabSettings());
+		self::assertSame(['document_tab' => false, 'document_tab_complete' => true, 'document_tab_notes' => true, 'paperless_public_url' => 'https://dms.example.com', 'paperless_link_group' => 'office'], $this->tabSettings());
 		self::assertEquals($chosen, $this->documentTabs($this->config())->choose(null, null, null, null));
 
-		$this->config()->saveOptions(false, '', true, null, $this->documentTabs($this->config())->choose(true, false, ' ', ''));
-		self::assertSame(['document_tab' => true, 'document_tab_complete' => false], $this->tabSettings());
+		$this->config()->saveOptions(false, '', true, null, $this->documentTabs($this->config())->choose(true, false, ' ', '', false));
+		self::assertSame(['document_tab' => true, 'document_tab_complete' => false, 'document_tab_notes' => false], $this->tabSettings());
 	}
 
 	/**
@@ -110,7 +110,33 @@ final class DocumentTabsTest extends TestCase {
 	public function testALinkToADocumentNamesItsId(string $link, ?int $documentId): void {
 		$this->settings[AppConstants::APP_ID . '.paperless_public_url'] = 'https://dms.example.com/paperless';
 
-		self::assertSame($documentId, $this->documentTabs($this->config())->documentIdIn($link));
+		$tabs = $this->documentTabs($this->config());
+		self::assertSame($documentId, $tabs->documentIdIn($link));
+		self::assertNull($tabs->archiveNumberIn($link));
+	}
+
+	/**
+	 * A link by the archive serial number, as a QR code on the paper leads to, names the number,
+	 * under the same terms.
+	 */
+	#[TestWith(['https://dms.example.com/paperless/asn/1287', 1287])]
+	#[TestWith(['https://DMS.example.com:443/paperless/asn/1287/?from=paper#top', 1287])]
+	#[TestWith(['https://dms.example.com/paperless/asn/0012', 12], 'as printed on a label')]
+	#[TestWith(['https://dms.example.com/paperless/asn/4294967295', 4294967295])]
+	#[TestWith(['https://dms.example.com/paperless/asn/4294967296', null], 'a number that no document can have')]
+	#[TestWith(['https://dms.example.com/paperless/asn/00000000012', null], 'more digits than a number has')]
+	#[TestWith(['https://dms.example.com/paperless/asn/1287/notes', null])]
+	#[TestWith(['https://dms.example.com/paperless/asn/ASN1287', null])]
+	#[TestWith(['https://dms.example.com/paperless/asn/', null])]
+	#[TestWith(['https://dms.example.com/paperless/api/asn/1287', null])]
+	#[TestWith(['https://dms.example.com/asn/1287', null], 'outside the folder of Paperless')]
+	#[TestWith(['https://dms.example.com.evil.example/paperless/asn/1287', null], 'another host that begins with it')]
+	public function testALinkByTheArchiveSerialNumberNamesIt(string $link, ?int $number): void {
+		$this->settings[AppConstants::APP_ID . '.paperless_public_url'] = 'https://dms.example.com/paperless';
+
+		$tabs = $this->documentTabs($this->config());
+		self::assertSame($number, $tabs->archiveNumberIn($link));
+		self::assertNull($tabs->documentIdIn($link));
 	}
 
 	/**
@@ -120,6 +146,7 @@ final class DocumentTabsTest extends TestCase {
 	public function testTheAddressSaysWhichLinksAreMeant(): void {
 		self::assertNull($this->documentTabs($this->config())->documentIdIn('https://dms.example.com/documents/412/details'));
 		self::assertNull($this->documentTabs($this->config())->documentIdIn(''));
+		self::assertNull($this->documentTabs($this->config())->archiveNumberIn('https://dms.example.com/asn/1287'));
 
 		$this->settings[AppConstants::APP_ID . '.paperless_public_url'] = 'https://dms.example.com';
 		$user = $this->accounts('jamie')->get('jamie');
@@ -150,7 +177,7 @@ final class DocumentTabsTest extends TestCase {
 	 */
 	private function tabSettings(): array {
 		$settings = [];
-		foreach (['document_tab', 'document_tab_complete', 'paperless_public_url', 'paperless_link_group'] as $key) {
+		foreach (['document_tab', 'document_tab_complete', 'document_tab_notes', 'paperless_public_url', 'paperless_link_group'] as $key) {
 			if (array_key_exists(AppConstants::APP_ID . '.' . $key, $this->settings)) {
 				$settings[$key] = $this->settings[AppConstants::APP_ID . '.' . $key];
 			}

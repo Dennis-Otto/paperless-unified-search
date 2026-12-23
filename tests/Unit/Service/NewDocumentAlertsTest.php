@@ -446,6 +446,34 @@ final class NewDocumentAlertsTest extends TestCase {
 	}
 
 	/**
+	 * Whoever lacks no copy, or can't get one, hides nobody after them who still waits for
+	 * one, a user with an ID like 12345 among them, and each of several documents waits.
+	 */
+	public function testEachDocumentWaitsForWhoeverStillLacksItsCopy(): void {
+		$this->tagsOfJamie();
+		$this->settings['paperless_sync.user_tags'] = "sam = Robin\ndennis = Robin\n12345 = Robin";
+		foreach (['alex', 'sam', 'dennis', '12345'] as $user) {
+			$this->wants($user, true);
+		}
+		$this->disabled = ['sam'];
+		$this->brokenFiles = ['dennis'];
+		$this->seen(100);
+		$documents = [];
+		foreach ([102, 101] as $id) {
+			$this->file("/archive/files/Payslip [P{$id}].pdf");
+			$this->file("/alex/files/Archive/Payslip [P{$id}].pdf");
+			$documents[] = ['id' => $id, 'title' => 'Payslip', 'owner' => null, 'tags' => [8]];
+		}
+		[, $tags] = $this->tagged();
+
+		$this->runJob($this->paperless($this->documents($documents), $this->documents($documents), $tags), accounts: $this->enabledAccounts('archive', 'alex', 'sam', 'dennis', '12345'));
+
+		self::assertSame([], $this->sent);
+		self::assertSame([[102, self::NOW], [101, self::NOW]], array_map(static fn (array $document): array => [$document['id'], $document['arrived'] ?? null], $this->stored()['waiting']));
+		self::assertSame([], $this->logged);
+	}
+
+	/**
 	 * A file that is gone again before its copy came is no file: the document waits for one as
 	 * before, for two days from the moment that the job first saw it.
 	 */
@@ -527,6 +555,21 @@ final class NewDocumentAlertsTest extends TestCase {
 			'the highest document so far' => [['id' => 412, 'added' => '2030-01-01T00:00:00+00:00'], []],
 			'no document' => [['title' => 'Without an ID', 'added' => '2030-01-01T00:00:00+00:00'], []],
 		];
+	}
+
+	/**
+	 * Something without an ID hides no document after it that tells of new numbers, and the ID
+	 * that the job saw last is none that Paperless skipped, although no answer lists it any more.
+	 */
+	public function testOnlyTheIdsOfDocumentsCount(): void {
+		$this->wants('jamie', true);
+		$this->seen(412);
+		$this->runJob($this->paperless($this->documents([['title' => 'Without an ID'], ['id' => 7, 'added' => '2030-01-01T00:00:00+00:00']])));
+		self::assertSame(7, $this->stored()['lastSeen']);
+
+		$this->seen(412);
+		$this->runJob($this->paperless($this->documents([['id' => 414, 'title' => 'New']])));
+		self::assertSame([413], array_column($this->stored()['missing'], 'id'));
 	}
 
 	/**
@@ -1135,6 +1178,37 @@ final class NewDocumentAlertsTest extends TestCase {
 	}
 
 	/**
+	 * @return array<string, array{list<string>}>
+	 */
+	public static function beforeTheSilence(): array {
+		return [
+			'from the start' => [[]],
+			'after a refusal' => [['400 {"query": ["Invalid"]}']],
+			'after an error' => [['500 Server Error']],
+			'after two without an answer and an error' => [['timeout', 'timeout', '500 Server Error']],
+		];
+	}
+
+	/**
+	 * Wherever Paperless falls silent, the third search in a row without an answer is the last.
+	 *
+	 * @param list<string> $before the answers to the first searches
+	 */
+	#[DataProvider('beforeTheSilence')]
+	public function testTheThirdSearchInARowWithoutAnAnswerIsTheLast(array $before): void {
+		$this->wants('jamie', false, 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h');
+		$this->seen(100);
+		$this->file('/archive/files/A [P101].pdf');
+		$timeout = new RuntimeException('Timeout');
+		$answers = array_map(fn (string $answer): IResponse|RuntimeException => $answer === 'timeout' ? $timeout : $this->answer((int)$answer, substr($answer, 4), []), $before);
+
+		$this->runJob($this->paperless($this->documents([['id' => 101, 'title' => 'A']]), ...[...$answers, $timeout, $timeout, $timeout]));
+
+		self::assertCount(1 + count($before) + NewDocumentAlerts::MOST_UNANSWERED, $this->requests);
+		self::assertSame(1, $this->stored()['failures']);
+	}
+
+	/**
 	 * Once a search got no answer, the searches of a run go on for SEARCH_SECONDS at most,
 	 * also when answers between the ones without keep the count of MOST_UNANSWERED from
 	 * filling: then the run rests, the documents wait, and the next run asks again.
@@ -1418,6 +1492,49 @@ final class NewDocumentAlertsTest extends TestCase {
 		$this->runJob($this->paperless($this->documents([['id' => 101, 'title' => 'A']])));
 
 		self::assertSame(['jamie'], array_column($this->sent, 'user'));
+	}
+
+	/**
+	 * The searches of an account that can't get a notification cost Paperless nothing, neither
+	 * the words nor the document of a search for similar ones, and stay for its return.
+	 */
+	public function testTheSearchesOfADisabledAccountAreNotAsked(): void {
+		$this->wants('sam', false, 'tax', 'like:55');
+		$this->wants('gone', false, 'insurance');
+		$this->wants('jamie', false, 'electricity');
+		$this->disabled = ['sam'];
+		$this->seen(100);
+		$this->file('/archive/files/A [P101].pdf');
+		$this->file('/jamie/files/A [P101].pdf');
+
+		$this->runJob($this->paperless($this->documents([['id' => 101, 'title' => 'A']]), $this->documents([['id' => 101]])));
+
+		self::assertSame([null, 'electricity'], array_map(static fn (array $request): ?string => $request[1]['query']['query'] ?? null, $this->requests));
+		self::assertSame(['jamie'], array_column($this->sent, 'user'));
+		self::assertSame(['tax', 'like:55'], $this->preferences['sam.' . AppConstants::APP_ID . '.' . SavedSearches::PREFERENCE]['terms']);
+	}
+
+	/**
+	 * An account that fails to answer, as one of a directory that is down, costs only its own
+	 * notification.
+	 */
+	public function testAnAccountThatFailsCostsOnlyItsOwnNotification(): void {
+		$this->wants('sam', true);
+		$this->wants('jamie', true);
+		$this->seen(100);
+		$this->file('/archive/files/A [P101].pdf');
+		$this->file('/jamie/files/A [P101].pdf');
+		$enabled = $this->enabledAccounts('archive', 'jamie');
+		$accounts = $this->createStub(IUserManager::class);
+		$accounts->method('get')->willReturnCallback(static fn (string $id): ?IUser => $id === 'sam' ? throw new RuntimeException('The directory is down.') : $enabled->get($id));
+
+		$this->runJob($this->paperless($this->documents([['id' => 101, 'title' => 'A']])), accounts: $accounts);
+
+		self::assertSame(['jamie'], array_column($this->sent, 'user'));
+		self::assertSame([['warning', 'A user got no notification about new Paperless documents ({errorType})', [
+			'app' => AppConstants::APP_ID,
+			'errorType' => RuntimeException::class,
+		]]], $this->logged);
 	}
 
 	/**

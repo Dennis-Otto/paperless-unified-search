@@ -138,7 +138,7 @@ ORDERING_FIELDS = {"added", "created", "id", "title"}
 # Paperless, it refuses a request that names none, for which Paperless sends every field,
 # the whole OCR text of every document among them, so that the end-to-end tests notice when
 # the app stops naming them.
-NO_VALUE = {"correspondent": None, "document_type": None, "tags": [], "owner": None, "archive_serial_number": None, "custom_fields": []}
+NO_VALUE = {"correspondent": None, "document_type": None, "tags": [], "owner": None, "archive_serial_number": None, "custom_fields": [], "notes": []}
 
 # The documents of the demo that scripts/screenshots.sh searches for with the term
 # "invoice", for the screenshots and the animation of the README. The OCR text of the
@@ -160,6 +160,22 @@ DEMO_DOCUMENTS = [
             {"value": "nXq81Lm0PzT4vKc7", "field": 4},
             {"value": False, "field": 5},
             {"value": [371, 356], "field": 7},
+        ],
+        "notes": [
+            {
+                "id": 1,
+                "note": "Higher than last year. Asked Northstar for the meter reading.",
+                "format": "plain",
+                "created": "2026-08-14T19:05:21.640118+02:00",
+                "user": {"id": 4, "username": "sam", "first_name": "Sam", "last_name": "Example"},
+            },
+            {
+                "id": 2,
+                "note": "Reading is right, paid by transfer.",
+                "format": "plain",
+                "created": "2026-08-29T08:12:47.310254+02:00",
+                "user": {"id": 5, "username": "alex", "first_name": "Alex", "last_name": "Example"},
+            },
         ],
         "content": "Invoice E-2026-0812 for the electricity of August 2026. " * 200,
         "__search_hit__": {"highlights": "<b>Invoice</b> E-2026-0812. Total due 84.30 EUR by September 2."},
@@ -262,7 +278,23 @@ MOBILE_DOCUMENTS = [
             {"value": 12.5, "field": 9},
         ],
         "content": "Synthetic OCR mobiletest result. " * 1000,
-        "notes": [],
+        # What only the tab shows as well, once the administrators choose the notes.
+        "notes": [
+            {
+                "id": 11,
+                "note": "Synthetic first note",
+                "format": "plain",
+                "created": "2026-08-28T09:00:00.000000+02:00",
+                "user": {"id": 1, "username": "admin", "first_name": "", "last_name": ""},
+            },
+            {
+                "id": 12,
+                "note": "Synthetic second note,\nof two lines",
+                "format": "plain",
+                "created": "2026-09-01T09:00:00.000000+02:00",
+                "user": {"id": 4, "username": "e2e-writer", "first_name": "Synthetic", "last_name": "Writer"},
+            },
+        ],
         "__search_hit__": {
             "highlights": "Synthetic OCR <b>mobiletest</b> result for O&#x27;Brien &amp; &quot;Sons&quot; &lt;GmbH&gt;",
             "note_highlights": None,
@@ -384,7 +416,7 @@ def documents_of(term):
     if term.startswith("tag:"):
         # The one field of the syntax of Paperless that the mock knows: a tag by its name, as
         # for the unpaid bills of a user's own search on the dashboard.
-        wanted = {tag for tag, name in LISTS[TAGS_PATH].items() if name.lower() == term.removeprefix("tag:")}
+        wanted = {tag for tag, name in LISTS[TAGS_PATH].items() if name.lower() == term.removeprefix("tag:").strip('"')}
         return [document for document in ARCHIVE if wanted & set(document.get("tags", ()))]
     return [document for document in ARCHIVE if term in document.get("finds", ())]
 
@@ -600,6 +632,10 @@ class Handler(BaseHTTPRequestHandler):
         if "id__in" in parameters:
             wanted = {int(value) for value in parameters["id__in"][0].split(",") if value.isdigit()}
             results = [document for document in results if document["id"] in wanted]
+
+        # And to the one with an archive serial number, as for a link such as /asn/1287.
+        if "archive_serial_number" in parameters:
+            results = [document for document in results if str(document.get("archive_serial_number")) == parameters["archive_serial_number"][0]]
 
         # And to the documents with at least one of these tags, by their IDs, as for a user
         # whom Paperless Sync lets see only those.

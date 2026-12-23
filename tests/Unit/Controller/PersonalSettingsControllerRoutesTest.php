@@ -69,8 +69,8 @@ final class PersonalSettingsControllerRoutesTest extends TestCase {
 		self::assertCount(1, $method->getAttributes(NoAdminRequired::class));
 	}
 
-	public function testTheRouteOfTheDashboardStoresTheSearchOfTheSignedInUser(): void {
-		$method = new ReflectionMethod(PersonalSettingsController::class, 'saveDashboardSearch');
+	public function testTheRouteOfTheDashboardStoresTheSearchesOfTheSignedInUser(): void {
+		$method = new ReflectionMethod(PersonalSettingsController::class, 'saveDashboardSearches');
 		$attributes = $method->getAttributes(FrontpageRoute::class);
 
 		self::assertCount(1, $attributes);
@@ -114,7 +114,7 @@ final class PersonalSettingsControllerRoutesTest extends TestCase {
 	 */
 	public static function controllers(): array {
 		return [
-			'the personal settings' => [PersonalSettingsController::class, ['save', 'saveAlerts', 'saveDashboardSearch']],
+			'the personal settings' => [PersonalSettingsController::class, ['save', 'saveAlerts', 'saveDashboardSearches']],
 			'the state of the search' => [SearchStateController::class, ['show']],
 			'the document of a file' => [FileDocumentController::class, ['show']],
 		];

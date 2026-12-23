@@ -64,6 +64,7 @@ PUBLIC_URL = "https://paperless.example.com"
 SEARCH_PROVIDER = "paperless_unified_search_documents"
 DASHBOARD_WIDGET = "paperless_unified_search-recent"
 SEARCH_WIDGET = "paperless_unified_search-search"
+SECOND_WIDGET = "paperless_unified_search-search-2"
 
 DOCUMENTS = Path(__file__).resolve().parent / "contract" / "documents"
 # The title and the date of each synthetic document, by its file.
@@ -170,6 +171,9 @@ TAB_SHOWS = [
     {"name": "Contract department", "kind": "text", "value": "Household"},
     {"name": "Contract portal", "kind": "link", "value": "https://portal.example.com/contract"},
 ]
+
+# The notes that the superuser writes on the letter, in this order.
+LETTER_NOTES = ["Asked the landlord\nabout the key.", "The key is with Alex."]
 
 # The fields of a document that a result of the app shows.
 SHOWN = {"id", "title", "created", "__search_hit__"}
@@ -826,6 +830,17 @@ def check_nextcloud(paperless, line, ids, version, api_version, shown, viewer, r
     expected = [title for title, date in sorted(SEED.values(), key=lambda seed: seed[1], reverse=True) if title in ("Contract insurance", "Contract invoice")]
     expect(titles == expected, f"The search {TERM!r} on the dashboard shows {titles!r}, not {expected!r}.")
     report.passed("A user's own search on Nextcloud's dashboard", f"{code(' / '.join(titles))}, the first {code(items[0]['subtitle'])}")
+    answer = nextcloud(
+        "/apps/paperless_unified_search/personal/dashboard",
+        method="POST",
+        headers={"Content-Type": "application/json"},
+        data=json.dumps({"searches": [{"term": TERM, "title": "Invoices"}, {"term": "insurance", "title": ""}]}).encode(),
+    )
+    expect(answer.status == 200 and answer.json("The searches of the dashboard").get("checked") is True, f"The personal settings didn't save two searches (HTTP {answer.status}): {answer.body[:300]!r}")
+    answer = nextcloud(f"/ocs/v2.php/apps/dashboard/api/v2/widget-items?{urlencode([('widgets[]', SEARCH_WIDGET), ('widgets[]', SECOND_WIDGET)])}")
+    lists = {widget: [item["title"] for item in list_of["items"]] for widget, list_of in answer.json("Nextcloud's dashboard")["ocs"]["data"].items()}
+    expect(lists == {SEARCH_WIDGET: expected, SECOND_WIDGET: ["Contract insurance"]}, f"The two searches of a user show {lists!r} on the dashboard.")
+    report.passed("Two searches of a user on Nextcloud's dashboard", f"{code('insurance')} as a list of its own: {code(' / '.join(lists[SECOND_WIDGET]))}")
     titles = [entry.get("title") for entry in search_nextcloud(f"[P{invoice}]")]
     expect(titles == ["Contract invoice"], f"Nextcloud's search for [P{invoice}] shows {titles}, not the document of the marker alone.")
     expect(search_nextcloud(f"[P{UNKNOWN_ID}]") == [], f"Nextcloud's search finds a document for the marker [P{UNKNOWN_ID}].")
@@ -1214,7 +1229,11 @@ def share_with_reader(*titles):
 def preview_of(document, user):
     """What Nextcloud shows a user of a link to a document in Paperless that somebody pasted, with
     the address of the page of the document in the web interface."""
-    link = f"{PUBLIC_URL}/documents/{document}/details"
+    return preview_at(f"{PUBLIC_URL}/documents/{document}/details", user)
+
+
+def preview_at(link, user):
+    """The same for any address in Paperless."""
     answer = nextcloud(f"/ocs/v2.php/references/resolve?{urlencode({'reference': link})}", user=user)
     expect(answer.status == 200, f"Nextcloud resolved the link {link} with HTTP {answer.status}: {answer.body[:300]!r}")
     preview = answer.json("The preview of a link")["ocs"]["data"]["references"][link]["openGraphObject"]
@@ -1222,7 +1241,7 @@ def preview_of(document, user):
     return None if preview == {"id": link, "name": link, "description": None, "thumb": None, "link": link} else preview
 
 
-def check_links(ids, viewer, report):
+def check_links(paperless, ids, viewer, report):
     """A link to a document in Paperless that somebody pasted: with the address of the settings, it
     shows its file to each user who can open it, with the title, the date and the type that the
     result of the search has, and to everybody else the link alone, the same for a document of
@@ -1243,9 +1262,20 @@ def check_links(ids, viewer, report):
         for document in (invoice, UNKNOWN_ID):
             preview = preview_of(document, NEXTCLOUD_READER)
             expect(preview is None, f"The link to the document {document} shows {preview!r} to {NEXTCLOUD_READER[0]}, who can open no file of it.")
+        # By the archive serial number that check_syntax() gave the letter, the same for each user;
+        # one that no document has shows nothing, to the archive account either.
+        for user in (NEXTCLOUD_USER, NEXTCLOUD_READER):
+            by_id, by_number = preview_of(letter, user), preview_at(f"{PUBLIC_URL}/asn/{SYNTAX_ASN}", user)
+            expect(by_number == {**by_id, "id": f"{PUBLIC_URL}/asn/{SYNTAX_ASN}"}, f"The link to the archive serial number {SYNTAX_ASN} shows {by_number!r} to {user[0]}, not what the one to its document does: {by_id!r}")
+        preview = preview_at(f"{PUBLIC_URL}/asn/{parity.UNKNOWN_NUMBER}", NEXTCLOUD_USER)
+        expect(preview is None, f"The link to an archive serial number that no document has shows {preview!r}.")
+        numbered = paperless.send(f"/api/documents/{invoice}/", {"archive_serial_number": SYNTAX_ASN + 1}, method="PATCH")
+        expect(numbered.status == 200, f"Paperless didn't take an archive serial number for the invoice (HTTP {numbered.status}): {numbered.body[:300]!r}")
+        preview = preview_at(f"{PUBLIC_URL}/asn/{SYNTAX_ASN + 1}", NEXTCLOUD_READER)
+        expect(preview is None, f"The link to the archive serial number of the invoice shows {preview!r} to {NEXTCLOUD_READER[0]}, who can open no file of it.")
     finally:
         save_settings(viewer, publicUrl="")
-    report.passed("A link to a document that somebody pasted", f"{code(facts)} and the file for whoever can open it, and the link alone for anybody else, whether Paperless has the document or not")
+    report.passed("A link to a document that somebody pasted", f"{code(facts)} and the file for whoever can open it, and the link alone for anybody else, whether Paperless has the document or not; the same by the archive serial number, {code(f'/asn/{SYNTAX_ASN}')}")
 
 
 def check_document_tab(paperless, ids, viewer_id, viewer, report):
@@ -1309,6 +1339,46 @@ def check_document_tab(paperless, ids, viewer_id, viewer, report):
     finally:
         paperless.send(f"/api/users/{viewer_id}/", {"user_permissions": VIEWER_PERMISSIONS}, method="PATCH")
         save_settings(viewer, documentTabComplete="0")
+
+
+def check_tab_notes(paperless, ids, viewer_id, viewer, report, version):
+    """The notes of the letter in the tab, once the administrators choose them: the newest first,
+    for each user who can open the file, with nothing else that the result of the search lacks.
+    Their authors come with them once the account may view users, which Paperless-ngx before 3.6
+    doesn't ask for; and from the release on that keeps the words of the notes of a search from
+    an account without View for notes, it gets no notes here either."""
+    letter = ids["Contract letter"]
+    path = f"/api/documents/{letter}/notes/"
+    written = [note.get("note") for note in paperless.get(path).json("The notes of the letter")]
+    for note in LETTER_NOTES:
+        if note not in written:
+            added = paperless.send(path, {"note": note})
+            expect(added.status == 200, f"Paperless didn't add the note to the letter (HTTP {added.status}): {added.body[:300]!r}")
+    try:
+        save_settings(viewer)
+        expect("notes" not in tab_of(letter)[1], "The tab shows the notes that no administrator chose.")
+        saved = save_settings(viewer, documentTabNotes="1")
+        expect(saved.get("documentTabNotes") is True, f"The settings didn't store the choice of the notes: {saved!r}")
+        for user in (NEXTCLOUD_USER, NEXTCLOUD_READER):
+            shown = tab_of(letter, user)[1]
+            notes = shown["notes"]
+            expect(
+                [note["text"] for note in notes] == LETTER_NOTES[::-1] and all(note["created"] for note in notes) and {note["author"] for note in notes} <= {"", PAPERLESS_USER[0]},
+                f"The tab shows {user[0]} the notes {notes!r}, not {LETTER_NOTES!r} with the newest first.",
+            )
+            expect("fields" not in shown, f"The tab shows more than the notes: {shown!r}")
+        granted = paperless.send(f"/api/users/{viewer_id}/", {"user_permissions": [*VIEWER_PERMISSIONS, "view_user"]}, method="PATCH")
+        expect(granted.status == 200, f"Paperless didn't let the viewer view users (HTTP {granted.status}): {granted.body[:300]!r}")
+        named = tab_of(letter)[1]["notes"]
+        expect([note["author"] for note in named] == [PAPERLESS_USER[0]] * len(LETTER_NOTES), f"The tab doesn't name who wrote the notes to an account that may view users: {named!r}")
+        taken = paperless.send(f"/api/users/{viewer_id}/", {"user_permissions": WITHOUT_NOTES}, method="PATCH")
+        expect(taken.status == 200, f"Paperless didn't take View for notes from the viewer (HTTP {taken.status}): {taken.body[:300]!r}")
+        without = tab_of(letter)[1]["notes"]
+        expect(len(without) == (len(LETTER_NOTES) if release(version) < NOTE_WORDS_NEED_VIEW else 0), f"An account without View for notes gets {without!r}.")
+    finally:
+        paperless.send(f"/api/users/{viewer_id}/", {"user_permissions": VIEWER_PERMISSIONS}, method="PATCH")
+        save_settings(viewer, documentTabNotes="0")
+    report.passed("The notes of a document in the tab", f"{code(json.dumps(named[0]))}, the newest first, for each user who can open the file, {'with' if notes[0]['author'] else 'without'} the author while the account may not view users; {len(without)} of {len(notes)} for an account without View for notes")
 
 
 def check_search_account(paperless, report):
@@ -1449,6 +1519,7 @@ def check_parity(paperless, ids, line, viewer, stranger, report):
         tag=paperless.named("tags", TAG_NAME),
         detailed=ids["Contract letter"],
         custom_field=paperless.named("custom_fields", SYNTAX_FIELD, data_type="string"),
+        number=SYNTAX_ASN,
         username=PAPERLESS_USER[0],
     )
     comparison = parity.compare(line, archive, parity.MOCK, paperless.accept, paperless.asked)
@@ -1488,7 +1559,8 @@ def main():
         check_syntax(paperless, ids, line, report)
         share_with_reader(*(f"{title} [P{ids[title]}].txt" for title in ("Contract letter", "Contract insurance")))
         check_document_tab(paperless, ids, viewer_id, viewer, report)
-        check_links(ids, viewer, report)
+        check_tab_notes(paperless, ids, viewer_id, viewer, report, version)
+        check_links(paperless, ids, viewer, report)
         check_parity(paperless, ids, line, viewer, stranger, report)
         check_search_account(paperless, report)
         # Last: Paperless-ngx 2 indexes a document that changes its owner in a task of its

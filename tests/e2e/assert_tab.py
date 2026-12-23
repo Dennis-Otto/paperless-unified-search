@@ -15,7 +15,7 @@ python assert_tab.py as-search 'Mobile viewer test' <answers
 
 python assert_tab.py complete '{"link": ""}' '{"Page test 624": 57}' <answer
     Everything that the mock knows of document 123, once the administrators let the tab show
-    it, with these values changed, and with the links to these other documents, by their titles
+    it, with these values changed or added, such as the notes, and with the links to these other documents, by their titles
     the IDs of their files: the user can open no file of any other that document 123 links.
 """
 

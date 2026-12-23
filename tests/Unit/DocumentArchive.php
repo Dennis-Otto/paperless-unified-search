@@ -47,6 +47,10 @@ trait DocumentArchive {
 		'content' => 'The whole text of the document.',
 		'archive_serial_number' => 1287,
 		'custom_fields' => [['value' => 'EUR84.30', 'field' => 6], ['value' => null, 'field' => 7]],
+		'notes' => [
+			['id' => 1, 'note' => 'Ask about the meter.', 'created' => '2026-08-14T09:00:00.120000+02:00', 'user' => ['id' => 5, 'username' => 'sam', 'first_name' => 'Sam', 'last_name' => 'Example']],
+			['id' => 2, 'note' => "Paid,\nby transfer.", 'created' => '2026-09-02T18:30:00+02:00', 'user' => ['id' => 6, 'username' => 'jamie', 'first_name' => '', 'last_name' => '']],
+		],
 	];
 
 	/** What Paperless names beside its documents, by the list and the ID. */
@@ -148,11 +152,12 @@ trait DocumentArchive {
 			}
 
 			$query = $options['query'];
+			$number = $query['archive_serial_number'] ?? null;
 			$ids = isset($query['id__in']) ? array_map('intval', explode(',', $query['id__in'])) : null;
 			$fields = $list === 'documents' ? array_flip(explode(',', $query['fields'])) : null;
 			$found = [];
 			foreach ($list === 'documents' ? array_column($this->archive, null, 'id') : self::LISTS[$list] as $id => $object) {
-				if ($ids === null || in_array($id, $ids, true)) {
+				if (($ids === null || in_array($id, $ids, true)) && ($number === null || ($object['archive_serial_number'] ?? null) === $number)) {
 					$found[] = $fields === null ? ['id' => $id] + $object : array_intersect_key($object, $fields);
 				}
 			}

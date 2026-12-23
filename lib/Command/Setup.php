@@ -87,14 +87,16 @@ final class Setup extends Command {
 				While a connection is stored, a failed test of the connection still saves the
 				options that don't depend on Paperless, --archive-account, --always-search,
 				--personal-always-search, --new-document-alerts, --document-tab,
-				--document-tab-complete, --public-url and --link-group, and keeps the stored
-				URL, token and --allow-local, so that they can be changed while Paperless is
-				down. With --create-account, nothing is saved then.
+				--document-tab-complete, --document-tab-notes, --public-url and --link-group,
+				and keeps the stored URL, token and --allow-local, so that they can be changed
+				while Paperless is down. With --create-account, nothing is saved then.
 
 				--document-tab-complete shows everybody who can open a file also every tag, the
 				archive serial number and the custom fields of its document, which the search
 				doesn't show. The custom fields need the permission View for Custom Fields in
 				Paperless, which --create-account gives the new user while this is on.
+				--document-tab-notes shows them its notes as well, each with its date, and with
+				its author where the account of the token may view users in Paperless.
 
 				Exits with 0 once the settings are saved, with 1 when Paperless doesn't answer
 				or a setting is wrong, and with 2 for a wrong call, such as a missing --url or
@@ -109,6 +111,7 @@ final class Setup extends Command {
 			->addOption('new-document-alerts', null, InputOption::VALUE_NEGATABLE, 'Let users ask for a notification about new documents in their personal settings, or not')
 			->addOption('document-tab', null, InputOption::VALUE_NEGATABLE, 'Show the document of a file in a tab of the sidebar of Files, or not')
 			->addOption('document-tab-complete', null, InputOption::VALUE_NEGATABLE, 'Show everybody who can open the file also the tags, the archive serial number and the custom fields there, or not')
+			->addOption('document-tab-notes', null, InputOption::VALUE_NEGATABLE, 'Show everybody who can open the file also the notes of the document there, or not')
 			->addOption('public-url', null, InputOption::VALUE_REQUIRED, 'The address of Paperless in the browser, for a link in the tab and for the previews of links to documents in Paperless; empty for neither')
 			->addOption('link-group', null, InputOption::VALUE_REQUIRED, 'The ID of the group whose members get the link to Paperless; empty for every user')
 			->addOption('allow-local', null, InputOption::VALUE_NEGATABLE, 'Allow this Paperless, and only this one, at an address of the local network, or not')
@@ -160,6 +163,7 @@ final class Setup extends Command {
 				self::switchOf($input, 'document-tab-complete', $stored->complete),
 				self::textOf($input, 'public-url'),
 				self::textOf($input, 'link-group'),
+				self::switchOf($input, 'document-tab-notes', $stored->notes),
 			);
 			$save = function (#[SensitiveParameter] string $tokenToSave) use ($normalizedUrl, $alwaysSearch, $owner, $allowLocal, $personalAlwaysSearch, $newDocumentAlerts, $tab): PublicConfig {
 				$status = $this->paperlessApi->probe($normalizedUrl, $tokenToSave, $allowLocal);
@@ -312,7 +316,9 @@ final class Setup extends Command {
 		$tab = $config->documentTab;
 		$output->writeln('The sidebar of Files shows the document of a file: ' . match (true) {
 			!$tab->shown => 'no',
+			$tab->complete && $tab->notes => 'yes, with its tags, its archive serial number, its custom fields and its notes',
 			$tab->complete => 'yes, with its tags, its archive serial number and its custom fields',
+			$tab->notes => 'yes, as the search does, with its notes',
 			default => 'yes, as the search does',
 		});
 		$output->writeln('It links to Paperless: ' . OutputFormatter::escape(match (true) {

@@ -121,9 +121,9 @@ Sign in to Paperless as the account, open **My Profile** in the menu of the acco
 | **View** for **Correspondent** | Shows the correspondent of each result and of each document on the dashboard, when the account may view that correspondent | No correspondent in the results and on the dashboard, and the settings warn |
 | **View** for **DocumentType** | Shows the type of each result and of each document on the dashboard, when the account may view that type | No type in the results and on the dashboard, and the settings warn |
 | **View** for **Tag** | Shows up to two tags of each result and of each document on the dashboard, of those that the account may view, never the tag of the inbox | No tags in the results and on the dashboard, and the settings warn |
-| **View** for **User** | Tells whose files stand for a document while Paperless Sync gives each user the documents that they own ([decision 0013](decisions/0013-trust-the-files-of-each-owner.md)) | The search shows only the files of the archive account, and the settings warn while Paperless Sync gives each owner an archive |
+| **View** for **User** | Tells whose files stand for a document while Paperless Sync gives each user the documents that they own ([decision 0013](decisions/0013-trust-the-files-of-each-owner.md)); names who wrote the notes in the tab | The search shows only the files of the archive account, and the settings warn while Paperless Sync gives each owner an archive; notes without their authors |
 | **View** for **UISettings** | Lets the test of the connection ask Paperless what the account may do, for the warnings about the token | No warnings at all, and `occ paperless_unified_search:check` says that Paperless doesn't tell |
-| **View** for **Note** | Shows the words of a note for a result that only its note matched, such as for `notes:transfer`: Paperless-ngx 3.6.2 and newer send them only with it | From Paperless-ngx 3.6.2 on, such a result shows without the words of its note, and the settings warn |
+| **View** for **Note** | Shows the words of a note for a result that only its note matched, such as for `notes:transfer`: Paperless-ngx 3.6.2 and newer send them only with it. The notes in [the tab](#the-tab-in-the-sidebar-of-files), once you let it show them | From Paperless-ngx 3.6.2 on, such a result shows without the words of its note, the tab shows no notes, and the settings warn |
 | **View** for **CustomField** | Names the custom fields of a document in [the tab in the sidebar of Files](#the-tab-in-the-sidebar-of-files), once you let the tab show everything; the search itself needs it for nothing | No custom fields in the tab, and the settings warn while the tab shows everything |
 | **Add**, **Change** or **Delete** | Nothing: the search only reads | Nothing is missing. The settings warn about each for documents, and about adding or changing users and changing groups, with which an account can give itself the others |
 
@@ -155,27 +155,39 @@ The settings can create the Paperless account of steps 1 and 2 themselves: below
 
 When the test fails, the page marks the field to correct, with the message below it, and leads you there. At an address of the local network, **Allow it and test again** selects the switch of step 5 and tests once more. What you change while the test runs stays in its field, and the page says that the next save has yet to store it.
 
-**At a glance.** The top of the page says how the search stands, each time you open it and after each change: whether Paperless answers now, which version it is and how many documents the account of the token may view; with whom the archive account shares its files, and whether a share hides documents; and whether searches work. Each line leads to the part of the page about it.
+### At a glance
 
-**The stored token.** Leave the token blank to keep the stored one. It goes only to the Paperless server it was saved for: when the URL names another scheme, host or port, the settings ask for the token again; another path on the same server keeps it. When Nextcloud can no longer decrypt the stored token, as after a move or a restore with another `secret` in `config.php`, the settings ask for it again too, and until then the search shows no Paperless documents.
+The top of the page says how the search stands, each time you open it and after each change: whether Paperless answers now, which version it is and how many documents the account of the token may view; with whom the archive account shares its files, and whether a share hides documents; and whether searches work. Each line leads to the part of the page about it.
 
-**What its account may do.** The test of the connection also asks Paperless what the account of the token may do. A warning never stops the save; the settings, `occ paperless_unified_search:check` and the overview of the administration settings show it until the next test:
+### The stored token
+
+Leave the token blank to keep the stored one. It goes only to the Paperless server it was saved for: when the URL names another scheme, host or port, the settings ask for the token again; another path on the same server keeps it. When Nextcloud can no longer decrypt the stored token, as after a move or a restore with another `secret` in `config.php`, the settings ask for it again too, and until then the search shows no Paperless documents.
+
+### What the account of the token may do
+
+The test of the connection also asks Paperless what the account of the token may do. A warning never stops the save; the settings, `occ paperless_unified_search:check` and the overview of the administration settings show it until the next test:
 
 - when the account is a superuser or an admin of Paperless, or may add, change or delete documents, since whoever gets hold of such a token may do the same;
 - when it may not view correspondents, document types, tags or notes, or those of the newest documents that another user owns, which the results then lack, and custom fields while the tab in the sidebar of Files shows them.
 
 Paperless says this only to an account that may view its UI settings; for any other, the settings warn about nothing. [Troubleshooting](troubleshooting.md#warnings-about-the-api-token) says what to do about each warning.
 
-**Who finds what.** The settings hold for every user, and the shares of the archive account decide who finds which document: share the archive read-only with the users who may see its documents. Below the archive account, the settings say with whom it shares its files, such as *Shared read-only: 1 user, 2 groups.*, and warn about each share that allows changes: its recipients don't find the documents in it until it is read-only. Without an archive account, the search shows no Paperless documents.
+### Who finds what
 
-**When documents are missing,** the end of the settings helps, also where the hoster keeps the log of Nextcloud from administrators:
+The settings hold for every user, and the shares of the archive account decide who finds which document: share the archive read-only with the users who may see its documents. Below the archive account, the settings say with whom it shares its files, such as *Shared read-only: 1 user, 2 groups.*, and warn about each share that allows changes: its recipients don't find the documents in it until it is read-only. Without an archive account, the search shows no Paperless documents.
+
+### When documents are missing
+
+The end of the settings helps, also where the hoster keeps the log of Nextcloud from administrators:
 
 - **Search problems** counts the failed searches and lists the latest 20 problems, each with its time, its step, its error and what to do. The users see no error: a search that fails shows them no Paperless documents. [Troubleshooting](troubleshooting.md#search-problems) explains each line.
 - **Try a search** says why a user doesn't see a document. Enter a term and the user, by the ID that the field suggests for a name, and it lists the first 20 documents that Paperless ranks for the term, with their titles and tags alone, and for each whether it shows to that user, or why not, such as *Not shared with jamie*, with what to do about it below the list. To ask about one document alone, enter the marker of its file instead of a term, such as `[P412]`. [`occ paperless_unified_search:search --explain`](reference.md#explain-a-hidden-document) answers the same on the command line.
 
 After a request that gets no answer at all, the searches of the next 30 seconds show no Paperless documents without asking Paperless, so that one that is down doesn't slow down all of Nextcloud. A test of the connection that Paperless answers ends that at once.
 
-**When Paperless is asked.** By default, Nextcloud's search in the browser asks Paperless only after the user enables **Search connected services**, and the smart picker only after the user picks **Paperless documents** in it. With **Always include Paperless in global search**, every search term of every user goes to Paperless, and the switch no longer controls it; reload Nextcloud after a change. While **Let users include Paperless in all their searches** is on, each user can choose the same for their own searches ([Usage](usage.md#always-search-your-paperless-documents)).
+### When Paperless is asked
+
+By default, Nextcloud's search in the browser asks Paperless only after the user enables **Search connected services**, and the smart picker only after the user picks **Paperless documents** in it. With **Always include Paperless in global search**, every search term of every user goes to Paperless, and the switch no longer controls it; reload Nextcloud after a change. While **Let users include Paperless in all their searches** is on, each user can choose the same for their own searches ([Usage](usage.md#always-search-your-paperless-documents)).
 
 ### The tab in the sidebar of Files
 
@@ -184,10 +196,11 @@ In the details of a file in Files, the tab **Paperless** shows what Paperless kn
 - **Show the tab Paperless in the sidebar of Files,** on at first: the title, the date, the correspondent and the type of the document, which a result of the search shows the same person anyway, and the way to similar documents. Turned off, nobody has the tab.
 - **Also show the tags, the archive serial number and the custom fields there,** off at first: everybody who can open the file then reads them, also someone with whom only this one file is shared. Think of a tag such as *Cancel*, or of a custom field with a note of yours, before you turn it on. The tag of the inbox stays out. A custom field that links other documents shows each person only those whose files they can open, and says nothing about the others.
 - **The custom fields need a permission more:** **View** for **CustomField**, for the account of the API token in Paperless. Without it, the tab shows the rest, and the settings warn below the token. A search account that you [create with one click](#with-one-click) while this is selected gets it.
+- **Also show the notes of the document there,** off at first and a choice of its own: everybody who can open the file then reads every note with its date. In Paperless, people write notes for each other, not for everybody with whom a file is shared, so ask them first. It needs **View** for **Note**, which the account of the search has already. The tab also names who wrote each note, where Paperless names them to that account: Paperless-ngx 3.6 does so only with **View** for **User**. The preview of a link never shows notes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/files-sidebar-everything-dark.png">
-  <img alt="The sidebar of Files for the electricity invoice with the tab Paperless open: the title, the date, the correspondent and the type, the tags unpaid in red and tax 2026 in blue, the archive serial number 1287, the custom fields Amount, Due date, Reference, Department, Paid and Related documents, with links to the internet invoice and the property tax notice, and the buttons Find similar documents and Open in Paperless" src="images/files-sidebar-everything.png" width="360">
+  <img alt="The sidebar of Files for the electricity invoice with the tab Paperless open: the title, the date, the correspondent and the type, the tags unpaid in red and tax 2026 in blue, the archive serial number 1287, the custom fields Amount, Due date, Reference, Department, Paid and Related documents, with links to the internet invoice and the property tax notice, two notes with their authors and dates, and the buttons Find similar documents and Open in Paperless" src="images/files-sidebar-everything.png" width="360">
 </picture>
 
 The link **Open in Paperless** comes with the address of Paperless, which the next part of the settings asks for.
@@ -196,7 +209,7 @@ The link **Open in Paperless** comes with the address of Paperless, which the ne
 
 The part *Links to documents in Paperless* of the settings names the address at which the browsers of your users reach Paperless. It may be another one than that at which Nextcloud reaches it. Nothing in Paperless changes, and no permission is needed for it.
 
-- **Address of Paperless in the browser,** empty at first, such as `https://paperless.example.com`. With it, the tab in the sidebar of Files has the link **Open in Paperless**, and links to documents in Paperless show their files:
+- **Address of Paperless in the browser,** empty at first, such as `https://paperless.example.com`. With it, the tab in the sidebar of Files has the link **Open in Paperless**, and links to documents in Paperless show their files, those by an archive serial number such as `https://paperless.example.com/asn/1287` as well:
 - **The preview of a link to a document in Paperless,** such as in a conversation of Talk or a note, [shows the file of the document](usage.md#links-to-documents-in-paperless) to everybody who can open it, with the title, the date, the correspondent and the type, as a result of the search does. Everybody else sees the link as before and doesn't learn whether Paperless has the document. This also works while the tab is off.
 - **Group that gets the link in the tab:** the ID of a group whose members have an account in Paperless; anyone else would only reach its login page. Blank, every user gets the link. Paperless decides, as always, what it shows whom. The previews of pasted links don't depend on it, as they need no account in Paperless.
 

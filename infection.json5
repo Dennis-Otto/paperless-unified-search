@@ -71,6 +71,15 @@
         "\\$response = \\$this->paperlessApi->searchDocuments\\(\\$term, 1, .*\\);",
         // The client asks Paperless for at least one document, so 0 asks for one as well.
         "\\$id = \\$this->paperlessApi->findNewestDocuments\\(1, null\\)\\[0\\]\\['id'\\] \\?\\? null;",
+        // A document that waits for no copy arrived so long ago that a second more or less says
+        // the same: decades, against an hour.
+        "\\$files = array_filter\\(\\$files, static fn \\(int \\$id\\): bool => \\$now - \\(\\$progress->waiting\\[\\$id\\]\\['arrived'\\] \\?\\? 0\\) >= self::LONGEST_COPY_WAIT, ARRAY_FILTER_USE_KEY\\);",
+        // The highest of the documents counts only once one of them has an ID, at least 1.
+        "\\$highest = 0;",
+        // Paperless lists the highest ID, or nothing above the one seen last: it is never missing.
+        "for \\(\\$id = \\$highest - 1; \\$id > \\$lowest && count\\(\\$missing\\) < self::BATCH; \\$id--\\) \\{",
+        // No document of Paperless has the ID -1 either, and the app asks only for those above 0.
+        "return \\$similarTo === null \\? null : \\(PaperlessApiService::documentIdOf\\(\\$similarTo\\) \\?\\? 0\\);",
         // A pause of -1 milliseconds waits as long as one of 0: only a pause above 0 becomes
         // the delay of the request.
         "\\$pause = 0;",
@@ -88,12 +97,16 @@
     },
     "IncrementInteger": {
       "ignoreSourceCodeByRegex": [
+        // As for DecrementInteger: decades against an hour.
+        "\\$files = array_filter\\(\\$files, static fn \\(int \\$id\\): bool => \\$now - \\(\\$progress->waiting\\[\\$id\\]\\['arrived'\\] \\?\\? 0\\) >= self::LONGEST_COPY_WAIT, ARRAY_FILTER_USE_KEY\\);",
         // Every search sends its page, so the default for a missing one never counts.
         "\\$page = \\$query\\['page'\\] \\?\\? 1;"
       ]
     },
     "LessThan": {
       "ignoreSourceCodeByRegex": [
+        // The list is cut to BATCH at the end, so one more in it changes nothing.
+        "for \\(\\$id = \\$highest - 1; \\$id > \\$lowest && count\\(\\$missing\\) < self::BATCH; \\$id--\\) \\{",
         // Two nodes of the same path are the same file.
         "return \\$first === null \\|\\| strcmp\\(\\$candidate\\[0\\], \\$first\\[0\\]\\) < 0 \\? \\$candidate : \\$first;"
       ]
