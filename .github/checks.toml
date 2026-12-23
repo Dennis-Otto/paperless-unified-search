@@ -7,7 +7,8 @@
 # [check."NAME"] explains a check by the name that GitHub shows, where a * stands for
 # any text, as in check (*); [step."NAME"] a step of scripts/check.sh by the name that
 # it prints. Each has a title (a step is its own), problem, why and fix, which may wrap
-# over several lines, and may have commands, one per line, in which {repo} stands for
+# over several lines, with an empty line between two paragraphs and a list of lines that
+# start with "- ", and may have commands, one per line, in which {repo} stands for
 # the repository as OWNER/NAME and {base} for the branch that the pull request goes
 # into, and docs, a link or a file of the repository with its anchor.
 #
@@ -198,61 +199,42 @@ commits them onto a branch of this repository."""
 
 [check.docs]
 title = "The website"
-problem = """The website doesn't build strictly, or a check of the built website failed.
-The build fails when a link or an anchor leads nowhere, a page is missing from the
-navigation of `mkdocs.yml`, MkDocs warns about a page, or a page shows a picture
-from `main` of the repository that git doesn't track. After the build, lychee
-checks every link and anchor of the built pages, also those written in HTML, such as
-`<a href="…">` in a card, and the links of `llms.txt`, the map of the website for AI
-assistants, and `blueprint.py site-check` what the hooks of the website promise, such
-as a sitemap in every folder of pages, the 404 page in the default language and that
-map, that no page loads more than 1,200 KB at once, as it names a page that
-does with what it loads the most, that every page shows each picture of its
-Markdown, the parts of the README included, with no empty paragraph where a plugin
-took one out, and that the page of the automation shows each workflow in a fold and
-the search finds its text; `scripts/check-site.sh` adds the checks of the project. axe-core opens
-the pages that differ from `main` in Chrome, and every page when a stylesheet, a script
-or `mkdocs.yml` differs, in both schemes, at the width of a desktop and of a phone, and
-names each serious or critical violation of WCAG 2.2 A or AA, also a page that scrolls
-sideways on a phone with the widest element that overflows, and a page that leads to
-another address as it shows before it leaves, that `.github/a11y-accepted.toml`
-doesn't accept, at the Markdown of its page, or at
-`mkdocs.yml` for a page without one. When the log names a font or a script that Material
-couldn't download, its server had a hiccup: that usually passes when the job runs again,
-and a build that finds them in the cache of the week, which a push to `main` saves,
-downloads nothing. When the annotation *GitHub fails* says that lychee can't be
-downloaded, GitHub's API failed for minutes, not your change: run the check again once
-[githubstatus.com](https://www.githubstatus.com) shows GitHub working."""
-why = """A strict build keeps every link of the documentation working; a warning
-today is a broken page for a reader tomorrow. The checks of the built website see what
-the build doesn't: the links that a page writes in HTML, what a new version of
-Material or of its plugins changes in the pages, and a page that takes a phone on a
-slow network more than a few seconds to load. A reader with a screen reader, the
-keyboard alone or a larger contrast can't use what axe-core finds: text too faint to
-read, a link told apart by its color alone, a control without a name. A reader on a
-phone, or with a page enlarged to 400 %, loses the end of each line of a page that
-scrolls sideways."""
-fix = """Fix what the log of the check names: the page and the link that leads nowhere,
-or the file of the website that breaks a promise of its hooks. The hooks write
-`llms.txt` from the menu of `mkdocs.yml`, with the pages that it lists; a file of your
-own in its place, `docs/llms.txt`, starts with a title, holds lists of links alone in
-its sections and links pages that the website has, no decision record. A picture that a page
-shows from `main`, which the website serves from the checkout, needs its file
-committed with `git add`, or its address corrected. A page that loads too
-much shows a smaller picture, or the pictures of a diagram in place of its ```mermaid
-block, which loads Mermaid, about 1 MB: `bash scripts/diagrams.sh --extract` makes
-them. A page that lacks a picture of its Markdown, or has an empty paragraph,
-lost it in the build: build the website with the lock of its tools and look for the
-plugin or the hook that takes it out, as mkdocs-glightbox did with selectolax 1.0.0
-and 1.0.1. A violation of accessibility has a link in the summary that explains its
-fix. A page that scrolls sideways lets what is wide wrap, or puts it in a frame that
-scrolls on its own, with `overflow-x: auto` and `tabindex="0"`. A page that leads to another
-address, such as one of an old address, needs a language and a title of its own: the
-check checks it, not the page where it leads. A violation that has to stay goes into `.github/a11y-accepted.toml`, with its page, its
-rule and the reason, and an entry without a reason stops the check. Install the tools of
-the website as the section Website of CONTRIBUTING.md shows, and build and check it as
-the check does (in the blueprint itself, the tool is `blueprint.py` without `.github/`);
-with them, `bash scripts/check.sh` builds it as well:"""
+problem = """The website doesn't build strictly, or a check of the built website failed;
+the annotations and the summary of the check name each page and what is wrong with it.
+The build stops at a link or an anchor that leads nowhere, a page that the navigation of
+`mkdocs.yml` lacks, or a picture that git doesn't track. After it, lychee follows every
+link of the built pages, also those written in HTML, and of `llms.txt`, `blueprint.py
+site-check` looks for what the hooks of the website promise, such as every picture of a
+page and no page that loads more than 1,200 KB, and axe-core opens the pages that the pull
+request changes in Chrome, for what a reader who uses a screen reader, the keyboard alone
+or a larger contrast can't use, and for a page that scrolls sideways on a phone. When the
+log names a font or a script that Material couldn't download, or the annotation *GitHub
+fails* a download of lychee, a server had a hiccup, not your change: run the check again
+once [githubstatus.com](https://www.githubstatus.com) shows GitHub working. A build that
+finds them in the cache of the week, which a push to `main` saves, downloads nothing."""
+why = """A warning of the build today is a broken page for a reader tomorrow. The checks
+after it see what the build doesn't: a link written in HTML, a page that takes a phone
+on a slow network more than a few seconds, text too faint to read, a control without a
+name, or the end of each line lost on a phone or a page enlarged to 400 %."""
+fix = """Fix what the annotation names, at the page that it names.
+
+- **A link or a page:** correct the link, add the page to the navigation of `mkdocs.yml`,
+  or commit the picture with `git add`.
+- **A page that loads too much:** show a smaller picture, or the pictures of a diagram in
+  place of its `mermaid` block, which loads about 1 MB; `bash scripts/diagrams.sh
+  --extract` makes them.
+- **A picture that is gone, or an empty paragraph:** a plugin of the build took it out:
+  build with the lock of the website's tools and look for that plugin.
+- **`llms.txt`:** the hooks write it from the navigation; a `docs/llms.txt` of your own
+  starts with a title and holds lists of links to pages of the website alone.
+- **Accessibility:** the summary links how to fix each rule. What is wide wraps, or gets a
+  frame that scrolls on its own, with `overflow-x: auto` and `tabindex="0"`. A page that
+  leads to another address needs a language and a title too. A violation that has to stay
+  goes into `.github/a11y-accepted.toml` with its page, its rule and the reason.
+
+The section Website of CONTRIBUTING.md sets the tools up, and with them `bash
+scripts/check.sh` builds the website as well. Build and check it as the check does (in the
+blueprint itself, the tool is `blueprint.py` without `.github/`):"""
 commands = [
   ".venv-docs/bin/mkdocs build --strict",
   "python3 .github/blueprint.py site-check site",
@@ -343,10 +325,11 @@ fix = """Make the change beside these files: settings in
 explanation in `.github/checks.project.toml`, notes for coding agents in
 `.github/agents.project.md`, text about the requirements for changes, the checks, the
 website or the releases of this project between the two marked lines of its part of
-`CONTRIBUTING.md`, text about its support or its issues between those of its part of
-`SUPPORT.md`, and a workflow in a file of its own. What every repository needs belongs
-in the blueprint: the report of the PR coach links a new issue there, filled in with
-these files. Then undo the change of each file:"""
+`CONTRIBUTING.md`, text about its support or its issues, its security, its decisions
+or the files that git ignores between those of `SUPPORT.md`, `SECURITY.md`,
+`GOVERNANCE.md` or `.gitignore`, and a workflow in a file of its own. What every
+repository needs belongs in the blueprint: the report of the PR coach links a new issue
+there, filled in with these files. Then undo the change of each file:"""
 commands = [
   "git fetch https://github.com/{repo}.git main",
   "git checkout FETCH_HEAD -- FILE",
@@ -393,6 +376,24 @@ the title that the PR coach suggests, on a branch of this repository, when the t
 names its own type and only its form differs. The type and the breaking mark decide the
 version, so a title that names no type, or a word for one, stays a suggestion, as every
 title does on a pull request from a fork."""
+
+[check."labels of the title"]
+title = "The labels of the title"
+problem = """The title is a Conventional Commit, but the bot couldn't give the pull request
+the labels of its type; the log of the step *Set the labels of the title* has GitHub's
+answer. Most often the repository lacks one of the labels, such as `enhancement` or
+`breaking-change`."""
+why = """The labels sort the pull requests and the issues by their kind of change. An outage
+of GitHub fails nothing: the labels then stay as they are until the next push or edit of
+the title."""
+fix = """Bring the labels of `.github/labels.toml` to the repository, which the workflow
+*Labels* does when a person starts it, and run the check again:"""
+commands = [
+  "gh workflow run labels.yml",
+]
+docs = "https://docs.github.com/en/issues/using-labels-and-milestones-to-track-work/managing-labels"
+autofix = """The labels are settings of the repository, not files of the pull request; the
+Labels workflow applies them after each change of `.github/labels.toml` on `main`."""
 
 [check.changelog]
 title = "The entry in the changelog"
@@ -497,8 +498,8 @@ CI runs the tests on the PHP of the tools only. The workflow *Newest PHP* tells 
 `main` and every week, months before a version of Nextcloud accepts that PHP, and keeps
 the issue *The tests fail with the newest or the oldest PHP* open until it passes."""
 fix = """Set up the PHP that the summary names, such as with its official image
-`php:<version>-cli`, run the tests with the locked tools, fix the code or the test, and
-push to `main`; the weekly run closes the issue then:"""
+`php:<version>-cli`, run the tests with the locked tools, and fix the code or the test
+in a pull request; the next run of the workflow after its merge closes the issue:"""
 commands = [
   "composer install",
   "vendor/bin/phpunit --no-coverage",
@@ -524,8 +525,8 @@ fix = """Set up the PHP that the summary names, and in a copy of the checkout re
 PHPUnit for it as the step *Resolve the newest PHPUnit for the oldest PHP* does, whose
 log shows each command: remove the tools of `require-dev` that the tests don't run
 (Psalm, php-cs-fixer, the coding standard, Infection), and widen PHPUnit by
-`^10.5 || ^11.5` beside the constraint of `composer.json`. Run the tests, fix the code or
-the test, and push to `main`. When no release of a package runs on that PHP, test it
+`^10.5 || ^11.5` beside the constraint of `composer.json`. Run the tests, and fix the
+code or the test in a pull request. When no release of a package runs on that PHP, test it
 another way, or raise `min-version` of Nextcloud in `appinfo/info.xml` to a version
 that needs a newer PHP:"""
 commands = [
@@ -740,26 +741,29 @@ pull request, a branch name or an issue the power to change the repository. The 
 of `main` stop the merge while the pull request adds an alert of zizmor, of any
 severity; an alert that `main` has already doesn't."""
 fix = """Open the finding from the details of the check; the documentation of each audit
-of zizmor shows the fix. A finding in a workflow of the project that it accepts on
-purpose is ignored at its line with `# zizmor: ignore[<audit>]` and the reason;
-`.github/zizmor.yml` belongs to the blueprint and holds only what it accepts. On a
-private repository without code scanning, where `CODE_SCANNING` is `off`, every
-finding fails the check *zizmor*, with an annotation at its line. Otherwise only an
-error fails the check *zizmor*: a warning or a note stops the merge while the check is
-green, and shows in the merge box and as an annotation at its line. If the job *zizmor*
-of *Workflow security* failed, rather than the check of code scanning, the analysis
-broke and the merge waits for it: run the job again, and open an issue with its log if
-it fails again. The job blocks every host but those it names: a call that it blocked
-shows in the summary of Harden-Runner, and one that stays blocked needs its host in
-`allowed-endpoints` and `HOSTS` of the job in the blueprint. In a pull request that changes no workflow, no
-action and not `.github/zizmor.yml`, an alert comes from an advisory of an action
-published since the last analysis of `main`: a maintainer starts the workflow
-*Workflow security* on `main`, which gives `main` the alert, and runs the checks
-again. The fix of such an alert, `known-vulnerable-actions`, is the pin: move the commit
-and the version in its comment to the release that the advisory names as fixed. Renovate
-moves it in its next weekly window once that release is a week old, and a workflow that
-belongs to the blueprint moves with the update of the blueprint. zizmor runs on your
-machine as well:"""
+of zizmor shows the fix.
+
+- **A finding that a workflow of the project accepts on purpose** is ignored at its line
+  with `# zizmor: ignore[<audit>]` and the reason; `.github/zizmor.yml` belongs to the
+  blueprint and holds only what it accepts.
+- **Which findings stop the merge:** each one. Only an error fails the check *zizmor*; a
+  warning or a note stops the merge while the check is green, and shows in the merge box
+  and as an annotation at its line. On a private repository without code scanning, where
+  `CODE_SCANNING` is `off`, every finding fails the check, with its annotation.
+- **The job *zizmor* of *Workflow security* failed,** rather than the check of code
+  scanning: the analysis broke, and the merge waits for it. Run the job again, and open an
+  issue with its log if it fails again. The job blocks every host but those it names: a
+  call that it blocked shows in the summary of Harden-Runner, and one that stays blocked
+  needs its host in `allowed-endpoints` and `HOSTS` of the job in the blueprint.
+- **The pull request changes no workflow, no action and not `.github/zizmor.yml`:** the
+  alert comes from an advisory of an action published since the last analysis of `main`.
+  A maintainer starts the workflow *Workflow security* on `main`, which gives `main` the
+  alert, and runs the checks again. The fix of such an alert, `known-vulnerable-actions`,
+  is the pin: move the commit and the version in its comment to the release that the
+  advisory names as fixed. Renovate moves it in its next weekly window once that release
+  is a week old, and a workflow that belongs to the blueprint moves with its update.
+
+zizmor runs on your machine as well:"""
 commands = ["pipx run zizmor .github/workflows"]
 docs = "https://docs.zizmor.sh/audits/"
 autofix = """A weakness of a workflow needs a person, and the bot never writes a
@@ -898,7 +902,7 @@ why = """Every repository made from the blueprint must pass its own checks from 
 commit."""
 fix = """The log of the check shows the step that failed in the project of that kind.
 The tests of the template make every kind of project:"""
-commands = ["python -m pytest tests/test_template.py"]
+commands = ["python -m pytest tests/test_template"]
 docs = "CONTRIBUTING.md#tests"
 autofix = """A kind of project that fails its checks needs a fix of the template."""
 
@@ -920,7 +924,7 @@ the template; for a file of the project, which an update keeps, add a migration 
 path to `MOVED` of `blueprint/migrate.py`, with its successor or `None`, as the
 troubleshooting page says under "A release moves a file of the project" (decision 1051).
 The tests of the template update a project of every kind as well:"""
-commands = ["python -m pytest tests/test_template.py"]
+commands = ["python -m pytest tests/test_template"]
 docs = "CONTRIBUTING.md#tests"
 autofix = """An update that conflicts or fails needs a fix of the template."""
 
@@ -939,7 +943,7 @@ fails there holds it up."""
 fix = """Read the log of the check: it shows the conflict or the step that failed. Fix
 the template for these answers. The tests of the template render every file of
 `tests/answers/`:"""
-commands = ["python -m pytest tests/test_template.py -k answers"]
+commands = ["python -m pytest tests/test_template -k answers"]
 docs = "CONTRIBUTING.md#tests"
 autofix = """An update that conflicts or fails needs a fix of the template."""
 
@@ -1267,6 +1271,53 @@ docs = "CONTRIBUTING.md#releases"
 autofix = """The build runs at a tag that doesn't change, so no command of a pull request
 repairs this release."""
 
+[check."area labels"]
+title = "The labels of the areas"
+problem = """The labeler bot couldn't give the pull request the labels of the areas whose
+files it changes: GitHub refused a request, or `.github/labeler.yml` can't be read. When
+the step *Make sure that Harden-Runner blocks* stopped the job, Harden-Runner had no agent
+that blocks, mostly in an outage of GitHub. None of it is a problem of your change, and no
+rule of `main` asks for this check."""
+why = """The labels sort the pull requests by the part of the project that they change.
+Without them, the pull request is only harder to find."""
+fix = """Nothing to do for the author: the bot-health bot runs a job that an outage stopped
+once more, and the next push labels the pull request as well. A maintainer whose
+`.github/labeler.yml` is at fault finds its line in the log of the check."""
+docs = "https://github.com/actions/labeler#create-githublabeleryml"
+autofix = """Which paths belong to an area is the decision of a person, and an outage of
+GitHub passes by itself."""
+
+[check.welcome]
+title = "The welcome of a first pull request"
+problem = """The welcome bot couldn't write its comment for a first pull request, as GitHub
+refused the request. When the step *Make sure that Harden-Runner blocks* stopped the job,
+Harden-Runner had no agent that blocks, mostly in an outage of GitHub. None of it is a
+problem of your change, and no rule of `main` asks for this check."""
+why = """The comment only says what helps a first pull request along, and
+`CONTRIBUTING.md` says it as well."""
+fix = """Nothing to do for the author: the bot-health bot runs a job that an outage stopped
+once more."""
+docs = "CONTRIBUTING.md#workflow"
+autofix = """An outage of GitHub passes by itself; nothing in the pull request can change
+it."""
+
+[check."update branches"]
+title = "The branch bot"
+problem = """The branch bot, which brings the next pull request that waits for auto-merge up
+to date with `main`, stopped: the release app isn't set up, GitHub refused its token, or
+GitHub failed. When the step *Make sure that Harden-Runner blocks* stopped the job,
+Harden-Runner had no agent that blocks, mostly in an outage of GitHub. None of it is a
+problem of your change, and no rule of `main` asks for this check."""
+why = """`main` takes only a pull request that is up to date with it. While the bot stands
+still, a pull request with auto-merge waits behind `main` although its checks pass."""
+fix = """The bot-health bot runs a job that an outage stopped once more, and the next merge
+starts the bot again. A maintainer whose release app is at fault finds the setting to
+change in the annotation of the check, and starts the bot by hand then:"""
+commands = ["gh workflow run update-branches.yml"]
+docs = "https://github.com/Dennis-Otto/repo-blueprint/blob/main/docs/features/bots.md"
+autofix = """The token of the release app is a setting of the owner, not a file of the pull
+request."""
+
 # ---------------------------------------------------------------- the steps of scripts/check.sh
 
 [step."Text files"]
@@ -1556,15 +1607,17 @@ problem = """A catalog of translations doesn't follow its source: a language lac
 of the source or keeps one that the source no longer has, a text has no words or other
 placeholders than the source, such as `{name}`, `%s` or `$NAME$`, a plural has another
 number of forms than its `pluralForm` names, `translations/en.json` of an integration
-is no copy of `strings.json`, or `l10n/<language>.js` of a Nextcloud app says something
-else than its `l10n/<language>.json`; the log names each file, line and text."""
+is no copy of `strings.json`, `l10n/<language>.js` of a Nextcloud app says something
+else than its `l10n/<language>.json`, or a file names a key twice, of which JSON keeps
+only the last; the log names each file, line and text."""
 why = """A text that a language lacks shows in English or as its key, a stale one is
 dead weight that nobody translates again, and a lost placeholder shows a sentence
 without the value that it stands for, such as the name of a file. Nobody notices it
 until a user of that language reports it."""
 fix = """Write each text that the log names in its language, with the placeholders of the
 source, or ask in the pull request for a maintainer or a native speaker to add it before
-the merge. The command fixes what needs no words: the order of the texts, the stale
+the merge. Of a key that a file names twice, put the texts of both into one. The
+command fixes what needs no words: the order of the texts, the stale
 ones, `en.json` as the copy of `strings.json` and `l10n/*.js` from `l10n/*.json`; then
 commit what changed (in the blueprint itself, the tool is `blueprint.py` without
 `.github/`):"""
@@ -1763,10 +1816,10 @@ although the tools, on the newer PHP of `config.platform.php` in `composer.json`
 fix = """Write the line without the syntax of the newer PHP, hold the package back to a
 release that still supports the oldest PHP, or raise the `min-version` of the PHP in
 `appinfo/info.xml` and `require.php` in `composer.json` when the app drops that PHP.
-Check it with that PHP:"""
+Check it with that PHP, here 8.2 for example:"""
 commands = [
-    "php8.2 --syntax-check FILE",
-    "php8.2 \"$(command -v composer)\" check-platform-reqs --lock --no-dev",
+  "php8.2 --syntax-check FILE",
+  'php8.2 "$(command -v composer)" check-platform-reqs --lock --no-dev',
 ]
 docs = "CONTRIBUTING.md#coding-standards"
 autofix = """Only a person can choose between the oldest PHP and the code or the package

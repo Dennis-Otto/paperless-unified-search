@@ -39,7 +39,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
-from blueprint.github import Json
+from blueprint.github import Json, own_issue
 
 SITE = "https://www.bestpractices.dev"
 # A badge of OpenSSF Best Practices in a README: of the metal series, "badge", or of
@@ -460,9 +460,9 @@ def body(
 ) -> str:
     """The text of the issue: the links to open, the answers that differ and why, and
     the texts to enter; with own, the repository has answers of its own in the
-    project file, and with licensed, REUSE.toml gives its license. When the issue would pass the limit of GitHub, it leaves out the
-    texts, which the links carry, and then the last links, which the next weekly run
-    gives once the others are saved."""
+    project file, and with licensed, REUSE.toml gives its license. When the issue
+    would pass the limit of GitHub, it leaves out the texts, which the links carry, and
+    then the last links, which the next weekly run gives once the others are saved."""
     page = f"{SITE}/projects/{number}"
     intro = [
         MARKER,
@@ -562,15 +562,6 @@ def body(
     return text(shown, short)
 
 
-def own_issue(client: Client, repo: str) -> Json:
-    """The open issue of the command, or None, found by its mark alone, so that a
-    label that someone takes away opens no second one."""
-    for item in client.get_all(f"repos/{repo}/issues?state=open"):
-        if "pull_request" not in item and MARKER in str(item.get("body") or ""):
-            return item
-    return None
-
-
 @dataclass(frozen=True)
 class Outcome:
     """What the command found and did with the issue."""
@@ -590,8 +581,9 @@ def keep_issue(
 ) -> Outcome:
     """Opens the one issue while the entry differs from the answers of the repository
     or from the license of its REUSE.toml, keeps its text current and closes it once
-    the entry gives every answer; with dry_run, only says so. A repository without a badge in its README asks nothing, and a site that
-    doesn't answer leaves the issue as it is."""
+    the entry gives every answer; with dry_run, only says so. A repository without a
+    badge in its README asks nothing, and a site that doesn't answer leaves the issue
+    as it is."""
     readme = root / "README.md"
     number = project_number(
         readme.read_text(encoding="utf-8") if readme.is_file() else ""
@@ -630,7 +622,7 @@ def keep_issue(
     summary = [listed(item) for item in found] or [
         f"The entry of project {number} gives every answer of {named}."
     ]
-    issue = own_issue(client, repo)
+    issue = own_issue(client, repo, MARKER)
     if not found:
         if issue is not None:
             closed = issue["number"]
@@ -702,9 +694,10 @@ def repository_of(template: dict[str, Json]) -> str | None:
 
 def missing_headings(text: str, repo: str, root: Path) -> tuple[str, ...]:
     """The links of a text to a heading of a Markdown file of the repository that the
-    file of the checkout doesn't have, as path#anchor."""
+    file of the checkout doesn't have, as path#anchor. A link may stand in angle
+    brackets, as Markdown writes one on its own."""
     pattern = re.compile(
-        rf"https://github\.com/{re.escape(repo)}/blob/[^/\s]+/([^\s#?<>]+\.md)#(\S+)",
+        rf"https://github\.com/{re.escape(repo)}/blob/[^/\s]+/([^\s#?<>]+\.md)#([^\s<>]+)",
         re.IGNORECASE,
     )
     missing: list[str] = []

@@ -54,6 +54,9 @@ GIVEN = frozenset({"GITHUB_TOKEN"})
 # The address with which the comment of a workflow of the blueprint ends, which the
 # page shows as the origin of the workflow on the websites of other repositories.
 BLUEPRINT = "https://github.com/Dennis-Otto/repo-blueprint"
+# The marks of Markdown in code that is written as HTML in a line of text. An _ stays:
+# it formats nothing inside a word, as in the name of a secret.
+MARKS = re.compile(r"[\\`*\[\]|~]")
 # What the comment at the top of a workflow names as code, or as an address.
 CODE_OR_ADDRESS = re.compile(
     r"(?<!`)`(?P<code>[^`]+)`(?!`)"
@@ -109,7 +112,8 @@ WORDS: dict[str, dict[str, str]] = {
         "check of": "{check} of {workflow}",
         "at-a-glance": "At a glance",
         "glance intro": (
-            "The times are UTC. GitHub starts a scheduled run when it can: at present "
+            "The times are UTC unless a time zone stands beside one. GitHub starts a "
+            "scheduled run when it can: at present "
             "usually hours late, and at busy times not at all."
         ),
         "workflow": "Workflow",
@@ -187,7 +191,8 @@ WORDS: dict[str, dict[str, str]] = {
         "check of": "{check} aus {workflow}",
         "at-a-glance": "Auf einen Blick",
         "glance intro": (
-            "Die Zeiten sind UTC. GitHub startet einen geplanten Lauf, wenn es kann: "
+            "Die Zeiten sind UTC, solange keine Zeitzone daneben steht. GitHub startet "
+            "einen geplanten Lauf, wenn es kann: "
             "derzeit meist Stunden später und zu Spitzenzeiten auch gar nicht."
         ),
         "workflow": "Workflow",
@@ -323,7 +328,11 @@ class Workflow(NamedTuple):
             changes = settings.get("paths") or settings.get("paths-ignore")
             if event == "schedule":
                 phrases = [
-                    cron(str(entry.get("cron", "")), language)
+                    cron(
+                        str(entry.get("cron", "")),
+                        language,
+                        str(entry.get("timezone") or "UTC"),
+                    )
                     for entry in (value if isinstance(value, list) else [])
                     if isinstance(entry, dict)
                 ]
@@ -542,9 +551,15 @@ def idle(jobs: dict[str, dict[str, Any]], repository: str) -> bool:
 
 def elsewhere(condition: Any, repository: str) -> bool:
     """Whether the condition if: of a job asks for another repository than this
-    one, github.repository != 'owner/name' with the name of this one."""
-    match = GUARD.fullmatch(str(condition or ""))
-    return bool(match and match["repository"].lower() == repository.lower())
+    one, github.repository != 'owner/name' with the name of this one, alone or beside
+    others that have to hold as well."""
+    text = str(condition or "")
+    parts = [text] if "||" in text else text.split("&&")
+    return any(
+        match["repository"].lower() == repository.lower()
+        for part in parts
+        if (match := GUARD.fullmatch(part))
+    )
 
 
 def environment(job: dict[str, Any]) -> str:
@@ -587,9 +602,10 @@ def pushed(settings: dict[str, Any], words: dict[str, str]) -> str:
     return words["tags"] if settings.get("tags") else words["push"]
 
 
-def cron(expression: str, language: str) -> str:
-    """A schedule of cron in words, such as every Tuesday at 04:40 UTC, or as it is
-    when it says more than its minute, its hour and a day of the week or month."""
+def cron(expression: str, language: str, zone: str = "UTC") -> str:
+    """A schedule of cron in the time zone, such as Europe/Berlin, in words, such as
+    every Tuesday at 04:40 UTC, or as it is when it says more than its minute, its
+    hour and a day of the week or month."""
     words = WORDS[language]
     fields = expression.split()
     if len(fields) == 5 and fields[0].isdigit() and fields[3] == "*":
@@ -601,7 +617,7 @@ def cron(expression: str, language: str) -> str:
             return words["hourly"].format(minute=at)
         if step and every:
             return words["hours"].format(step=step[1], minute=at)
-        time = f"{int(hour):02d}:{at} UTC" if hour.isdigit() else ""
+        time = f"{int(hour):02d}:{at} {plain(zone)}" if hour.isdigit() else ""
         days = weekdays(weekday, language) if weekday != "*" else None
         if time and every:
             return words["daily"].format(time=time)
@@ -609,19 +625,21 @@ def cron(expression: str, language: str) -> str:
             return words["weekly"].format(days=listing(days, words["and"]), time=time)
         if time and day.isdigit() and weekday == "*":
             return words["monthly"].format(day=int(day), time=time)
-    return words["schedule"].format(cron=code(expression))
+    named = "" if zone == "UTC" else f" ({plain(zone)})"
+    return words["schedule"].format(cron=code(expression)) + named
 
 
 def weekdays(field: str, language: str) -> list[str]:
     """The days of the week of cron in the field of a schedule, such as 1,3 or 1-5,
-    by their names; none for a field that names them otherwise, such as MON."""
+    by their names, each once, since 0 and 7 are both Sunday; none for a field that
+    names them otherwise, such as MON."""
     days: list[int] = []
     for part in field.split(","):
         bounds = part.split("-")
         if len(bounds) > 2 or not all(b.isdigit() and int(b) <= 7 for b in bounds):
             return []
         days += range(int(bounds[0]), int(bounds[-1]) + 1)
-    return [WEEKDAYS[language][day % 7] for day in days]
+    return [WEEKDAYS[language][day] for day in dict.fromkeys(day % 7 for day in days)]
 
 
 def listing(items: list[str], conjunction: str) -> str:
@@ -632,13 +650,22 @@ def listing(items: list[str], conjunction: str) -> str:
 
 
 def code(value: str) -> str:
-    """value as code, in HTML, which Markdown leaves as it is."""
-    return f"<code>{html.escape(value, quote=False)}</code>"
+    """value as code, in HTML, without a mark that Markdown would format: it reads the
+    text between two tags in a line, such as the ** of release/** and v**, and a | in
+    a table starts the next cell."""
+    return f"<code>{MARKS.sub(entity, html.escape(value, quote=False))}</code>"
 
 
 def plain(value: str) -> str:
-    """value as text of Markdown, without a mark that would format it."""
-    return re.sub(r"([\\`*_{}\[\]#])", r"\\\1", html.escape(value, quote=False))
+    """value as text of Markdown, without a mark that would format it, and without a |
+    that would start the next cell of a table."""
+    text = re.sub(r"([\\`*_{}\[\]#])", r"\\\1", html.escape(value, quote=False))
+    return text.replace("|", "&#124;")
+
+
+def entity(match: re.Match[str]) -> str:
+    """A mark of Markdown as an entity of HTML, which shows it as it is."""
+    return f"&#{ord(match[0])};"
 
 
 def prose(text: str, language: str) -> str:

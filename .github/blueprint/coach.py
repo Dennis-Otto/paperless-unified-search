@@ -24,6 +24,7 @@ import tomllib
 import urllib.parse
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
@@ -145,6 +146,9 @@ FINDING_LENGTH = 300
 NAME_LENGTH = 100
 BODY_LENGTH = 60000
 PAGE = 100
+# How many of the pull requests that closed last may hold the head of a fork's one that
+# is merged: the coach starts within minutes of the merge.
+CLOSED = 30
 FIELDS = ("title", "problem", "why", "fix")
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 # A link to a page of GitHub, without a character that could end it in Markdown.
@@ -238,8 +242,7 @@ class Entry:
                 "scripts/check.sh: only a step says whether it can pass when it runs "
                 "again"
             )
-        # The texts may wrap over several lines of the file.
-        title, problem, why, fix = (" ".join(texts[name].split()) for name in FIELDS)
+        title, problem, why, fix = (flowing(texts[name]) for name in FIELDS)
         return cls(
             key,
             title,
@@ -436,6 +439,23 @@ class Catalog:
 # ---------------------------------------------------------------- the text of the coach
 
 
+# Where a text of the catalog starts a new block: after an empty line, and at each item
+# of a list.
+BLOCK = re.compile(r"\n[ \t]*\n\s*|\n(?=- )")
+
+
+def flowing(text: str) -> str:
+    """A text of the catalog, which may wrap over several lines of its file, with each
+    paragraph and each item of a list on one line, as GitHub shows a comment. An empty
+    line stays between two paragraphs and before and after a list."""
+    flowed = ""
+    for block in BLOCK.split(text.strip()):
+        line = " ".join(block.split())
+        items = line.startswith("- ") and flowed.rpartition("\n")[2].startswith("- ")
+        flowed += ("\n" if items else "\n\n") * bool(flowed) + line
+    return flowed
+
+
 def heading(entry: Entry, step: bool, within: str = "") -> str:
     """The title of the annotation and of the summary of a check or a step; that of a
     check that the job of another one runs, as lint runs markdown, names that one."""
@@ -482,8 +502,7 @@ def details(entry: Entry, url: str) -> list[str]:
     if entry.commands:
         lines += [fence("sh", entry.commands), ""]
     if url:
-        label = url if url == entry.docs else entry.docs
-        lines += [f"More: [{label}]({url})", ""]
+        lines += [f"More: [{entry.docs}]({url})", ""]
     return lines
 
 
@@ -496,15 +515,27 @@ def plain(entry: Entry, step: bool, within: str = "") -> str:
     """The explanation in the log, and in the terminal of a person."""
 
     def wrap(label: str, text: str) -> str:
+        # Only at a space: a name such as osv-scanner.toml or an option stays whole.
         return textwrap.fill(
-            f"{label} {text}", width=88, initial_indent="  ", subsequent_indent="    "
+            f"{label} {text}",
+            width=88,
+            initial_indent="  ",
+            subsequent_indent="    ",
+            break_long_words=False,
+            break_on_hyphens=False,
         )
+
+    def blocks(label: str, text: str) -> Iterator[str]:
+        """The text below its label, each paragraph and item of a list by itself."""
+        for line in f"{label} {text}".split("\n"):
+            first, _, rest = line.partition(" ")
+            yield wrap(first, rest) if line else ""
 
     lines = [
         heading(entry, step, within),
-        wrap("What is wrong:", entry.problem),
-        wrap("Why it matters:", entry.why),
-        wrap("How to fix it:", entry.fix),
+        *blocks("What is wrong:", entry.problem),
+        *blocks("Why it matters:", entry.why),
+        *blocks("How to fix it:", entry.fix),
         *(f"      {command}" for command in entry.commands),
     ]
     if entry.docs:
@@ -786,18 +817,37 @@ def paged(api: Api, path: str) -> Iterator[Json]:
         page += 1
 
 
-def find_pull(api: Api, repo: str, sha: str, number: int | None) -> Json | None:
-    """The open pull request whose head is sha. A workflow run names a pull request of
-    the same repository; one from a fork only its commit finds."""
+def merged(pull: Json) -> bool:
+    """Whether a pull request is merged, and not only closed."""
+    return bool(pull.get("merged_at"))
+
+
+def find_pull(
+    api: Api, repo: str, sha: str, number: int | None, *, or_merged: bool = False
+) -> Json | None:
+    """The open pull request whose head is sha, or with or_merged also a merged one,
+    which only the report takes: a bot that commits never works on a merged one. A
+    workflow run names a pull request of the same repository; one from a fork only its
+    commit finds, among the open ones and those that closed last."""
     if number is not None:
         pull = api.get(f"repos/{repo}/pulls/{number}")
         candidates: Iterable[Json] = [pull] if pull else []
     else:
         candidates = paged(api, f"repos/{repo}/pulls?state=open")
+        if or_merged:
+            candidates = chain(candidates, just_closed(api, repo))
     for pull in candidates:
-        if pull.get("state") == "open" and pull.get("head", {}).get("sha") == sha:
+        if pull.get("head", {}).get("sha") == sha and (
+            pull.get("state") == "open" or (or_merged and merged(pull))
+        ):
             return pull
     return None
+
+
+def just_closed(api: Api, repo: str) -> Iterator[Json]:
+    """The pull requests that closed last, which it asks for only when it is read."""
+    newest = f"state=closed&sort=updated&direction=desc&per_page={CLOSED}"
+    yield from api.get(f"repos/{repo}/pulls?{newest}") or []
 
 
 def check_runs(api: Api, repo: str, sha: str) -> list[Run]:
@@ -992,6 +1042,20 @@ def merge_blocked(unverified: int) -> str:
     )
 
 
+def last_word(failed: int, unfinished: bool) -> str:
+    """What the report says first of a pull request that is merged: the last word on
+    its checks, some of which may not have ended."""
+    if failed:
+        count = f"{failed} check{'s' if failed > 1 else ''}"
+        return (
+            f"**Merged, although {count} failed.** Each one below says what it found, "
+            "why it matters and how to fix it. The fix goes into a new pull request."
+        )
+    if unfinished:
+        return "✅ **Merged.** No check had failed. Thank you!"
+    return "✅ **Merged.** Every check passed. Thank you!"
+
+
 def fix_note(sha: str, fixed: Sequence[str]) -> str:
     """What the report says of a head that is a commit of the fix bot."""
     shown = ", ".join(code(path, NAME_LENGTH) for path in fixed[:FINDINGS])
@@ -1057,7 +1121,12 @@ def render(
     lines = [MARKER, "### PR coach", ""]
     if unverified:
         lines += [merge_blocked(unverified), ""]
-    if failed:
+    if merged(pull):
+        lines += [last_word(len(failed), bool(pending or stopped)), ""]
+        # No run of the coach may follow, so it names none that still runs, such as
+        # the clean-up that the merge started, and none to start again.
+        pending, stopped = 0, []
+    elif failed:
         count = f"{len(failed)} check{'s' if len(failed) > 1 else ''}"
         lines += [
             f"**{count} failed.** Each one below says what it found, why it matters "
@@ -1152,23 +1221,34 @@ def report(
     report about the pull request of a person, such as the release that it makes; a
     pull request of a bot gets none. A pull request whose checks never failed gets no
     comment, unless one of its parts is news or its commits block its merge, which the
-    coach asks GitHub itself each time: the report may come before their check ended."""
-    pull = find_pull(api, repo, sha, number)
+    coach asks GitHub itself each time: the report may come before their check ended.
+    Auto-merge merges a pull request at the end of its last required check, before the
+    coach that this end starts reads it: a merged one so gets the last word in the
+    comment that it has, which would else speak of checks that still run for ever."""
+    pull = find_pull(api, repo, sha, number, or_merged=True)
     if pull is None:
-        return f"{sha[:7]} is no longer the head of an open pull request; no report.\n"
+        return (
+            f"{sha[:7]} is no longer the head of an open or merged pull request; no "
+            "report.\n"
+        )
     number = int(pull["number"])
     runs = check_runs(api, repo, sha)
-    # The checks of other apps start no coach when they end; it waits a little for them.
-    for _ in range(WAITS):
-        if not apps_only(runs):
-            break
-        wait(WAIT)
-        runs = check_runs(api, repo, sha)
-    unverified = unverified_commits(api, repo, number, str(pull["base"]["ref"]))
+    unverified: list[Unverified] = []
+    if not merged(pull):
+        # The checks of other apps start no coach when they end; it waits a little for
+        # them.
+        for _ in range(WAITS):
+            if not apps_only(runs):
+                break
+            wait(WAIT)
+            runs = check_runs(api, repo, sha)
+        unverified = unverified_commits(api, repo, number, str(pull["base"]["ref"]))
     if unverified:
         runs = blocked_by_commits(runs)
     comments = bot_comments(api, repo, number)
     comment = next(iter(marked(comments, MARKER)), None)
+    if merged(pull) and comment is None:
+        return f"#{number} is merged and has no report to end.\n"
     failed = [run for run in runs if run.failed]
     person = (pull.get("user") or {}).get("type") != "Bot"
     parts = list(about(pull)) if about is not None and person else []
@@ -1182,7 +1262,8 @@ def report(
     found = {run.id: findings(api, repo, run) for run in failed[:SECTIONS]}
     if unverified:
         found[SIGNATURE_RUN] = [commit.finding() for commit in unverified]
-    headline, files = commit_of_bot(api, repo, sha)
+    # After the merge, nobody pulls the commit of the fix bot any more.
+    headline, files = ("", []) if merged(pull) else commit_of_bot(api, repo, sha)
     body = render(
         repo,
         sha,
@@ -1199,7 +1280,7 @@ def report(
         said = f"The report of #{number} is up to date:\n\n{body}"
     # A push while the coach read the checks: the report of the new head follows, and
     # this one neither overwrites it nor adds a second comment next to it.
-    elif find_pull(api, repo, sha, number) is None:
+    elif find_pull(api, repo, sha, number, or_merged=True) is None:
         return f"{sha[:7]} is no longer the head of #{number}; no report.\n"
     elif comment is None:
         api.post(f"repos/{repo}/issues/{number}/comments", {"body": body})

@@ -44,6 +44,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import SplitResult, unquote, urlsplit
 
+from blueprint.bot_health import code
+
 if TYPE_CHECKING:
     from PIL import Image
 
@@ -87,6 +89,11 @@ SIGNATURES = {
     ".mp4": (b"ftyp",),
 }
 PART = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
+# What happened to a picture, as keep names it.
+STATUSES = ("new", "changed", "deleted")
+# What Pillow raises for a broken picture: a GIF that ends early is an IndexError, a
+# broken part of a PNG a SyntaxError.
+BROKEN = (OSError, ValueError, SyntaxError, IndexError, struct.error)
 # What one request to GitHub's GraphQL API carries at most: larger sets of pictures
 # go in several commits.
 LARGEST = 8_000_000
@@ -421,7 +428,8 @@ def plan(found: Settings) -> str:
     the settings, or, without hosts, only records the traffic, and the hosts that the
     jobs don't wait for; the time limit of the script, the most that the settings may
     give when they give none, so that a hung script fails its step before the job
-    runs out of time and the folder of the failure is kept; and the folder that a failed render keeps, if any."""
+    runs out of time and the folder of the failure is kept; and the folder that a
+    failed render keeps, if any."""
     shards = [{"shard": shard, "id": shard} for shard in found.shards] or [
         {"shard": "", "id": WHOLE}
     ]
@@ -555,15 +563,16 @@ def due(
     if not since:
         return True, f"The bot renders the pictures with `{script.as_posix()}`."
     specs = [pathspec(pattern) for pattern in patterns(root, paths, script)]
-    changed = git(
-        root, "diff", "--name-only", "--no-renames", since, until, "--", *specs
-    ).split()
+    names = git(
+        root, "diff", "--name-only", "-z", "--no-renames", since, until, "--", *specs
+    )
+    changed = list(filter(None, names.split("\0")))
     if not changed:
         return False, (
             "The change touches no file of the list "
             f"`{paths.as_posix()}`, so the pictures stay as they are."
         )
-    named = ", ".join(f"`{path}`" for path in changed[:5])
+    named = ", ".join(code(path) for path in changed[:5])
     more = f" and {len(changed) - 5} more" if len(changed) > 5 else ""
     return True, f"The change touches {named}{more}, so the bot renders the pictures."
 
@@ -586,6 +595,42 @@ def frames(data: bytes) -> list[tuple[tuple[int, int], bytes]]:
 
 Frames = list[tuple[tuple[int, int], bytes]]
 Pairs = list[tuple[Size, bytes, bytes]]
+
+
+def readable(data: bytes) -> Frames | None:
+    """The frames of a picture, or None for a file that Pillow can't read: a broken
+    one, a video, or one with more pixels than Pillow takes."""
+    from PIL import Image
+
+    try:
+        return frames(data)
+    except (*BROKEN, Image.DecompressionBombError):
+        return None
+
+
+def rendered_frames(path: str, data: bytes) -> Frames | None:
+    """The frames of a picture that the script wrote at path, or None for a video and
+    for a picture with more pixels than Pillow takes. Raises ValueError for a broken
+    one, such as one whose writing broke off: it starts as its kind does, and would
+    otherwise reach main as a change like any other."""
+    from PIL import Image
+
+    if Path(path).suffix.lower() == ".mp4":
+        return None
+    try:
+        return frames(data)
+    except Image.DecompressionBombError:
+        return None
+    except BROKEN as error:
+        raise ValueError(
+            f"The script wrote {path}, which is a broken {kind_name(path)} picture: "
+            f"{error}"
+        ) from None
+
+
+def kind_name(path: str) -> str:
+    """The kind of a picture by its ending, such as PNG."""
+    return Path(path).suffix.lower()[1:].upper()
 
 
 @dataclass(frozen=True)
@@ -1062,10 +1107,8 @@ def same_pixels(before: bytes, after: bytes) -> bool:
     file that is no picture Pillow can read differs from every other."""
     if before == after:
         return True
-    try:
-        return frames(before) == frames(after)
-    except (OSError, ValueError):
-        return False
+    old = readable(before)
+    return old is not None and old == readable(after)
 
 
 def still_videos(root: Path, pictures: list[Picture]) -> list[Picture]:
@@ -1197,7 +1240,8 @@ def keep(root: Path, folder: Path | None = None, files: Sequence[str] = ()) -> K
     folder, when there is one, for the screenshot bot, as store writes it, with a
     picture of the difference of each changed picture that kept its size and frames.
     A picture whose pixels differ only below the threshold of sight looks the same
-    too, and Kept names it under unseen, with what differs. The folder stays away
+    too, and Kept names it under unseen, with what differs. One that the script wrote
+    but nobody can read raises ValueError with its path. The folder stays away
     when nothing changed that one sees, so report.json names the unseen pictures only
     beside a change: without one, only the summary of the run names them."""
     status = git(
@@ -1213,12 +1257,17 @@ def keep(root: Path, folder: Path | None = None, files: Sequence[str] = ()) -> K
     unseen: list[Picture] = []
     drawings: dict[str, bytes] = {}
     for entry in filter(None, status.split("\0")):
-        code, path = entry[:2], entry[3:]
+        code_of_git, path = entry[:2], entry[3:]
         kind = kind_of(path, files)
         if not kind:
             ignored.append(path)
             continue
+        # A new file that a person staged already, whole or by its name alone, is no
+        # more in the commit than one that git doesn't know.
+        new = code_of_git == "??" or "A" in code_of_git
         if not (root / path).is_file():
+            if new:
+                continue
             pictures.append(Picture(path, "deleted", kind=kind))
             continue
         data = (root / path).read_bytes()
@@ -1228,29 +1277,27 @@ def keep(root: Path, folder: Path | None = None, files: Sequence[str] = ()) -> K
                     f"The script wrote {path}, which {SETTINGS.as_posix()} names as "
                     "a file besides pictures, but which is no text in UTF-8."
                 )
-            status_of = "new" if code == "??" else "changed"
-            pictures.append(Picture(path, status_of, kind=kind))
+            pictures.append(Picture(path, "new" if new else "changed", kind=kind))
             continue
         if not looks_like_its_kind(path, data):
             raise ValueError(
-                f"The script wrote {path}, which is no "
-                f"{Path(path).suffix.lower()[1:].upper()} picture."
+                f"The script wrote {path}, which is no {kind_name(path)} picture."
             )
-        if code == "??":
+        before = None if new else committed(root, path)
+        if before == data:
+            continue
+        # Pillow reads both pictures once, for the comparison, the share and the
+        # picture of the difference; a committed file it can't read differs from every
+        # other.
+        after = rendered_frames(path, data)
+        if before is None:
             pictures.append(Picture(path, "new"))
             continue
-        before = committed(root, path)
-        # Pillow reads both pictures once, for the comparison, the share and the
-        # picture of the difference; a file it can't read differs from every other.
-        read: tuple[Frames, Frames] | None
-        try:
-            read = frames(before), frames(data)
-        except (OSError, ValueError):
-            read = None
-        if before == data or (read is not None and read[0] == read[1]):
+        old = None if after is None else readable(before)
+        if old is not None and old == after:
             (root / path).write_bytes(before)
             continue
-        pairs = None if read is None else paired(*read)
+        pairs = None if old is None or after is None else paired(old, after)
         measured = None if pairs is None else changes(pairs)
         if measured is not None and measured.most is None:
             # What nobody sees is no change: the picture keeps its file.
@@ -1297,6 +1344,14 @@ def keep(root: Path, folder: Path | None = None, files: Sequence[str] = ()) -> K
             folder, found, lambda path: (root / path).read_bytes(), drawings.__getitem__
         )
     return found
+
+
+def reported_status(value: Any) -> str:
+    """What happened to a picture, as the report of a run names it, which has to be a
+    word of keep: it stands in the pull request as it is."""
+    if value not in STATUSES:
+        raise ValueError(f"{value!r} is none of {', '.join(STATUSES)}")
+    return str(value)
 
 
 def reported_size(value: Any) -> Size | None:
@@ -1394,7 +1449,7 @@ def kept(folder: Path, files: Sequence[str] = ()) -> Kept:
             if kind == "picture" and not looks_like_its_kind(relative, data):
                 raise ValueError(
                     f"The screenshots of the run hold {relative}, which is no "
-                    f"{Path(relative).suffix.lower()[1:].upper()} picture."
+                    f"{kind_name(relative)} picture."
                 )
             if kind == "file" and not is_text(data):
                 raise ValueError(
@@ -1416,7 +1471,7 @@ def kept(folder: Path, files: Sequence[str] = ()) -> Kept:
         pictures = tuple(
             Picture(
                 str(entry["path"]),
-                str(entry["status"]),
+                reported_status(entry["status"]),
                 None if entry["share"] is None else float(entry["share"]),
                 reported_size(entry["before"]),
                 kind_of(str(entry["path"]), files),
@@ -1876,7 +1931,8 @@ def below_sight(found: Kept) -> str:
     if not found.unseen:
         return ""
     named = ", ".join(
-        f"`{picture.path}` ({picture.pixels} pixels)" for picture in found.unseen[:10]
+        f"`{picture.path}` ({picture.pixels} pixel{'' if picture.pixels == 1 else 's'})"
+        for picture in found.unseen[:10]
     )
     if len(found.unseen) > 10:
         named += f" and {len(found.unseen) - 10} more"
@@ -1887,19 +1943,39 @@ def below_sight(found: Kept) -> str:
     )
 
 
+def ten_of(paths: Sequence[str]) -> str:
+    """Ten of the paths at most, each as Markdown code, with how many more there are:
+    any name that the script gave a file, such as one with a backtick or a line
+    break, stays a name in the pull request."""
+    named = ", ".join(filter(None, map(code, paths[:10])))
+    return named + (f" and {len(paths) - 10} more" if len(paths) > 10 else "")
+
+
 def others(found: Kept) -> str:
     """The files other than pictures that the script changed, which the bot leaves
-    out, as a sentence; nothing when there are none."""
-    if not found.ignored:
-        return ""
-    named = ", ".join(f"`{path}`" for path in found.ignored[:10])
-    if len(found.ignored) > 10:
-        named += f" and {len(found.ignored) - 10} more"
-    return (
-        "The script changed other files too, which the bot leaves out, because it "
-        "takes only pictures from the script, and the files that "
-        f"`{SETTINGS.as_posix()}` names: {named}.\n"
-    )
+    out, as a sentence, and the pictures that it leaves out for their names, such as
+    icon@2x.png, as another; nothing when there are none."""
+    misnamed = [
+        path
+        for path in found.ignored
+        if Path(path).suffix.lower() in SIGNATURES and not is_plain(path)
+    ]
+    files = [path for path in found.ignored if path not in misnamed]
+    text = ""
+    if misnamed:
+        text += (
+            "The bot leaves out these pictures of the script for their names: it takes "
+            "only a path of letters, digits, dots, underscores and hyphens, so rename "
+            f"them in the script: {ten_of(misnamed)}.\n"
+        )
+    if files:
+        text += "\n" if text else ""
+        text += (
+            "The script changed other files too, which the bot leaves out, because it "
+            "takes only pictures from the script, and the files that "
+            f"`{SETTINGS.as_posix()}` names: {ten_of(files)}.\n"
+        )
+    return text
 
 
 def corrections(pages: Sequence[Page]) -> str:

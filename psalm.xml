@@ -4,10 +4,11 @@
 	resolveFromConfigFile="true"
 	findUnusedBaselineEntry="true"
 	findUnusedCode="true"
-	phpVersion="8.2"
 	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 	xmlns="https://getpsalm.org/schema/config"
 	xsi:schemaLocation="https://getpsalm.org/schema/config vendor/vimeo/psalm/config.xsd">
+	<!-- Without phpVersion, Psalm reads the code for the lowest PHP that composer.json
+	     requires, which belongs to the app and is the one of appinfo/info.xml. -->
 	<projectFiles>
 		<directory name="lib"/>
 		<ignoreFiles>

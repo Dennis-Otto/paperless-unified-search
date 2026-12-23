@@ -35,6 +35,24 @@ SUBHEADING = re.compile(r"^### .*$", re.MULTILINE)
 # release, with up to three spaces before it, as Markdown takes it.
 TOP_HEADING = re.compile(r"^ {0,3}#{1,2}(?:[ \t].*)?$", re.MULTILINE)
 LIST_LINE = re.compile(r"^(?:\s*(?:[-*+]|\d+\.)\s|\s{2,}\S)")
+# A block of code between two fences of backticks or of tildes, also in an item of a
+# list or a quote. One without its end is none here, though Markdown takes the rest of
+# the page for its code: a fence that someone forgot must not hide the releases below it.
+CODE_BLOCK = re.compile(
+    r"^(?:[ \t]|[-*+>][ \t]|\d+[.)][ \t])*"
+    r"(?:(?P<ticks>`{3,})[^`\n]*|(?P<tildes>~{3,}).*)\n"
+    r"(?:.*\n)*?"
+    r"[ \t>]*(?:(?P=ticks)`*|(?P=tildes)~*)[ \t\r]*$",
+    re.MULTILINE,
+)
+IN_CODE = re.compile(r"[^\r\n]")
+
+
+def headings_of(pattern: re.Pattern[str], text: str) -> list[re.Match[str]]:
+    """The headings of the text that the pattern finds, each at its place: a line of a
+    block of code, such as the comment `# install it` of a shell, is none."""
+    code = CODE_BLOCK.sub(lambda match: IN_CODE.sub(" ", match[0]), text)
+    return list(pattern.finditer(code))
 
 
 def kind_of(heading: re.Match[str]) -> str:
@@ -46,7 +64,7 @@ def kind_of(heading: re.Match[str]) -> str:
 def merge_headings(text: str) -> str:
     """The text with each kind of change under one heading: when two pull requests
     each start a "### Features", the entries of the second join those of the first."""
-    headings = list(SUBHEADING.finditer(text))
+    headings = headings_of(SUBHEADING, text)
     if len(headings) == len({kind_of(match) for match in headings}):
         return text
     ends = [match.start() for match in headings[1:]] + [len(text)]
@@ -119,7 +137,7 @@ class Changelog:
 
     @classmethod
     def parse(cls, text: str) -> Changelog:
-        headings = list(HEADING.finditer(text))
+        headings = headings_of(HEADING, text)
         if not headings:
             return cls(text, [])
         ends = [match.start() for match in headings[1:]] + [len(text)]
@@ -175,7 +193,7 @@ def read_fragment(entry: Path, path: str) -> Fragment:
 def known_headings(changelog: str) -> list[str]:
     """The headings that a fragment may use: the kinds of change, then every other
     heading of a kind that the changelog has already."""
-    used = [match.group()[4:].strip() for match in SUBHEADING.finditer(changelog)]
+    used = [match.group()[4:].strip() for match in headings_of(SUBHEADING, changelog)]
     return list(dict.fromkeys([*KINDS, *used]))
 
 
@@ -229,7 +247,7 @@ def healed(text: str, known: Sequence[str]) -> tuple[str, list[tuple[str, str]]]
     after: a typo, such as `### Fixes` for `### Fixed` or `### bug fixes`, and the
     heading of a kind that would start a section of its own, such as `## Features`.
     A heading that means no kind for sure, such as `### Change` or `## 1.4.0`, stays
-    for a person, and so does every other line, with its line ending."""
+    for a person, and so does every other line, with its line ending, and code."""
     renamed: list[tuple[str, str]] = []
 
     def rename(match: re.Match[str]) -> str:
@@ -243,7 +261,12 @@ def healed(text: str, known: Sequence[str]) -> tuple[str, list[tuple[str, str]]]
         renamed.append((line.strip(), f"### {kind}"))
         return f"### {kind}" + ("\r" if line.endswith("\r") else "")
 
-    return HEADING_LINE.sub(rename, text), renamed
+    parts = []
+    end = 0
+    for match in headings_of(HEADING_LINE, text):
+        parts += [text[end : match.start()], rename(match)]
+        end = match.end()
+    return "".join([*parts, text[end:]]), renamed
 
 
 def heal(folder: Path, changelog: str) -> list[str]:
@@ -304,7 +327,7 @@ def fragment_problems(fragments: Sequence[Fragment], changelog: str) -> list[str
 def problems_of(text: str, known: list[str]) -> list[str]:
     """The problems of the text of a fragment, without its name."""
     problems = []
-    headings = list(SUBHEADING.finditer(text))
+    headings = headings_of(SUBHEADING, text)
     before = text[: headings[0].start()] if headings else text
     if before.strip():
         problems.append(
@@ -315,7 +338,7 @@ def problems_of(text: str, known: list[str]) -> list[str]:
         f"has the heading {shown(match.group())}, which would start a section of the "
         "changelog of its own. A fragment has only headings of kinds of change, such "
         "as `### Features`."
-        for match in TOP_HEADING.finditer(text)
+        for match in headings_of(TOP_HEADING, text)
     ]
     ends = [match.start() for match in headings[1:]] + [len(text)]
     for match, end in zip(headings, ends, strict=True):
@@ -350,7 +373,7 @@ def fragment_sections(fragments: Sequence[Fragment]) -> list[tuple[str, str]]:
     before the release checks them."""
     sections = []
     for fragment in fragments:
-        headings = list(SUBHEADING.finditer(fragment.text))
+        headings = headings_of(SUBHEADING, fragment.text)
         ends = [match.start() for match in headings[1:]] + [len(fragment.text)]
         if not headings:
             continue

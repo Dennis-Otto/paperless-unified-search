@@ -6,6 +6,7 @@ allow-dependencies-licenses, which takes the place of that one key of the file a
 leaves every other one, such as allow-licenses, to the project (decision 1201)."""
 
 import re
+from itertools import takewhile
 from pathlib import Path
 
 DEPENDENCY_REVIEW = ".github/dependency-review.yml"
@@ -54,9 +55,10 @@ def items(values: list[str]) -> list[str]:
 def project_entries(text: str) -> list[str]:
     """The items under allow-dependencies-licenses of the file, in their order: a block
     list, a flow list on one line or more, or a string of items separated by commas,
-    as the review reads one. Only that key: never a license of allow-licenses or an
-    item of another key. A form that it doesn't read gives fewer items, and the review
-    with fewer exceptions only fails where the project's file would let it pass."""
+    quoted or not or as a block of its own after > or |, as the review reads one. Only
+    that key: never a license of allow-licenses or an item of another key. A form that
+    it doesn't read gives fewer items, and the review with fewer exceptions only fails
+    where the project's file would let it pass."""
     lines = iter(text.splitlines())
     for line in lines:
         # The review reads the key with dashes or underscores, quoted or not.
@@ -76,17 +78,24 @@ def project_entries(text: str) -> list[str]:
         while "]" not in flow:
             flow += " " + next(following, "]")
         return items(flow[: flow.index("]")].split(","))
+    if re.fullmatch(r"[>|][-+0-9]*", rest):
+        # The lines of the string, which end at the next key of the file.
+        block = takewhile(lambda line: not line.strip() or line[0].isspace(), following)
+        return items(",".join(block).split(","))
+    if len(rest) > 1 and rest[0] == rest[-1] and rest[0] not in rest[1:-1]:
+        # One string in quotes, which hold every item; else each has its own.
+        rest = rest.strip("\"'")
     if rest:
         return items(rest.split(","))
-    block = []
+    listed = []
     for line in following:
         if not line.strip():
             continue
         item = re.match(r"\s*-(?:\s(.*)|$)", line)
         if not item:
             break
-        block.append(item[1] or "")
-    return items(block)
+        listed.append(item[1] or "")
+    return items(listed)
 
 
 def allowed(root: Path) -> list[str]:

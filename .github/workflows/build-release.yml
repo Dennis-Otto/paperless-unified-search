@@ -719,22 +719,79 @@ jobs:
           python-version-file: .python-version
       - name: Build the Python package
         if: env.PUBLISH_TO == 'pypi'
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
+          set -euo pipefail
           # The build backend comes hash-pinned from requirements-dev.txt as well.
           python -m pip install --require-hashes -r requirements-dev.txt
+          # A beta, such as 1.3.0-beta.2, comes from main, whose pyproject.toml still has
+          # the version of the last release, as release-please writes it, and PyPI takes
+          # no version twice: the package gets the version of the beta. A release, whose
+          # version release-please wrote, keeps its file as it is, and so does a project
+          # whose build backend takes the version from elsewhere, such as the tag.
+          python -c '
+          import re, sys, tomllib
+          from packaging.version import Version
+          version = sys.argv[1]
+          with open("pyproject.toml", encoding="utf-8", newline="") as file:
+              text = file.read()
+          written = tomllib.loads(text)["project"].get("version")
+          if written is not None and Version(written) != Version(version):
+              start = text.index("[project]")
+              line = "version = \"" + version + "\""
+              text = text[:start] + re.sub(r"(?m)^version\s*=.*$", line, text[start:], count=1)
+              if tomllib.loads(text)["project"]["version"] != version:
+                  sys.exit("::error::The build can\x27t set the version of [project] in pyproject.toml to " + version + ".")
+              with open("pyproject.toml", "w", encoding="utf-8", newline="") as file:
+                  file.write(text)
+          ' "$VERSION"
           python -m build --no-isolation --outdir "$ASSETS"
+          # Before the release is immutable: PyPI takes the version from the package.
+          python -c '
+          import email, sys, zipfile
+          from packaging.version import Version
+          wheels = sys.argv[1:-1]
+          for wheel in wheels:
+              with zipfile.ZipFile(wheel) as archive:
+                  [metadata] = [name for name in archive.namelist() if name.endswith(".dist-info/METADATA")]
+                  built = email.message_from_bytes(archive.read(metadata))["Version"]
+              if Version(built) != Version(sys.argv[-1]):
+                  sys.exit("::error::The package that the build made has the version " + built + ", not " + sys.argv[-1] + ", so PyPI would take it for another release.")
+          ' "$ASSETS"/*.whl "$VERSION"
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: env.PUBLISH_TO == 'npm' || env.PUBLISH_TO == 'chrome-web-store'
         with:
           node-version-file: .nvmrc
+          # No cache in a job whose files the release attests: a poisoned cache could
+          # change them.
+          package-manager-cache: false
       - name: Pack the npm package
         if: env.PUBLISH_TO == 'npm'
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
+          set -euo pipefail
           # A second try after one that failed or that hung (decision 1440).
           timeout --kill-after=10 90 npm ci --ignore-scripts || npm ci --ignore-scripts
+          # A beta, such as 1.3.0-beta.2, comes from main, whose package.json still has
+          # the version of the last release, as release-please writes it, and npm takes
+          # no version twice: the package gets the version of the beta. A release, whose
+          # version release-please wrote, keeps its package.json as it is.
+          if [[ "$(jq -r .version package.json)" != "$VERSION" ]]; then
+            npm pkg set "version=$VERSION"
+          fi
           npm run build --if-present
           npm pack --pack-destination "$ASSETS"
+          # Before the release is immutable: npm takes the version from the package.
+          for package in "$ASSETS"/*.tgz; do
+            packed="$(tar --extract --gzip --to-stdout --file - package/package.json < "$package" | jq -r .version)"
+            if [[ "$packed" != "$VERSION" ]]; then
+              echo "::error::The package that the build made has the version $packed, not $VERSION, so npm would take it for another release."
+              exit 1
+            fi
+          done
       # The zip that the Chrome Web Store gets: publish-store.yml takes it from the
       # release and uploads it only with this provenance (decision 0085).
       - name: Package the Chrome extension
@@ -1051,7 +1108,9 @@ jobs:
             # or statement, and those that the registry jobs of release.yml download by
             # pattern and publish, whether or not this release has such a file yet.
             case "${PUBLISH_TO:-none}:$name" in
-              *:*.intoto.jsonl | *:*.spdx.json | *:*.cdx.json | *:*.openvex.json | *:THIRD_PARTY_NOTICES.md |                 pypi:*.whl | pypi:*.tar.gz | npm:*.tgz | nextcloud-appstore:*.tar.gz* | chrome-web-store:*.zip | installers:*.exe | installers:*.dmg | installers:*.zip | installers:*.AppImage | installers:*.blockmap | installers:latest*.yml)
+              *:*.intoto.jsonl | *:*.spdx.json | *:*.cdx.json | *:*.openvex.json | *:THIRD_PARTY_NOTICES.md | \
+                pypi:*.whl | pypi:*.tar.gz | npm:*.tgz | nextcloud-appstore:*.tar.gz* | chrome-web-store:*.zip | \
+                installers:*.exe | installers:*.dmg | installers:*.zip | installers:*.AppImage | installers:*.blockmap | installers:latest*.yml)
                 echo "::error::The asset $name of scripts/release-assets.sh has a name that the release keeps for its own files or its registry; the script names it otherwise."
                 exit 1
                 ;;
@@ -1074,6 +1133,17 @@ jobs:
           # The signed statement also as in-toto JSON lines, the format of SLSA, which
           # OpenSSF Scorecard and other tools look for.
           jq -c .dsseEnvelope "$BUNDLE_PATH" > "$ASSETS/provenance.intoto.jsonl"
+          # The draft may have the assets of an earlier build, and one of them may be
+          # none of this build, such as the installers of a system whose job failed this
+          # time. The new provenance doesn't name it, so the check of the release would
+          # fail once it is public, when nobody can take an asset away any more.
+          attached="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          while IFS= read -r name; do
+            if [[ -n "$name" && ! -e "$ASSETS/$name" ]]; then
+              gh release delete-asset "$TAG" "$name" --yes --repo "$GITHUB_REPOSITORY"
+              echo "- removed \`$name\` of an earlier build from the draft, which this build didn't make" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done <<<"$attached"
           gh release upload "$TAG" "$ASSETS"/* --clobber --repo "$GITHUB_REPOSITORY"
 
       - name: Write the notes, the section of the changelog with every pull request
@@ -1083,7 +1153,10 @@ jobs:
         run: |
           script=.github/blueprint.py
           [[ -f "$script" ]] || script=blueprint.py
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/pull-requests.md"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/body.md"
+          # The notes of an earlier build of the draft stay as they are, but for its
+          # line about missing installers: this build knows which are missing now.
+          sed '/^This release has no installers for /d' "$RUNNER_TEMP/body.md" > "$RUNNER_TEMP/pull-requests.md"
           python3 "$script" changelog notes "$VERSION" CHANGELOG.md "$RUNNER_TEMP/pull-requests.md" > "$RUNNER_TEMP/notes.md"
           # The systems whose installers the release goes without, as INSTALLERS_REQUIRED
           # allows: their users keep the version that they have.

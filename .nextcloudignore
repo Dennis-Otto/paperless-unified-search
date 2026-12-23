@@ -26,6 +26,7 @@
 /LICENSES
 /lychee.toml
 /mkdocs.yml
+/osv-scanner.toml
 /phpunit.xml
 /psalm.xml
 /release-please-config.json

@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
 
+from blueprint.coach import escape_property
 from blueprint.diagrams import markdown_pages
 
 # The pages of a repository that GitHub shows as such: its READMEs, its guide for
@@ -292,8 +293,8 @@ def long_blocks(text: str) -> list[Layout]:
                 0,
             )
         # The sign of an item is no word of it.
-        text = line[item.end() :] if item else line
-        words += len(ADDRESS.sub("]", text).split())
+        said = line[item.end() :] if item else line
+        words += len(ADDRESS.sub("]", said).split())
     close()
     return found
 
@@ -458,10 +459,7 @@ def command(root: Path) -> str:
 def annotation(page: Path, layout: Layout) -> str:
     """The layout as an annotation of the CI at its line, which the files of a pull
     request show at their place."""
-    name = page.as_posix()
-    for sign, code in (("%", "%25"), ("\r", "%0D"), ("\n", "%0A"), (":", "%3A")):
-        name = name.replace(sign, code)
-    name = name.replace(",", "%2C")
+    name = escape_property(page.as_posix())
     return (
         f"::{layout.level} file={name},line={layout.line},title={TITLE}::"
         f"{layout.message}"

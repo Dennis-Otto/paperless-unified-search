@@ -13,6 +13,7 @@ the two, in a public repository: GitHub shows the social preview of no private o
 from __future__ import annotations
 
 import hashlib
+import http.client
 import re
 import urllib.error
 import urllib.parse
@@ -107,8 +108,15 @@ def download(url: str, opener: Callable[..., Any] | None = None) -> bytes:
         try:
             # The opener of urllib unless a test names another, at the time of the call.
             with (opener or urllib.request.urlopen)(url, timeout=TIMEOUT) as response:
-                return bytes(response.read(LARGEST + 1))
-        except OSError as error:
+                data = bytes(response.read(LARGEST + 1))
+                # What is left of the length that the host named: urllib gives what
+                # came of an answer that breaks off as if it were all, and its sha256
+                # would ask for an upload that is there.
+                left = getattr(response, "length", None)
+                if len(data) > LARGEST or not left:
+                    return data
+                raise http.client.IncompleteRead(data, left)
+        except (OSError, http.client.HTTPException) as error:
             # A refusal of the host, such as 404, stays the same when asked again.
             passing = True
             if isinstance(error, urllib.error.HTTPError):

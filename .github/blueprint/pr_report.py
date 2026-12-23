@@ -50,6 +50,13 @@ SHOWN = frozenset({"feat", "fix", "perf", "revert"})
 TITLE = re.compile(r"(?P<kind>[a-z]+)(?:\([a-z0-9._/-]+\))?(?P<bang>!)?: \S")
 BREAKING = re.compile(r"^BREAKING[ -]CHANGE: ", re.MULTILINE)
 RELEASE_AS = re.compile(r"^Release-As: *v?(\d+\.\d+\.\d+)[ \t]*\r?$", re.M | re.I)
+# The marks of an override: release-please reads the text between them in the
+# description of a pull request instead of its title and the rest of the description.
+# It may name several changes, each a Conventional Commit on a line of its own.
+START = "BEGIN_COMMIT_OVERRIDE"
+END = "END_COMMIT_OVERRIDE"
+# A change of an override, whose scope no check of the title has seen.
+CHANGE = re.compile(r"(?P<kind>[a-z]+)(?:\([^()\n]+\))?(?P<bang>!)?: \S")
 VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)")
 LEVELS = ("patch", "minor", "major")
 # The files of a pull request that the report reads: GitHub lists up to 3000.
@@ -91,10 +98,44 @@ PARAGRAPH_LENGTH = 1000
 CODE_LINES = 30
 CODE_WIDTH = 200
 
+# How GitHub names an author who belongs to the repository. A description is text that
+# its author may change at any time, also long after the merge, and one of a bot quotes
+# the release notes of others.
+BELONGS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
+# What the report says of the lines of a description that only such an author sets.
+NOT_THEIRS = (
+    "A line `Release-As:` or `BREAKING CHANGE:` and an override in its description don't "
+    "count: only someone who belongs to the repository sets them. A `!` after the type "
+    "in the title marks a breaking change."
+)
+
 Version = tuple[int, int, int]
 
 
 # ---------------------------------------------------------------- the release
+
+
+def belongs(pull: Json) -> bool:
+    """Whether the author of a pull request is a person who belongs to the repository:
+    only then does its description say more of the release than its title."""
+    user = pull.get("user") or {}
+    return pull.get("author_association") in BELONGS and user.get("type") != "Bot"
+
+
+def override_of(body: str) -> str | None:
+    """The override of a description, as release-please takes it: the text from the
+    first mark on up to the end mark. None when that is no Conventional Commit, such as
+    in a description that only names the mark in a sentence."""
+    _, marked, rest = body.partition(START)
+    text = rest.partition(END)[0].replace("\r\n", "\n").strip()
+    found = CHANGE.match(text) if marked else None
+    return text if found and found["kind"] in TYPES else None
+
+
+def changes_of(text: str) -> list[re.Match[str]]:
+    """The changes that an override names, each a Conventional Commit on its line."""
+    found = [CHANGE.match(line.strip()) for line in text.split("\n")]
+    return [change for change in found if change and change["kind"] in TYPES]
 
 
 def version_of(text: str) -> Version | None:
@@ -309,9 +350,16 @@ def release_part(
     if releases is None or match is None or match["kind"] not in TYPES:
         return None
     lines, large = entry_of(files)
-    breaking = bool(match["bang"]) or bool(BREAKING.search(body))
-    level = releases.level(match["kind"], breaking)
-    forced = RELEASE_AS.search(body)
+    said = bool(override_of(body) or RELEASE_AS.search(body) or BREAKING.search(body))
+    if not belongs(pull):
+        body = ""
+    override = override_of(body)
+    changes = [match] if override is None else changes_of(override)
+    read = body if override is None else override
+    breaking = any(change["bang"] for change in changes) or bool(BREAKING.search(read))
+    levels = [releases.level(change["kind"], breaking) for change in changes]
+    level = max(filter(None, levels), key=LEVELS.index, default=None)
+    forced = RELEASE_AS.search(read)
     text = ["#### Release", ""]
     if forced:
         # Digits and dots alone, which the pattern of the line lets through.
@@ -322,15 +370,25 @@ def release_part(
     elif level is None:
         text.append(
             f"This pull request releases nothing by itself: a change of the kind "
-            f"`{match['kind']}` goes out with the next release that another one makes."
+            f"`{changes[0]['kind']}` goes out with the next release that another one "
+            "makes."
         )
     else:
         text += release_lines(level, breaking, releases, pending)
-    if not lines and not large and (forced or level):
+    if override is not None:
         text += [
             "",
-            "It adds no entry to the changelog, so the notes of the release list its "
-            "title.",
+            f"The override of its description, `{START}`, says so instead of its title: "
+            "release-please reads that alone.",
+        ]
+    if said and not body:
+        text += ["", NOT_THEIRS]
+    if not lines and not large and (forced or level):
+        listed = "its title" if override is None else "the changes of its override"
+        text += [
+            "",
+            "It adds no entry to the changelog, so the notes of the release list "
+            f"{listed}.",
         ]
     entry = entry_lines(lines, large)
     if entry:

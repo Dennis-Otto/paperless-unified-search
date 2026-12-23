@@ -3,7 +3,12 @@
 .vscode/
 .DS_Store
 Thumbs.db
+
+# What coding agents keep on the machine: the settings of Claude Code for one person and
+# its worktrees, and what the MCP server of Playwright writes down
 /.claude/settings.local.json
+/.claude/worktrees/
+/.playwright-mcp/
 
 # The context folder of the issue assistant
 /.issue-assistant/
@@ -33,6 +38,9 @@ credentials*.json
 /site/
 /.venv-docs/
 /.cache/
+
+# The text of this project about its ignored files starts below this line, and every update of the blueprint keeps it.
+# The text of this project about its ignored files ends above this line.
 
 # The bytecode of Python, also of the tools that every repository runs, such as
 # .github/blueprint.py, which the step Binary files of scripts/check.sh would name

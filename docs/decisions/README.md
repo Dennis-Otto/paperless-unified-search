@@ -33,3 +33,4 @@ Copy [the template](0000-template.md) to a file named after the number of your p
 | [0626](0626-list-a-users-own-search-on-the-dashboard.md) | List the documents of a user's own search on the dashboard | accepted |
 | [0631](0631-find-words-inside-longer-ones.md) | Find words inside longer ones, and say first why a document is a result | accepted |
 | [0632](0632-lead-users-from-the-search-to-the-choice.md) | Lead users from the search to the choice | accepted |
+| [0638](0638-show-the-document-of-a-file-in-the-sidebar-of-files.md) | Show the document of a file in the sidebar of Files, and no more of it than the search does | accepted |

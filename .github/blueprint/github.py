@@ -6,13 +6,17 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from http import HTTPStatus
-from typing import Any
+from typing import Any, Protocol
 
 Json = Any
+
+# How GitHub names a person who belongs to a repository in what they open there.
+MAINTAINERS = ("OWNER", "MEMBER", "COLLABORATOR")
 
 # Answers that may be others a moment later: an error of GitHub itself, a 5xx such as
 # the "Internal server error" of its outage of 9 November 2026 or a gateway that timed
@@ -23,19 +27,27 @@ Json = Any
 OUTAGE_WAITS = (10, 20, 40)
 RATE_LIMIT_WAIT = 60
 # What gh prints when GitHub gave no answer at all: its connection timed out, broke
-# off (a bare EOF too) or was refused, or the call outlasted CALL_TIME_LIMIT; and the
-# error of GraphQL that GitHub answers with 200 when it fails itself.
+# off (a bare EOF too, or in the words of HTTP/2) or was refused, or the call outlasted
+# CALL_TIME_LIMIT; the lookup of its address failed, which gh tells in words of its own,
+# "error connecting to api.github.com"; and the error of GraphQL that GitHub answers
+# with 200 when it fails itself. The page of a gateway, which GitHub gives in place of
+# JSON in an outage, fails gh api with --jq on its first character, or on its missing
+# body, without a word of its status.
 NO_ANSWER = re.compile(
     r"timed? ?out|deadline exceeded|connection (?:reset|refused)|unexpected EOF"
-    r"|: EOF$|no answer from GitHub"
-    r"|something went wrong while executing your query",
+    r"|: EOF$|no answer from GitHub|^error connecting to |network is unreachable"
+    r"|no route to host|\bhttp2: |\bstream error: "
+    r"|something went wrong while executing your query"
+    r"|invalid character .+ looking for beginning of value"
+    r"|unexpected end of JSON input",
     re.IGNORECASE | re.MULTILINE,
 )
 # What run_command prints for a call that outlasted CALL_TIME_LIMIT.
 STALLED = "no answer from GitHub within"
 # The status that gh names in the error of a command, such as "HTTP 502: Bad Gateway"
-# or "Not Found (HTTP 404)".
-HTTP_STATUS = re.compile(r"\bHTTP (\d{3})\b")
+# or "Not Found (HTTP 404)", and for the page of a gateway in that of gh pr merge or gh
+# release view, "non-200 OK status code: 502 Bad Gateway".
+HTTP_STATUS = re.compile(r"\b(?:HTTP|non-200 OK status code:) (\d{3})\b")
 # gh waits for an answer without a limit; a call that stalls this long in an outage
 # ends as one without an answer, so that it tries again before its job times out. The
 # time that it stalled counts against WAIT_BUDGET, as a wait does.
@@ -54,7 +66,7 @@ MINIMUM_GH = "2.48"
 # The version of GitHub's REST API that the blueprint is written for. Each call of the
 # API asks for it, as GitHub recommends, so that a newer version that becomes GitHub's
 # default changes no answer before the blueprint moves to it (decision 0125). The
-# workflows ask with the same header, which tests/test_template.py keeps equal.
+# workflows ask with the same header, which tests/test_template/ keeps equal.
 API_VERSION = "2022-11-28"
 API_VERSION_HEADER = f"X-GitHub-Api-Version: {API_VERSION}"
 
@@ -102,8 +114,10 @@ def status_name(status: int) -> str:
 
 
 def rate_limited(status: int, message: str) -> bool:
-    """Whether GitHub refused a request for its rate limit, not for a permission."""
-    return status in (403, 429) and "rate limit" in message.lower()
+    """Whether GitHub refused a request for its rate limit, not for a permission. A
+    query of GraphQL and a command such as gh pr list name no status then, only
+    "API rate limit exceeded"."""
+    return status in (0, 403, 429) and "rate limit" in message.lower()
 
 
 @dataclass(frozen=True)
@@ -178,6 +192,14 @@ def run_gh_as(token: str) -> Runner:
 def sleep(seconds: float) -> None:
     """Wait before a request tries again; the tests replace this, so none waits."""
     time.sleep(seconds)  # pragma: no cover - no test waits
+
+
+def waiting(answer: Answer, seconds: float) -> str:
+    """What a person at a terminal reads before a request tries again, such as without
+    a network, where a command would otherwise stand still for more than a minute."""
+    said = (answer.message or status_name(answer.status)).strip().partition("\n")[0]
+    status = f"answered {answer.status}" if answer.status else "gave no answer"
+    return f"GitHub {status} ({said}), so gh tries again in {seconds:.0f} seconds."
 
 
 def error_codes(data: Json) -> list[str]:
@@ -381,6 +403,8 @@ class Api:
             if wait is None or wait > self.budget:
                 break
             self.budget -= wait
+            if sys.stderr.isatty():
+                print(waiting(answer, wait), file=sys.stderr)
             sleep(wait)
             answer = self.sent(arguments, payload, read)
             tries += 1
@@ -477,3 +501,29 @@ def current_repo(api: Api) -> str:
             "pass --repo OWNER/NAME.",
         )
     return result.stdout.strip()
+
+
+class Lists(Protocol):
+    """What reads every page of a list of GitHub, as Api does."""
+
+    def get_all(self, path: str) -> list[Json]: ...
+
+
+def own_issue(client: Lists, repo: str, marker: str) -> Json:
+    """The open issue that a command keeps, or None, found by the mark in its text and
+    not by its label, so that one that someone takes away, or that the repository lacks,
+    opens no second issue. An issue of anyone else with the mark in its text stays as it
+    is: a command writes only into one that a bot opened, or a person who belongs to the
+    repository."""
+    for item in client.get_all(f"repos/{repo}/issues?state=open"):
+        opener = item.get("user") or {}
+        if (
+            "pull_request" not in item
+            and marker in str(item.get("body") or "")
+            and (
+                opener.get("type") == "Bot"
+                or item.get("author_association") in MAINTAINERS
+            )
+        ):
+            return item
+    return None

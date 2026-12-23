@@ -21,10 +21,12 @@ writes them, and only what is missing:
   test keeps them equal to those of template/.github/labels.toml.jinja.
 
 Before it writes, adopt checks what it needs, as the preflight of create does: Python,
-Git, a folder whose origin pushes to the repository of the answers, the GitHub CLI and
-the repository on GitHub, which it only asks. It then lists the workflows that the
-blueprint doesn't bring, which the maintainer keeps or removes, and prints the steps
-of the guide that are left. A second run finds nothing more to write.
+Git, a folder whose origin pushes to the repository of the answers, whether Git signs
+the commit of the pull request, without which it couldn't merge once the settings are
+applied, the GitHub CLI and the repository on GitHub, which it only asks. It then
+lists the workflows that the blueprint doesn't bring, which the maintainer keeps or
+removes, and prints the steps of the guide that are left. A second run finds nothing
+more to write.
 """
 
 from __future__ import annotations
@@ -52,10 +54,12 @@ from blueprint.bootstrap import (
     installed,
     python_finding,
     run_command,
+    signing_finding,
     stops,
 )
 from blueprint.changelog import HEADING, UNRELEASED
 from blueprint.migrate import LABELS as LABELS_FILE
+from blueprint.npm_overrides import Version, version_of
 
 MANIFEST = ".release-please-manifest.json"
 CONFIG = "release-please-config.json"
@@ -163,7 +167,9 @@ GUIDE = "https://dennis-otto.github.io/repo-blueprint/guide.html#an-existing-rep
 NEXT = (
     "Keep or remove each workflow above; put the checks of the project alone into "
     ".github/repository.project.toml and scripts/check-project.sh.",
-    "Look at the diff, commit it with a sign-off and open the pull request.",
+    "Look at the diff, commit it with a sign-off and a signature, git commit -s -S, "
+    "since main takes signed commits only once the settings are applied, and open the "
+    "pull request.",
     "Once its new checks pass, run python3 .github/blueprint.py settings apply, and "
     "remove a classic branch protection of main that it names.",
 )
@@ -222,22 +228,25 @@ def repository_finding(answer: Answer, repo: str) -> Finding:
     return Finding(None, f"GitHub didn't say whether it has {repo}: {answer.text}")
 
 
-def version_key(version: str) -> tuple[tuple[int, ...], bool, str]:
-    """The order of versions: by their numbers, a pre-release before its release."""
-    numbers, _, pre = version.partition("-")
-    return tuple(int(part) for part in numbers.split(".")), not pre, pre
+def version_key(version: str) -> Version:
+    """The order of the versions that VERSION finds, as Semantic Versioning has it: a
+    pre-release before its release, and beta.10 after beta.2."""
+    key = version_of(version)
+    assert key is not None, version
+    return key
 
 
 def latest_tag(text: str) -> tuple[str, str] | None:
-    """The tag of the highest version among the tags that GitHub answered, with its
-    version; None when no tag names one."""
+    """The tag of the highest version among the tags that GitHub answered, a list of
+    its pages, with its version; None when no tag names one."""
     try:
-        tags = json.loads(text)
+        pages = json.loads(text)
     except ValueError:
-        tags = []
+        pages = []
     versions = [
         (str(tag["name"]), match[1])
-        for tag in (tags if isinstance(tags, list) else [])
+        for page in (pages if isinstance(pages, list) else [])
+        for tag in (page if isinstance(page, list) else [])
         if isinstance(tag, dict)
         and (match := VERSION.search(str(tag.get("name", "")))) is not None
     ]
@@ -340,6 +349,7 @@ def preflight(
     findings = [python_finding(python), git]
     if git.ok:
         findings.append(origin_finding(run, root, repo))
+        findings.append(signing_finding(run, root))
     gh = installed(run, ["gh", "--version"], root)
     if gh is None:
         findings.append(
@@ -350,7 +360,7 @@ def preflight(
             )
         )
         return findings, version
-    findings.append(gh_finding(gh.stdout))
+    findings.append(gh_finding(gh.stdout, "adopt"))
     repository = repository_finding(ask(run, root, f"repos/{repo}"), repo)
     findings.append(repository)
     if version is not None:
@@ -364,10 +374,9 @@ def preflight(
     if answer.found is False:
         # The latest release leaves out drafts and pre-releases, and a repository
         # may tag its releases without releases on GitHub: its tags say whether it
-        # released before.
-        tags, found = tags_finding(
-            ask(run, root, f"repos/{repo}/tags?per_page=100"), repo
-        )
+        # released before. Every page of them, since GitHub lists them by their names.
+        pages = ("--paginate", "--slurp", f"repos/{repo}/tags?per_page=100")
+        tags, found = tags_finding(ask(run, root, *pages), repo)
         return [*findings, tags], found
     release, found = release_finding(answer, repo)
     return [*findings, *release], found
@@ -442,6 +451,8 @@ def labels_change(root: Path) -> list[Change]:
         have = tomllib.loads(text or "").get("label", [])
     except tomllib.TOMLDecodeError as error:
         raise AdoptError(f"{LABELS_FILE} is no TOML: {error}") from error
+    if not isinstance(have, list) or not all(isinstance(label, dict) for label in have):
+        raise AdoptError(f"{LABELS_FILE} names each label in a table [[label]] only")
     names = {str(label.get("name", "")).casefold() for label in have}
     missing = [label for label in LABELS if label["name"].casefold() not in names]
     if not missing:

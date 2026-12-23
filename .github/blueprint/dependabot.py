@@ -54,8 +54,9 @@ ECOSYSTEMS = {
 PIN = re.compile(
     r"^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*===?\s*([^\s;\\#]+)", re.M
 )
-# The lock files of TOML whose [[package]] tables name each version.
-TOML_LOCKS = ("uv.lock", "poetry.lock", "pylock.toml")
+# The lock files of TOML, by the name of their tables that name each version: that of
+# uv and Poetry, and the one of PEP 751.
+TOML_LOCKS = {"uv.lock": "package", "poetry.lock": "package", "pylock.toml": "packages"}
 
 
 class Client(Protocol):
@@ -156,9 +157,9 @@ def requirement_pins(text: str) -> list[tuple[str, str]]:
     return [(name, version) for name, version in PIN.findall(text)]
 
 
-def toml_pins(text: str) -> list[tuple[str, str]]:
+def toml_pins(text: str, table: str) -> list[tuple[str, str]]:
     try:
-        packages = tomllib.loads(text).get("package")
+        packages = tomllib.loads(text).get(table)
     except tomllib.TOMLDecodeError:
         return []
     if not isinstance(packages, list):
@@ -228,7 +229,7 @@ def pinned(root: Path, manifest: str, ecosystem: str) -> dict[str, set[str]]:
     if name.endswith(".txt"):
         pairs = requirement_pins(text)
     elif name in TOML_LOCKS:
-        pairs = toml_pins(text)
+        pairs = toml_pins(text, TOML_LOCKS[name])
     elif name in ("package-lock.json", "composer.lock"):
         pairs = json_pins(text, composer=name == "composer.lock")
     else:

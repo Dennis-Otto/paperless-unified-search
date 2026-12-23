@@ -41,11 +41,13 @@ IGNORED = {"node_modules", "vendor"}
 # The ignorePaths that the project adds in .github/renovate.json5, for a file such as
 # a requirements.txt for Read the Docs that is no lock file.
 PROJECT_RULES = ".github/renovate.json5"
+# A string of JSON5 and a comment, each read whole: a glob such as "docs/**" holds what
+# would start or end a comment, and a comment what would be a string or end the list.
+STRING = r"""(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')"""
+STRING_OR_COMMENT = re.compile(rf"({STRING})|//[^\n]*|/\*.*?\*/", re.S)
 IGNORE_PATHS = re.compile(
-    r"""(?:^|[\s{,])["']?ignorePaths["']?\s*:\s*\[(.*?)\]""", re.S
+    rf"""(?:^|[\s{{,])["']?ignorePaths["']?\s*:\s*\[((?:{STRING}|[^"'\]])*)\]""", re.S
 )
-QUOTED = re.compile(r"""["']([^"']*)["']""")
-COMMENT = re.compile(r"^\s*//[^\n]*|/\*.*?\*/", re.M | re.S)
 WILDCARDS = {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*", "?": "[^/]"}
 HEADER = re.compile(r"^(?:#.*?\r?\n)+# {4}(?P<command>\S*)(?P<arguments> .*?)?\r?\n")
 PYTHON_OF_PIP_COMPILE = re.compile(
@@ -101,6 +103,9 @@ PIN = re.compile(
 )
 # What uv says when it reaches no package index, which says nothing of the file.
 NOT_REACHED = re.compile("Request failed|Failed to fetch|Failed to download")
+NO_UTF_8 = (
+    "bytes that are no UTF-8, such as the UTF-16 that > writes in Windows PowerShell"
+)
 UNREADABLE = "a command that Renovate can't read, which the step Lock files explains"
 NO_PIN = "a line that is no pin of a package"
 NO_PYTHON = "no --python-version= in its command, and so no Python to compile it for"
@@ -123,8 +128,11 @@ def ignored_by_the_project(root: Path) -> list[str]:
     rules = root / PROJECT_RULES
     if not rules.is_file():
         return []
-    paths = IGNORE_PATHS.search(COMMENT.sub("", rules.read_text(encoding="utf-8")))
-    return QUOTED.findall(paths[1]) if paths else []
+    text = STRING_OR_COMMENT.sub(
+        lambda found: found[1] or "", rules.read_text(encoding="utf-8")
+    )
+    paths = IGNORE_PATHS.search(text)
+    return [path[1:-1] for path in re.findall(STRING, paths[1])] if paths else []
 
 
 def is_ignored(name: str, ignore_paths: list[str]) -> bool:
@@ -153,19 +161,34 @@ def lock_files(root: Path) -> list[str]:
     )
 
 
+def text_of(path: Path) -> str | None:
+    """The text of a lock file with its own line endings, or None for one that is no
+    UTF-8, whose command neither Renovate nor this module can read."""
+    try:
+        return path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
 def why_renovate_skips(root: Path, name: str) -> list[str]:
     """What keeps Renovate from compiling the lock file root/name again; nothing for a
     file that it reads."""
-    content = (root / name).read_text(encoding="utf-8")
+    content = text_of(root / name)
+    if content is None:
+        return [NO_UTF_8]
     header = HEADER.match(content)
     if not header:
         return ["no command in the header"]
     command = header["command"]
     if command not in KNOWN_OPTIONS:
         return [f"{command}, a command of its own"]
+    try:
+        arguments = shlex.split(header["arguments"] or "")
+    except ValueError:
+        return ["a quote in its command that nothing closes"]
     problems = []
     sources, output = [], ""
-    for argument in shlex.split(header["arguments"] or ""):
+    for argument in arguments:
         if command == "uv" and argument in ("pip", "compile"):
             continue
         if not argument.startswith("-"):
@@ -223,8 +246,9 @@ def fix(root: Path, skipped: list[Skipped]) -> list[str]:
     fixed = []
     for lock in skipped:
         path = root / lock.name
-        # As bytes, so that the file keeps its line endings.
-        content = path.read_bytes().decode("utf-8")
+        content = text_of(path)
+        if content is None:
+            continue
         if (changed := with_equal_signs(content)) != content:
             path.write_bytes(changed.encode("utf-8"))
             fixed.append(lock.name)
@@ -407,7 +431,7 @@ def compare(root: Path, name: str, uv: str) -> Compared:
     path = root / name
     if path.is_symlink():
         return Compared(name, note="a link, which the check doesn't write through")
-    content = path.read_bytes().decode("utf-8")
+    content = text_of(path) or ""
     header = HEADER.match(content)
     if not header or why_renovate_skips(root, name):
         return Compared(name, note=UNREADABLE)
@@ -509,7 +533,7 @@ def refresh(
     path = root / name
     if path.is_symlink():
         return Compared(name, note="a link, which the refresh doesn't write through")
-    content = path.read_bytes().decode("utf-8")
+    content = text_of(path) or ""
     header = HEADER.match(content)
     if not header or why_renovate_skips(root, name):
         return Compared(name, note=UNREADABLE)

@@ -57,9 +57,18 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 
-# The GitHub CLI of the jobs sends no telemetry to GitHub.
 env:
+  # The GitHub CLI of the jobs sends no telemetry to GitHub.
   GH_TELEMETRY: "false"
+  # Each call of its API asks for the version of the REST API that the steps are
+  # written for (decision 0125).
+  API_VERSION_HEADER: "X-GitHub-Api-Version: 2022-11-28"
+  # The open issue that a bot keeps, for the --jq of the list of the open issues: the one
+  # with the title in TITLE that a bot opened, or a person who belongs to the repository.
+  # An issue of anybody else with that title is theirs, and the bot leaves it alone.
+  OWN_ISSUE: >-
+    .[] | select(.pull_request == null and .title == env.TITLE and (.user.type == "Bot"
+    or (.author_association | IN("OWNER", "MEMBER", "COLLABORATOR")))) | .number
 
 jobs:
   links:
@@ -329,25 +338,36 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          TITLE: Broken links in the documentation
           EXIT_CODE: ${{ needs.links.outputs.exit-code }}
           REPORT: ${{ runner.temp }}/links.md
+          BODY: ${{ runner.temp }}/issue.md
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          title="Broken links in the documentation"
-          number="$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
-            --jq "map(select(.title == \"$title\"))[0].number // empty")"
+          numbers="$(gh api --header "$API_VERSION_HEADER" --paginate \
+            "repos/$GH_REPO/issues?state=open&per_page=100" --jq "$OWN_ISSUE")"
+          number="${numbers%%$'\n'*}"
           if [[ "$EXIT_CODE" == 0 ]]; then
             if [[ -n "$number" ]]; then
               gh issue close "$number" --comment "The weekly check finds no broken link any more."
             fi
             exit 0
           fi
-          body="$(printf '%s\n\n%s\n' \
-            "The weekly link check found broken links. Fix them, or list them in .lycheeignore with the reason." \
-            "$(cat "$REPORT")")"
+          # GitHub takes 65,536 characters in the text of an issue: a longer report, as of
+          # a site that is down with many links to it, ends at a whole line before that.
+          {
+            printf '%s\n\n' "The weekly link check found broken links. Fix them, or list them in .lycheeignore with the reason."
+            if (($(wc -c < "$REPORT") > 60000)); then
+              head -c 60000 "$REPORT" | sed '$d'
+              printf '\n%s\n' "The report is longer than an issue may be: the summary of [the run]($URL) has the rest."
+            else
+              cat "$REPORT"
+            fi
+          } > "$BODY"
           if [[ -n "$number" ]]; then
-            gh issue edit "$number" --body "$body"
+            gh issue edit "$number" --body-file "$BODY"
           else
-            gh issue create --title "$title" --label documentation --body "$body"
+            gh issue create --title "$TITLE" --label documentation --body-file "$BODY"
           fi
       - name: Wait until Harden-Runner has removed Docker
         # Harden-Runner removes Docker with apt-get in the background; a job that ends

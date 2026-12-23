@@ -33,8 +33,8 @@ from typing import Any, Protocol
 
 from blueprint.coach import escape_data
 from blueprint.github import GitHubError, Json
-from blueprint.overrides import END, START, matters
-from blueprint.pr_report import TITLE
+from blueprint.overrides import matters
+from blueprint.pr_report import TITLE, override_of
 
 # The label that the issue assistant gives an issue whose fix is on the default
 # branch, and that a release closes.
@@ -44,7 +44,6 @@ PROJECT_CONFIG = ".github/issue-assistant/config.project.toml"
 # The types of Conventional Commits that release-please makes no release of, as the
 # hidden sections of release-please-config.json.
 HIDDEN = frozenset({"build", "chore", "ci", "docs", "refactor", "style", "test"})
-OVERRIDE = re.compile(rf"{START}(.*?){END}", re.DOTALL)
 # A closing keyword of GitHub that names an issue: #12, owner/name#12 or its link.
 KEYWORD = re.compile(
     r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+"
@@ -151,9 +150,9 @@ def hidden_type(message: str) -> str | None:
 def read_by_release(pull: dict[str, Any]) -> str | None:
     """The message of the pull request that release-please reads: the override of its
     description, or else the message of its merge commit."""
-    override = OVERRIDE.search(pull.get("body") or "")
-    if override:
-        return override[1].strip()
+    override = override_of(pull.get("body") or "")
+    if override is not None:
+        return override
     commit = pull.get("mergeCommit")
     return str(commit["message"]).replace("\r\n", "\n") if commit else None
 

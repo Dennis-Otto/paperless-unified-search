@@ -67,6 +67,8 @@ COMPARATOR = re.compile(
     r"(?P<major>\d+|[xX*])(?:\.(?P<minor>\d+|[xX*]))?(?:\.(?P<patch>\d+|[xX*]))?"
     r"(?P<prerelease>-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?"
 )
+# The space after an operator of a range, such as in ">= 1.2.0", which ends no part.
+OPERATOR = re.compile(r"([<>]=?|=|~|\^)\s+")
 
 # A version as a key that sorts as semver does: a prerelease comes before its release.
 Version = tuple[int, int, int, int, tuple[tuple[int, int | str], ...]]
@@ -139,6 +141,12 @@ def comparable(match: re.Match[str]) -> Version:
     return (major, minor, patch, 0, identifiers)
 
 
+def parts_of(alternative: str) -> list[str]:
+    """The parts of one of the alternatives of a range, such as >=1.2 and <2 of
+    ">= 1.2 < 2", each with its operator."""
+    return OPERATOR.sub(r"\1", alternative).split()
+
+
 def caps(spec: str) -> bool:
     """Whether a range of an override sets a ceiling, with < or <= or as a range such
     as 1.2.3 - 1.4.0: it holds a package back from a version, which no lock file of
@@ -146,7 +154,7 @@ def caps(spec: str) -> bool:
     for alternative in spec.split("||"):
         if " - " in alternative:
             return True
-        for word in alternative.split():
+        for word in parts_of(alternative):
             match = COMPARATOR.fullmatch(word)
             if match is not None and match["operator"] in ("<", "<="):
                 return True
@@ -162,7 +170,7 @@ def floor_of(spec: str) -> Version | None:
     floors = []
     for alternative in spec.split("||"):
         lows = []
-        for word in alternative.split():
+        for word in parts_of(alternative):
             match = COMPARATOR.fullmatch(word)
             if match is None:
                 return None
@@ -308,9 +316,7 @@ def packages(root: Path) -> list[str]:
 def manifests(root: Path) -> list[str]:
     """Every package.json of packages() that has overrides."""
     return [
-        name
-        for name in packages(root)
-        if '"overrides"' in (root / name).read_text(encoding="utf-8")
+        name for name in packages(root) if b'"overrides"' in (root / name).read_bytes()
     ]
 
 

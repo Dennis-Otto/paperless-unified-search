@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import datetime
 import json
 import tomllib
+from typing import Any
 from urllib.parse import quote
 
 OPENVEX = "https://openvex.dev/ns/v0.2.0"
@@ -14,7 +16,8 @@ def openvex(
 ) -> str | None:
     """An OpenVEX document of the release: every advisory that osv-scanner.toml
     accepts, each with its reason, is not one that affects the release. None when it
-    accepts none.
+    accepts none. An acceptance that has ended says nothing of the release: OSV-Scanner
+    reports its advisory again, until a person looks at it.
 
     The release is the product by its tag on GitHub, and by the name that a scanner
     gives the root of its SBOM, which build-release.yml names after the repository
@@ -22,7 +25,11 @@ def openvex(
     "grype sbom:<name>.spdx.json --vex <name>.openvex.json" only for the product
     pkg:generic/<name in lowercase>@<version>. The version is the tag without its v,
     unless the build gives it."""
-    entries = tomllib.loads(accepted).get("IgnoredVulns", [])
+    entries = [
+        entry
+        for entry in tomllib.loads(accepted).get("IgnoredVulns", [])
+        if not ended(entry, timestamp)
+    ]
     if not entries:
         return None
     name = repo.rsplit("/", 1)[-1]
@@ -51,3 +58,14 @@ def openvex(
         ],
     }
     return json.dumps(document, indent=2, ensure_ascii=False) + "\n"
+
+
+def ended(entry: dict[str, Any], timestamp: str) -> bool:
+    """Whether the acceptance of an advisory had ended at the time timestamp, such as
+    2026-10-08T03:00:00Z: from the day of its ignoreUntil on, as in ending.py. One
+    without a date never ends."""
+    until = entry.get("ignoreUntil")
+    if isinstance(until, datetime.datetime):
+        until = until.date()
+    day = datetime.datetime.fromisoformat(timestamp).date()
+    return isinstance(until, datetime.date) and until <= day

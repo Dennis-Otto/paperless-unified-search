@@ -12,5 +12,9 @@ paths:
       # The runs of one issue wait in line, with the queue of their concurrency group,
       # which GitHub has documented since 2026-05-07 and actionlint 1.7.12 doesn't
       # know yet: only that message is ignored, and only in this workflow, as the
-      # set-up of the issue assistant shows.
+      # set-up of the issue assistant shows, which looks for these lines.
+      - 'unexpected key "queue" for "concurrency" section'
+  .github/workflows/{publish-store,release}.yml:
+    ignore:
+      # So do the runs of the release and of the Chrome Web Store.
       - 'unexpected key "queue" for "concurrency" section'
