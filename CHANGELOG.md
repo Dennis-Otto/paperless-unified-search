@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.15.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.14.0...v1.15.0) (2026-12-23)
+
+
+### Features
+
+* the documents of a saved view show in the search of their user ([e481036](https://github.com/Dennis-Otto/paperless-unified-search/commit/e481036750f6d28877f47ed6d91e361d7ee661b5))
+
+
+### Bug fixes
+
+* **search:** show the documents of a renamed tag at once ([e481036](https://github.com/Dennis-Otto/paperless-unified-search/commit/e481036750f6d28877f47ed6d91e361d7ee661b5))
+* **settings:** keep the button that saves in view ([e481036](https://github.com/Dennis-Otto/paperless-unified-search/commit/e481036750f6d28877f47ed6d91e361d7ee661b5))
+
 ## [1.14.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.13.0...v1.14.0) (2026-12-23)
 
 ### Features
