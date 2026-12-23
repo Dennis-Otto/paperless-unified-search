@@ -24,6 +24,7 @@ use OCA\PaperlessUnifiedSearch\Service\SearchAccountSetup;
 use OCA\PaperlessUnifiedSearch\Service\SearchDiagnostics;
 use OCA\PaperlessUnifiedSearch\Service\SearchTrial;
 use OCA\PaperlessUnifiedSearch\Service\SettingsMessages;
+use OCA\PaperlessUnifiedSearch\Service\SettingsState;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
@@ -32,6 +33,7 @@ use OCP\AppFramework\Http\JSONResponse;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\IL10N;
 use OCP\IRequest;
+use OCP\IUser;
 use OCP\IUserManager;
 use OCP\IUserSession;
 use OCP\Log\Audit\CriticalActionPerformedEvent;
@@ -63,6 +65,9 @@ final class SettingsController extends Controller {
 	 */
 	public const TRY_LIMIT = 20;
 
+	/** How many accounts the fields for an account suggest, as many as a list shows at once. */
+	private const SUGGESTED_USERS = 10;
+
 	public function __construct(
 		string $appName,
 		IRequest $request,
@@ -79,6 +84,7 @@ final class SettingsController extends Controller {
 		private PaperlessNames $names,
 		private SearchAccountSetup $accountSetup,
 		private DocumentOwners $documentOwners,
+		private SettingsState $state,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -242,6 +248,32 @@ final class SettingsController extends Controller {
 		$this->diagnostics->clear();
 
 		return new JSONResponse([]);
+	}
+
+	/**
+	 * The state of the search at a glance, for the top of the settings: whether Paperless
+	 * answers now, which the test of the connection finds out that occ runs as well, how the
+	 * archive account shares its files, and whether searches work. The page asks for it once
+	 * it has loaded and after each change of the settings.
+	 */
+	#[FrontpageRoute(verb: 'GET', url: '/settings/state')]
+	public function state(): JSONResponse {
+		return new JSONResponse(['state' => $this->state->get(true), 'shares' => $this->state->shares()]);
+	}
+
+	/**
+	 * The accounts of Nextcloud whose ID or name holds the text, for the fields of the settings
+	 * that take the ID of one: administrators know people by their names, and every
+	 * administrator sees every account in the list of accounts of Nextcloud anyway.
+	 */
+	#[FrontpageRoute(verb: 'GET', url: '/settings/users')]
+	public function users(string $search = ''): JSONResponse {
+		$search = trim($search);
+
+		return new JSONResponse(['users' => $search === '' ? [] : array_map(
+			static fn (IUser $user): array => ['id' => $user->getUID(), 'name' => $user->getDisplayName()],
+			$this->userManager->searchDisplayName($search, self::SUGGESTED_USERS),
+		)]);
 	}
 
 	/**

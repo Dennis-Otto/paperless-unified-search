@@ -22,6 +22,7 @@ use OCA\PaperlessUnifiedSearch\Tests\Unit\Accounts;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\AppServices;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Owners;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\SearchAccountPaperless;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\SettingsStates;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\EventDispatcher\IEventDispatcher;
@@ -49,6 +50,7 @@ use Throwable;
  */
 final class CreateAccountTest extends TestCase {
 	use Accounts;
+	use SettingsStates;
 	use Owners;
 	use AppServices;
 	use SearchAccountPaperless;
@@ -343,6 +345,7 @@ final class CreateAccountTest extends TestCase {
 			new PaperlessNames($api, $configService, $this->createStub(ICacheFactory::class), $logger),
 			$this->searchAccountSetup($client),
 			$owners,
+			$this->settingsState($configService, $api, $this->diagnostics(), $this->messages(), $l10n),
 		);
 	}
 

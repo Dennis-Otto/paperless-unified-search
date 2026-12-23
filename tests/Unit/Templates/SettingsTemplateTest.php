@@ -181,19 +181,20 @@ final class SettingsTemplateTest extends TestCase {
 		}
 
 		self::assertSame([
-			'paperless-unified-search-allow-local' => ['paperless-unified-search-allow-local-hint'],
-			'paperless-unified-search-token' => ['paperless-unified-search-token-unreadable', 'paperless-unified-search-token-warnings', 'paperless-unified-search-token-hint'],
-			'paperless-unified-search-superuser-token' => ['paperless-unified-search-account-hint'],
+			'paperless-unified-search-url' => ['paperless-unified-search-url-error'],
+			'paperless-unified-search-allow-local' => ['paperless-unified-search-allow-local-error', 'paperless-unified-search-allow-local-hint'],
+			'paperless-unified-search-token' => ['paperless-unified-search-token-error', 'paperless-unified-search-token-unreadable', 'paperless-unified-search-token-warnings', 'paperless-unified-search-token-hint'],
+			'paperless-unified-search-superuser-token' => ['paperless-unified-search-superuser-token-error', 'paperless-unified-search-account-hint'],
 			'paperless-unified-search-view-new' => ['paperless-unified-search-view-new-hint'],
 			'paperless-unified-search-view-existing' => ['paperless-unified-search-view-existing-hint'],
-			'paperless-unified-search-archive-owner' => ['paperless-unified-search-archive-owner-missing', 'paperless-unified-search-per-user-archives', 'paperless-unified-search-archive-owner-hint'],
-			'paperless-unified-search-always-search' => ['paperless-unified-search-always-search-hint'],
+			'paperless-unified-search-archive-owner' => ['paperless-unified-search-archive-owner-error', 'paperless-unified-search-archive-owner-missing', 'paperless-unified-search-per-user-archives', 'paperless-unified-search-archive-owner-hint'],
 			'paperless-unified-search-users-always-search' => ['paperless-unified-search-users-always-search-hint'],
 			'paperless-unified-search-new-document-alerts' => ['paperless-unified-search-new-document-alerts-hint'],
+			'paperless-unified-search-always-search' => ['paperless-unified-search-always-search-hint'],
 			'paperless-unified-search-try-term' => ['paperless-unified-search-try-hint'],
 		], $described);
 		self::assertStringStartsWith(
-			'Treat this Paperless server as a trusted service. When enabled, every global search term',
+			'Every search term of every user then goes to Paperless by itself, without “More from <b>services</b>”,',
 			$this->text($this->element($page, 'paperless-unified-search-always-search-hint')),
 		);
 	}
@@ -240,7 +241,7 @@ final class SettingsTemplateTest extends TestCase {
 	}
 
 	/**
-	 * Try a search sits at the end of the page, with its route, a field for the term and
+	 * Try a search follows the form, with its route, a field for the term and
 	 * one for the user, and says that the audit log records who tried a search as whom.
 	 */
 	public function testTrySearchAsksForATermAndAUser(): void {
@@ -255,13 +256,15 @@ final class SettingsTemplateTest extends TestCase {
 		self::assertStringContainsString('The answer lists the first 20 documents', $this->text($this->element($page, 'paperless-unified-search-try-hint')));
 		self::assertStringContainsString('The audit log of Nextcloud records who tried a search as whom.', $this->text($this->element($page, 'paperless-unified-search-try-hint')));
 		self::assertSame('', $this->text($this->element($page, 'paperless-unified-search-try-result')));
+		// The reasons stay folded up until a document doesn't show.
+		self::assertFalse($this->element($page, 'paperless-unified-search-try-reasons')->hasAttribute('open'));
 		self::assertSame('status', $this->element($page, 'paperless-unified-search-try-status')->getAttribute('role'));
 	}
 
 	/**
 	 * Below the archive account, the page says how it shares its files, and names what is
-	 * wrong with each share that allows changes; without an archive account it says
-	 * nothing about shares.
+	 * wrong with each share that allows changes; without an archive account the block is
+	 * hidden, for the shares of one that the administrator names.
 	 */
 	public function testTheSharesOfTheArchiveShowBelowItsAccount(): void {
 		[, $page] = $this->render(new PublicConfig(self::STORED, true, false, 'archive'), shares: [
@@ -276,19 +279,16 @@ final class SettingsTemplateTest extends TestCase {
 			$warnings[] = $this->text($warning);
 		}
 		self::assertSame(['/Paperless is shared with the user sam with write permission.', '/Inbox has a public link that allows uploads or changes.'], $warnings);
-		self::assertSame(
-			'paperless-unified-search-archive-owner-hint',
-			$this->element($page, 'paperless-unified-search-shares')->previousElementSibling?->getAttribute('id'),
-		);
+		self::assertFalse($this->element($page, 'paperless-unified-search-shares')->hasAttribute('hidden'));
 
 		[, $page] = $this->render(new PublicConfig(self::STORED, true, false, 'archive'), shares: ['summary' => 'Shared read-only: 2 groups.', 'warnings' => []]);
 
 		self::assertSame('Shared read-only: 2 groups.', $this->text($this->element($page, 'paperless-unified-search-shares-summary')));
-		self::assertNull($page->getElementById('paperless-unified-search-shares-warnings'));
+		self::assertSame(0, $this->element($page, 'paperless-unified-search-shares-warnings')->getElementsByTagName('li')->length);
 
 		[, $page] = $this->render(new PublicConfig(self::STORED, true, false));
 
-		self::assertNull($page->getElementById('paperless-unified-search-shares'));
+		self::assertTrue($this->element($page, 'paperless-unified-search-shares')->hasAttribute('hidden'));
 	}
 
 	/**
@@ -305,6 +305,17 @@ final class SettingsTemplateTest extends TestCase {
 		// A new verdict needs its reason here: every one but Shown, and Hidden, which Try a
 		// search always explains further.
 		self::assertCount(count(Verdict::cases()) - 2, $reasons);
+		// The script shows those that a search names, by the verdict of its answer.
+		$verdicts = [];
+		foreach ((new DOMXPath($page))->query('//ul[@class="paperless-unified-search-reasons"]/li/@data-verdict') ?: [] as $verdict) {
+			$verdicts[] = $verdict->nodeValue;
+		}
+		$expected = array_diff(array_column(Verdict::cases(), 'value'), ['shown', 'hidden']);
+		sort($expected);
+		$sorted = $verdicts;
+		sort($sorted);
+		self::assertSame($expected, $sorted);
+		self::assertSame(['writable', 'writable_mount', 'not_shared', 'not_owned', 'other_owner', 'no_file', 'not_tagged'], $verdicts);
 	}
 
 	/**
@@ -344,6 +355,44 @@ final class SettingsTemplateTest extends TestCase {
 		[, $page] = $this->render(new PublicConfig(self::STORED, true, false));
 
 		self::assertNull($page->getElementById('paperless-unified-search-user-tags'));
+	}
+
+	/**
+	 * At its top, the page says how the search stands: a line for each part, with its level as
+	 * a class, a link to where the page has more of it, and the one that the script asks for
+	 * read out as it changes. Before Paperless is connected, no search has anything to say.
+	 */
+	public function testTheStateAtAGlanceLeadsToItsParts(): void {
+		[, $page] = $this->render(new PublicConfig(self::STORED, true, false), state: [
+			'connection' => ['level' => 'pending', 'text' => 'Asking <b>Paperless</b>…'],
+			'archive' => ['level' => 'warning', 'text' => 'Shared with nobody.'],
+			'searches' => ['level' => 'error', 'text' => 'The last search failed.'],
+		]);
+
+		foreach (['connection' => ['pending', 'Paperless Asking <b>Paperless</b>…', 'connection'], 'archive' => ['warning', 'Archive Shared with nobody.', 'archive'], 'searches' => ['error', 'Searches The last search failed.', 'diagnostics']] as $name => [$level, $text, $heading]) {
+			$part = $this->element($page, "paperless-unified-search-state-{$name}");
+			self::assertSame("paperless-unified-search-state__part paperless-unified-search-state__part--{$level}", $part->getAttribute('class'));
+			self::assertSame($text, $this->text($part));
+			self::assertFalse($part->hasAttribute('hidden'));
+			$link = $part->getElementsByTagName('a')->item(0);
+			self::assertInstanceOf(DOMElement::class, $link);
+			self::assertSame("#paperless-unified-search-{$heading}-heading", $link->getAttribute('href'));
+			self::assertSame('h3', $this->element($page, "paperless-unified-search-{$heading}-heading")->tagName);
+		}
+		self::assertSame('status', $this->element($page, 'paperless-unified-search-state-connection-text')->getAttribute('role'));
+
+		[, $page] = $this->render(new PublicConfig('', false, false), state: ['connection' => ['level' => 'todo', 'text' => 'Not connected.'], 'archive' => ['level' => 'todo', 'text' => 'No archive.'], 'searches' => null]);
+		self::assertTrue($this->element($page, 'paperless-unified-search-state-searches')->hasAttribute('hidden'));
+	}
+
+	/**
+	 * Administrators read here why the family finds nothing: the search asks Paperless only
+	 * after a choice that this Nextcloud names in its own words.
+	 */
+	public function testSaysWhatUsersHaveToSelectInTheSearch(): void {
+		[$html] = $this->render(new PublicConfig(self::STORED, true, false));
+
+		self::assertStringContainsString('only once a user selects “More from &lt;b&gt;services&lt;/b&gt;” in it, on every page anew', $html);
 	}
 
 	public function testEveryIdIsUnique(): void {
@@ -539,15 +588,20 @@ final class SettingsTemplateTest extends TestCase {
 	 * @param ?array{summary: string, warnings: list<string>} $shares
 	 * @param list<string> $tokenWarnings the warnings about the account of the API token, as AdminSettings words them
 	 * @param array<string, list<string>> $userTags the tags that some users may see, by their IDs
+	 * @param ?array<string, ?array{level: string, text: string}> $state the state at a glance
 	 * @return array{string, DOMDocument}
 	 */
-	private function render(PublicConfig $config, ?array $history = null, string $saveUrl = '/settings/save', ?array $shares = null, array $tokenWarnings = [], string $syncUrl = '', bool $syncAllowLocal = false, array $userTags = [], ?string $trustedMounts = null): array {
+	private function render(PublicConfig $config, ?array $history = null, string $saveUrl = '/settings/save', ?array $shares = null, array $tokenWarnings = [], string $syncUrl = '', bool $syncAllowLocal = false, array $userTags = [], ?string $trustedMounts = null, ?array $state = null): array {
 		$l10n = $this->createStub(IL10N::class);
 		$l10n->method('t')->willReturnCallback(
 			static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters),
 		);
 		$parameters = [
 			'config' => $config,
+			'state' => $state ?? ['connection' => ['level' => 'pending', 'text' => 'Asking.'], 'archive' => ['level' => 'ok', 'text' => 'Shared.'], 'searches' => ['level' => 'ok', 'text' => 'No search has failed.']],
+			'stateUrl' => '/settings/state',
+			'usersUrl' => '/settings/users',
+			'connectedServices' => 'More from <b>services</b>',
 			'tokenWarnings' => $tokenWarnings,
 			// As AdminSettings words it, with what a value must keep out of the page.
 			'perUserArchives' => 'Paperless Sync puts <b>documents</b> into their own files.',

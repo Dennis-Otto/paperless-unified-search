@@ -19,7 +19,7 @@
 // network of the Compose project.
 
 import { chromium } from 'playwright-core'
-import { BASE_URL, SETTINGS, SETTINGS_SCOPE, STATUS, expectStatus, signIn, watchAppScripts } from './ui.mjs'
+import { BASE_URL, SETTINGS, SETTINGS_SCOPE, STATUS, expectStatus, signIn, stateAtAGlance, watchAppScripts } from './ui.mjs'
 
 const USER = process.env.E2E_USER ?? 'e2e-admin'
 const URL_FIELD = '#paperless-unified-search-url'
@@ -168,6 +168,16 @@ try {
 	await page.goto(`${BASE_URL}${SETTINGS}`)
 	await page.locator(SETTINGS_SCOPE).waitFor()
 	expectForm(await form(page), CONFIGURED, 'The settings as accessibility.mjs left them')
+	const state = await stateAtAGlance(page)
+	expectEqual(state[0].replace(/\d+ documents/, 'N documents'), `ok: Paperless-ngx 3.3.0 answers at ${MOCK_URL}. The account of the API token may view N documents.`, 'The state of the connection at a glance')
+	expectEqual(/^(ok|warning): The files of e2e-user stand for the documents\./.test(state[1]), true, `The state of the archive at a glance, ${state[1]}`)
+	expectEqual(state[2], 'ok: No search has failed.', 'The state of the searches at a glance')
+
+	// The fields of an account suggest the one whose name the administrator types.
+	await page.locator('#paperless-unified-search-try-user').pressSequentially('e2e-oth')
+	const suggested = page.locator('#paperless-unified-search-try-user-users option')
+	await suggested.first().waitFor({ state: 'attached' })
+	expectEqual(await suggested.first().getAttribute('value'), 'e2e-other', 'The suggested account')
 
 	// Try a search as the archive account e2e-user, which has the file of 123; no file
 	// stands for 999. The page shows the titles as Paperless sends them, as text, and the
@@ -262,16 +272,23 @@ try {
 	await page.reload()
 	await page.locator(SETTINGS_SCOPE).waitFor()
 	expectForm(await form(page), disconnected, 'The settings of a fresh install')
+	expectEqual((await stateAtAGlance(page)).map((part) => part.split(':')[0]).join(), 'todo,todo', 'The state of a fresh install at a glance')
 	console.log('Settings page, Disconnect confirmed: the page and Nextcloud forgot the settings.')
 
 	// A failed first save keeps Disconnect off: nothing is stored to disconnect, and the
 	// URL that the administrator typed stays for the correction.
+	// The address of the local network needs its switch, which one click allows and tests
+	// again; then the token is the field to correct, and the page leads there.
 	await page.locator(URL_FIELD).fill(`${MOCK_URL}/`)
-	await page.locator(LOCAL_NETWORK).check()
 	await page.locator(TOKEN_FIELD).fill('e2e-wrong-token')
 	await page.locator(ARCHIVE_OWNER_FIELD).fill('e2e-user')
 	await act(page, SAVE_BUTTON)
+	expectEqual(await page.locator(LOCAL_NETWORK).getAttribute('aria-invalid'), 'true', 'The switch for the local network marked')
+	await act(page, '#paperless-unified-search-allow-local-error button')
 	await expectStatus(page, REJECTED, 'error')
+	expectEqual(await page.locator('[aria-invalid="true"]').getAttribute('id'), TOKEN_FIELD.slice(1), 'The field to correct')
+	expectEqual(await page.evaluate(() => `#${document.activeElement.id}`), TOKEN_FIELD, 'The field with the focus')
+	expectEqual(await page.locator(`${TOKEN_FIELD}-error`).textContent(), REJECTED, 'The message below the token')
 	expectForm(await form(page), {
 		...disconnected,
 		url: `${MOCK_URL}/`,

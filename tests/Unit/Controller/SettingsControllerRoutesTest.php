@@ -58,6 +58,8 @@ final class SettingsControllerRoutesTest extends TestCase {
 			'create the search account' => ['createAccount', 'POST', '/settings/account'],
 			'reset' => ['reset', 'DELETE', '/settings'],
 			'clear the diagnostics' => ['clearDiagnostics', 'DELETE', '/settings/diagnostics'],
+			'the state at a glance' => ['state', 'GET', '/settings/state'],
+			'the accounts that a field suggests' => ['users', 'GET', '/settings/users'],
 			'try a search' => ['trySearch', 'POST', '/settings/try'],
 		];
 	}
@@ -111,6 +113,8 @@ final class SettingsControllerRoutesTest extends TestCase {
 			'create the search account' => ['createAccount', true],
 			'reset' => ['reset', true],
 			'clear the diagnostics' => ['clearDiagnostics', false],
+			'the state at a glance' => ['state', false],
+			'the accounts that a field suggests' => ['users', false],
 			'try a search' => ['trySearch', false],
 		];
 	}

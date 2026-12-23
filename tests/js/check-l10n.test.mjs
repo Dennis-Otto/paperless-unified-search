@@ -137,6 +137,12 @@ test('fails on a call that translates no literal string', function() {
 	assert.match(result.output, /lib\/Controller\/SettingsController\.php:1 translates a text that isn't a literal string/)
 })
 
+test('leaves the texts of Nextcloud itself, which $core translates, to Nextcloud', function() {
+	const root = written(app({ 'lib/Service/ConnectedServices.php': "<?php $core->t('Search connected services');" }))
+
+	assert.equal(check(root).status, 0, check(root).output)
+})
+
 test('accepts a call that wraps its text onto the next line', function() {
 	const root = written(app({
 		'lib/Controller/SettingsController.php': "<?php $this->l10n->t(\n\t'Paperless rejected the API token (HTTP %s).',\n\t[$status],\n);\n$l->n( '%n problem', '%n problems', $count);",

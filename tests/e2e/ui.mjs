@@ -232,7 +232,21 @@ export const ALWAYS_SEARCH = '#paperless-unified-search-personal-always-search'
 export const PERSONAL_STATUS = '#paperless-unified-search-personal-status'
 export const ALWAYS_SEARCH_SAVED = {
 	true: 'Saved. Your searches include Paperless from the next page that you open.',
-	false: 'Saved. From the next page that you open, your searches include Paperless only with “Search connected services”.',
+	// The name of the switch, or of the button that Nextcloud 35 has in its place.
+	false: /^Saved\. From the next page that you open, your searches include Paperless only with “(Search|More from) connected services”\.$/,
+}
+
+// The page of the connected accounts, to which the search of Nextcloud 35 leads, with the
+// same checkbox.
+export const CONNECTED_ACCOUNTS = '/index.php/settings/user/connected-accounts'
+
+// Waits until the settings page of the administrators says how the search stands: Paperless
+// was asked once the page had loaded.
+export async function stateAtAGlance(page) {
+	await page.locator('#paperless-unified-search-state-connection:not(.paperless-unified-search-state__part--pending)').waitFor()
+	return await page.locator(SETTINGS_SCOPE).evaluate((root) => [...root.querySelectorAll('.paperless-unified-search-state__part')]
+		.filter((part) => !part.hidden)
+		.map((part) => `${part.className.split('__part--')[1]}: ${part.querySelector('span').textContent}`))
 }
 
 // The part of the section about the notifications: the searches of the user, the button

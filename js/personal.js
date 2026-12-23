@@ -129,7 +129,7 @@
 				checkbox.checked = payload.alwaysSearch
 				showStatus(status, payload.alwaysSearch
 					? translate('Saved. Your searches include Paperless from the next page that you open.')
-					: translate('Saved. From the next page that you open, your searches include Paperless only with “Search connected services”.'), 'success')
+					: translate('Saved. From the next page that you open, your searches include Paperless only with “{control}”.', { control: root.dataset.connectedServices }), 'success')
 			} catch (error) {
 				checkbox.checked = !wanted
 				showStatus(status, error.message, 'error')
@@ -192,6 +192,26 @@
 		})
 	}
 
+	// What the list on the dashboard shows now, for the message after a save, so that the user
+	// sees at once whether the search finds what it is meant for: the titles of the first
+	// documents, or why there are none, in the words of the list. Nothing when Nextcloud
+	// doesn't say, such as without its app Dashboard.
+	async function listedNow() {
+		const list = 'paperless_unified_search-search'
+		try {
+			const response = await window.fetch(window.OC.linkToOCS('apps/dashboard/api/v2', 2) + 'widget-items?limit=3&widgets%5B%5D=' + list, {
+				credentials: 'same-origin',
+				headers: { Accept: 'application/json', 'OCS-APIRequest': 'true', requesttoken: window.OC.requestToken },
+			})
+			const shown = (await response.json()).ocs.data[list]
+			return shown.items.length === 0
+				? shown.emptyContentMessage
+				: translate('It finds, for example: {titles}', { titles: shown.items.slice(0, 3).map((item) => item.title).join(' · ') })
+		} catch (error) {
+			return ''
+		}
+	}
+
 	function setUpDashboardSearch(root) {
 		const term = document.getElementById('paperless-unified-search-personal-dashboard-term')
 		if (!term) {
@@ -219,6 +239,8 @@
 					message = translate('Saved. Your dashboard lists no search of yours.')
 				} else if (payload.checked === false) {
 					message = translate('Saved, but Paperless could not check your search. A search that Paperless can\'t read finds no documents.')
+				} else {
+					message = (message + ' ' + await listedNow()).trim()
 				}
 				if (changed) {
 					message += ' ' + translate('What you changed meanwhile is not saved yet.')

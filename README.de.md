@@ -58,7 +58,7 @@ Zwei Apps, ein Archiv: [Paperless Sync](https://github.com/Dennis-Otto/paperless
 
 <!-- --8<-- [end:two-apps] -->
 
-[Installieren](https://dennis-otto.github.io/paperless-unified-search/de/install.html#was-die-app-braucht) hat die Einzelheiten und die [Kompatibilität](https://dennis-otto.github.io/paperless-unified-search/de/reference.html#kompatibilität) die Versionen, die die Tests abdecken.
+[Installieren](https://dennis-otto.github.io/paperless-unified-search/de/install.html#was-sie-braucht) hat die Einzelheiten und die [Kompatibilität](https://dennis-otto.github.io/paperless-unified-search/de/reference.html#kompatibilität) die Versionen, die die Tests abdecken.
 
 ## Schnellstart
 

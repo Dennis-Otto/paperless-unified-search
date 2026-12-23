@@ -25,7 +25,7 @@ const SUCCESS = 'paperless-unified-search-status--success'
 const ERROR = 'paperless-unified-search-status--error'
 const PENDING = 'paperless-unified-search-status--pending'
 const ON = 'Saved. Your searches include Paperless from the next page that you open.'
-const OFF = 'Saved. From the next page that you open, your searches include Paperless only with “Search connected services”.'
+const OFF = 'Saved. From the next page that you open, your searches include Paperless only with “More from connected services”.'
 
 class ClassList {
 	#names = new Set()
@@ -80,7 +80,7 @@ class Element {
 // administrators let users choose the search alone.
 function section({ checked = false } = {}) {
 	return new Map([
-		['paperless-unified-search-personal', new Element({ dataset: { saveUrl: SAVE_URL } })],
+		['paperless-unified-search-personal', new Element({ dataset: { saveUrl: SAVE_URL, connectedServices: 'More from connected services' } })],
 		['paperless-unified-search-personal-always-search', new Element({ checked })],
 		['paperless-unified-search-personal-status', new Element()],
 	])
@@ -135,17 +135,26 @@ function english(app, text, vars) {
 }
 
 // Loads the script into a page of `elements`. `answers` are what fetch answers in turn,
-// a Response, or an error that it throws; `t` stands for the translation of Nextcloud.
-function load(elements, { answers = [], t = english } = {}) {
+// a Response, or an error that it throws, `items` what the list of the dashboard shows, or
+// the error of the request for it; `t` stands for the translation of Nextcloud.
+function load(elements, { answers = [], items = new TypeError('No dashboard'), t = english } = {}) {
+	const listed = []
 	const requests = []
 	const pending = []
 	const listeners = []
 	const checkbox = elements.get('paperless-unified-search-personal-always-search')
 	const status = elements.get('paperless-unified-search-personal-status') ?? elements.get('paperless-unified-search-personal-alerts-status') ?? elements.get('paperless-unified-search-personal-dashboard-status')
 	const window = {
-		OC: { requestToken: 'request-token' },
+		OC: { requestToken: 'request-token', linkToOCS: (service, version) => `/ocs/v${version}.php/${service}/` },
 		t,
 		async fetch(target, options) {
+			if (target.startsWith('/ocs/')) {
+				listed.push({ url: target, ...structuredClone(options) })
+				if (items instanceof Error) {
+					throw items
+				}
+				return json({ ocs: { data: { 'paperless_unified_search-search': items } } })
+			}
 			// What the section shows while it waits for the answer.
 			pending.push({ text: status?.textContent, kind: status?.classList.toString(), disabled: checkbox?.disabled })
 			requests.push({ url: target, ...structuredClone(options), body: JSON.parse(options.body) })
@@ -164,7 +173,7 @@ function load(elements, { answers = [], t = english } = {}) {
 	for (const listener of listeners) {
 		listener()
 	}
-	return { requests, pending, checkbox, status }
+	return { requests, listed, pending, checkbox, status }
 }
 
 function shown({ checkbox, status }) {
@@ -556,6 +565,28 @@ test('saves the search of the dashboard with its title, as the server keeps them
 		text: 'Saved. Your dashboard shows the list once you add it there with “Customize”.',
 		kind: SUCCESS,
 	})
+})
+
+// So the user sees at once whether the search finds what it is meant for.
+test('names what the list on the dashboard shows after a save, or why it is empty', async function() {
+	const items = ['Electricity invoice', 'Water bill', 'Tax', 'Fourth'].map((title) => ({ title }))
+	for (const [answer, said] of [
+		[{ items, emptyContentMessage: '' }, 'It finds, for example: Electricity invoice · Water bill · Tax'],
+		[{ items: [], emptyContentMessage: 'Your search finds no document that you can open.' }, 'Your search finds no document that you can open.'],
+		[null, ''],
+	]) {
+		const elements = dashboardSection('tag:unpaid')
+		const { listed } = load(elements, { answers: [json({ term: 'tag:unpaid', title: '' })], items: answer })
+
+		await dashboardOf(elements).save()
+
+		assert.deepEqual(listed, [{
+			url: '/ocs/v2.php/apps/dashboard/api/v2/widget-items?limit=3&widgets%5B%5D=paperless_unified_search-search',
+			credentials: 'same-origin',
+			headers: { Accept: 'application/json', 'OCS-APIRequest': 'true', requesttoken: 'request-token' },
+		}])
+		assert.equal(dashboardOf(elements).shown().text, `Saved. Your dashboard shows the list once you add it there with “Customize”. ${said}`.trim())
+	}
 })
 
 test('says that the dashboard lists nothing without a search, and that a search could not be checked', async function() {

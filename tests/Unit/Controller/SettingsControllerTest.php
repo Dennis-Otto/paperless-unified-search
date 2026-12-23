@@ -29,6 +29,7 @@ use OCA\PaperlessUnifiedSearch\Tests\Unit\JsonErrors;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\MemoryAppConfig;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\MemoryCache;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Owners;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\SettingsStates;
 use OCP\App\IAppManager;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -43,6 +44,8 @@ use OCP\ICacheFactory;
 use OCP\IConfig;
 use OCP\IL10N;
 use OCP\IRequest;
+use OCP\IUser;
+use OCP\IUserManager;
 use OCP\IUserSession;
 use OCP\Security\ICredentialsManager;
 use OCP\Security\ISecureRandom;
@@ -54,6 +57,7 @@ use Throwable;
 
 final class SettingsControllerTest extends TestCase {
 	use Accounts;
+	use SettingsStates;
 	use JsonErrors;
 	use Owners;
 
@@ -884,13 +888,45 @@ final class SettingsControllerTest extends TestCase {
 	}
 
 	/**
+	 * The page asks for the state once it has loaded: before the set-up, no request reaches
+	 * Paperless, and there are no shares to name.
+	 */
+	public function testTheStateNamesWhatIsToDoBeforeTheSetUp(): void {
+		$client = $this->createMock(IClient::class);
+		$client->expects(self::never())->method('get');
+
+		$response = $this->controller(new MemoryAppConfig(), $this->createStub(ICredentialsManager::class), $client)->state();
+
+		self::assertSame(Http::STATUS_OK, $response->getStatus());
+		$payload = json_decode($response->render(), true, 512, JSON_THROW_ON_ERROR);
+		self::assertSame(['todo', 'todo'], array_column(array_filter($payload['state']), 'level'));
+		self::assertNull($payload['state']['searches']);
+		self::assertNull($payload['shares']);
+	}
+
+	/**
+	 * Administrators find an account by its name as well, whose ID the settings take.
+	 */
+	public function testSuggestsTheAccountsWithTheName(): void {
+		$accounts = $this->createMock(IUserManager::class);
+		$found = $this->createStub(IUser::class);
+		$found->method('getUID')->willReturn('paperless');
+		$found->method('getDisplayName')->willReturn('Paperless archive');
+		$accounts->expects(self::once())->method('searchDisplayName')->with('archive', 10)->willReturn([$found]);
+		$controller = $this->controller(new MemoryAppConfig(), $this->createStub(ICredentialsManager::class), $this->createStub(IClient::class), accounts: $accounts);
+
+		self::assertSame('{"users":[{"id":"paperless","name":"Paperless archive"}]}', $controller->users(' archive ')->render());
+		self::assertSame('{"users":[]}', $controller->users('  ')->render());
+	}
+
+	/**
 	 * The controller, in a Nextcloud with the account archive, which translates every
 	 * text into "DE:" and the text with its parameters.
 	 */
-	private function controller(IAppConfig $config, ICredentialsManager $credentials, IClient $client, ?LoggerInterface $logger = null, ?ICacheFactory $cacheFactory = null): SettingsController {
+	private function controller(IAppConfig $config, ICredentialsManager $credentials, IClient $client, ?LoggerInterface $logger = null, ?ICacheFactory $cacheFactory = null, ?IUserManager $accounts = null): SettingsController {
 		$clientService = $this->createStub(IClientService::class);
 		$clientService->method('newClient')->willReturn($client);
-		$accounts = $this->accounts('archive');
+		$accounts ??= $this->accounts('archive');
 		$configService = new ConfigService($config, $credentials, $accounts, $this->createStub(LoggerInterface::class), $this->createStub(IConfig::class));
 		$clock = $this->createStub(ITimeFactory::class);
 		$clock->method('now')->willReturn(new DateTimeImmutable('@1791500000'));
@@ -921,6 +957,7 @@ final class SettingsControllerTest extends TestCase {
 			new PaperlessNames($api, $configService, $cacheFactory ?? $this->createStub(ICacheFactory::class), $this->createStub(LoggerInterface::class)),
 			new SearchAccountSetup($this->createStub(IClientService::class), $this->createStub(ISecureRandom::class), $this->createStub(IAppManager::class)),
 			$owners,
+			$this->settingsState($configService, $api, $diagnostics, new SettingsMessages($l10n), $l10n),
 		);
 	}
 

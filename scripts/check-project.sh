@@ -193,6 +193,26 @@ for site_page in "${site_pages[@]}"; do
   fi
 done
 echo "The ${#site_pages[@]} page(s) of the website that the READMEs link are in docs/."
+# Most of these links go to a part of a page, whose anchor the website makes from its
+# heading (the extension toc of Python-Markdown): a heading in other words would leave the
+# link at the top of the page, which no check of the links of the website notices.
+node --input-type=module - README.md README.de.md <<'EOF'
+import { readFileSync } from 'node:fs'
+const anchor = (heading) => heading.replace(/\]\([^)]*\)/g, '').normalize('NFKC').replace(/[^\p{L}\p{N}_\s-]/gu, '').trim().toLowerCase().replace(/[-\s]+/g, '-')
+let links = 0
+const lost = process.argv.slice(2).flatMap((readme) => [...readFileSync(readme, 'utf8')
+  .matchAll(/https:\/\/dennis-otto\.github\.io\/paperless-unified-search\/(de\/)?([a-z0-9-]+)\.html#([^)"\s]+)/g)]
+  .filter(([, german, page, part]) => {
+    links++
+    const text = readFileSync(`docs/${page}${german ? '.de' : ''}.md`, 'utf8')
+    return ![...text.matchAll(/^#{2,6} +(.+)$/gm)].some(([, heading]) => anchor(heading) === decodeURIComponent(part))
+  }).map(([url]) => `${readme} links ${url}, but no heading of that page has this anchor.`))
+if (lost.length > 0) {
+  console.log(`${lost.join('\n')}\nLink the anchor of a heading that the page has.`)
+  process.exit(1)
+}
+console.log(`Each of the ${links} link(s) of the READMEs to a part of a page finds its heading.`)
+EOF
 
 printf '\n== %s\n' "German pages"
 # The German pages of the website include the sections of README.de.md by the names of

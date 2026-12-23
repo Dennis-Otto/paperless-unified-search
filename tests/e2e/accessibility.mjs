@@ -19,6 +19,7 @@ import { THEMES, seriousViolations } from './axe.mjs'
 import {
 	ALWAYS_SEARCH,
 	ALWAYS_SEARCH_SAVED,
+	CONNECTED_ACCOUNTS,
 	BASE_URL,
 	PERSONAL,
 	PERSONAL_SCOPE,
@@ -277,6 +278,22 @@ const PAGES = [
 			expectEqual(await page.locator(ALWAYS_SEARCH).isChecked(), false, 'Always search my Paperless documents as stored')
 			await chooseAlwaysSearch(page, true)
 			await expectStatus(page, ALWAYS_SEARCH_SAVED.true, 'success', PERSONAL_STATUS)
+		},
+		async after(page) {
+			await chooseAlwaysSearch(page, false)
+		},
+	},
+	{
+		// Where the gear in the search of Nextcloud 35 leads, a page that Nextcloud itself
+		// leaves empty: the same choice, with a link to the rest.
+		name: 'connected accounts with the choice to always search Paperless',
+		path: CONNECTED_ACCOUNTS,
+		scope: PERSONAL_SCOPE,
+		size: PHONE,
+		async prepare(page) {
+			await expectCheckboxes(page, PERSONAL_SCOPE, PHONE.name)
+			await chooseAlwaysSearch(page, true)
+			expectEqual((await page.locator(`${PERSONAL_SCOPE} > p:last-child a`).getAttribute('href')).endsWith('/settings/user/paperless_unified_search'), true, 'The link to the section Paperless')
 		},
 		async after(page) {
 			await chooseAlwaysSearch(page, false)

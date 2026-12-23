@@ -13,6 +13,7 @@ use DOMDocument;
 use DOMElement;
 use DOMNode;
 use DOMXPath;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\TemplatePage;
 use OCP\IL10N;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -44,7 +45,8 @@ final class PersonalTemplateTest extends TestCase {
 		self::assertSame('section paperless-unified-search-settings', $root->getAttribute('class'));
 		self::assertSame('/apps/paperless_unified_search/personal?a="b"&c', $root->getAttribute('data-save-url'));
 		self::assertSame('Paperless', $this->text($page->getElementsByTagName('h2')->item(0)));
-		self::assertStringStartsWith('Nextcloud searches your Paperless documents only while', $this->text($this->query($page, '//p[@class="settings-hint"]')));
+		self::assertSame('More from <b>services</b>', $root->getAttribute('data-connected-services'));
+		self::assertSame('Nextcloud searches your Paperless documents only once you select “More from <b>services</b>” in the search, on every page anew.', $this->text($this->query($page, '//p[@class="settings-hint"]')));
 	}
 
 	/**
@@ -53,8 +55,8 @@ final class PersonalTemplateTest extends TestCase {
 	public static function states(): array {
 		return [
 			// chosen, trusted mode, checked, disabled, the start of the hint
-			'not chosen' => [false, false, false, false, 'Every search of yours then includes Paperless, without the switch. The terms that you search for then go to the Paperless server'],
-			'chosen' => [true, false, true, false, 'Every search of yours then includes Paperless, without the switch.'],
+			'not chosen' => [false, false, false, false, 'Every search of yours then includes Paperless by itself. The terms that you search for then go to the Paperless server'],
+			'chosen' => [true, false, true, false, 'Every search of yours then includes Paperless by itself.'],
 			'trusted mode' => [false, true, true, true, 'Your administrator includes Paperless in every search of every user'],
 			'chosen, and trusted mode' => [true, true, true, true, 'Your administrator includes Paperless in every search of every user'],
 		];
@@ -82,7 +84,7 @@ final class PersonalTemplateTest extends TestCase {
 		$page = $this->render(false, false);
 
 		self::assertSame('/personal/alerts', $this->element($page, 'paperless-unified-search-personal')->getAttribute('data-alerts-url'));
-		self::assertSame('Notify me about new documents', $this->text($this->query($page, '(//h3)[2]')));
+		self::assertSame('Notify me about new documents', $this->text($this->query($page, '(//h3)[1]')));
 		$every = $this->element($page, self::EVERY);
 		self::assertSame('checkbox', $every->getAttribute('type'));
 		self::assertFalse($every->hasAttribute('checked'));
@@ -94,9 +96,9 @@ final class PersonalTemplateTest extends TestCase {
 		self::assertSame("correspondent:\"tax office\"\ntag:unpaid", $terms->getAttribute('placeholder'));
 		self::assertSame('Or only those that these searches find, one per line', $this->text($this->query($page, '//label[@for="' . self::TERMS . '"]')));
 		// It says that the searches go to Paperless, which is what the user agrees to.
-		self::assertStringStartsWith('Up to 10 searches in the syntax of Paperless', $this->text($this->element($page, self::TERMS . '-hint')));
+		self::assertStringStartsWith('Up to 10 searches, words or fields of Paperless as in the search of Nextcloud.', $this->text($this->element($page, self::TERMS . '-hint')));
 		self::assertStringContainsString('sends them to the Paperless server', $this->text($this->element($page, self::TERMS . '-hint')));
-		self::assertStringEndsWith('Saving sends each new search to that server once, too, so that Paperless says whether it can read it.', $this->text($this->element($page, self::TERMS . '-hint')));
+		self::assertStringEndsWith('Saving sends each new search to that server once, too, so that Paperless says whether it can read it. How to search in Paperless ↗', $this->text($this->element($page, self::TERMS . '-hint')));
 		$status = $this->element($page, 'paperless-unified-search-personal-alerts-status');
 		self::assertSame('status', $status->getAttribute('role'));
 		self::assertSame('polite', $status->getAttribute('aria-live'));
@@ -129,12 +131,17 @@ final class PersonalTemplateTest extends TestCase {
 		$term = $this->element($page, self::DASHBOARD . '-term');
 		self::assertSame('correspondent:"tax office"', $term->getAttribute('value'));
 		self::assertSame('500', $term->getAttribute('maxlength'));
-		self::assertSame(self::DASHBOARD . '-hint', $term->getAttribute('aria-describedby'));
+		self::assertSame(self::DASHBOARD . '-hint ' . self::DASHBOARD . '-term-hint', $term->getAttribute('aria-describedby'));
+		self::assertSame('tag:unpaid', $term->getAttribute('placeholder'));
+		$help = $this->query($page, '//*[@id="' . self::DASHBOARD . '-term-hint"]/a');
+		self::assertInstanceOf(DOMElement::class, $help);
+		self::assertSame('https://example.com/usage.html?a=1&b=2#search', $help->getAttribute('href'));
+		self::assertSame('_blank', $help->getAttribute('target'));
 		self::assertStringContainsString('Your dashboard sends the search to the Paperless server', $this->text($this->element($page, self::DASHBOARD . '-hint')));
 		$title = $this->element($page, self::DASHBOARD . '-title');
 		self::assertSame('Tax <b>2026</b>', $title->getAttribute('value'));
 		self::assertSame('60', $title->getAttribute('maxlength'));
-		self::assertSame('Search in the syntax of Paperless', $this->text($this->query($page, '//label[@for="' . self::DASHBOARD . '-term"]')));
+		self::assertSame('Search', $this->text($this->query($page, '//label[@for="' . self::DASHBOARD . '-term"]')));
 		self::assertSame('Title of the list', $this->text($this->query($page, '//label[@for="' . self::DASHBOARD . '-title"]')));
 		self::assertSame('Save', $this->text($this->element($page, self::DASHBOARD . '-save')));
 		self::assertSame('status', $this->element($page, self::DASHBOARD . '-status')->getAttribute('role'));
@@ -176,6 +183,25 @@ final class PersonalTemplateTest extends TestCase {
 		self::assertNull($this->render(false, false)->getElementById('paperless-unified-search-personal-tags'));
 	}
 
+	/**
+	 * The page of the connected accounts has the choice alone, with the script and the message
+	 * of the section Paperless, and a link to the rest.
+	 */
+	public function testTheConnectedAccountsHaveTheChoiceAndALinkToTheRest(): void {
+		$page = $this->render(true, false, template: 'connected-accounts');
+
+		self::assertSame(['script paperless_unified_search/personal', 'style paperless_unified_search/settings'], TemplateAssets::$loaded);
+		self::assertSame('/personal', $this->element($page, 'paperless-unified-search-personal')->getAttribute('data-save-url'));
+		self::assertTrue($this->element($page, self::CHECKBOX)->hasAttribute('checked'));
+		self::assertFalse($this->element($page, self::CHECKBOX)->hasAttribute('disabled'));
+		$this->element($page, 'paperless-unified-search-personal-status');
+		$link = $this->query($page, '//a');
+		self::assertInstanceOf(DOMElement::class, $link);
+		self::assertSame('/settings/user/paperless_unified_search', $link->getAttribute('href'));
+		self::assertSame('More settings for Paperless', $this->text($link));
+		self::assertNull($page->getElementById(self::EVERY));
+	}
+
 	public function testTheMessageAfterAChangeIsReadOut(): void {
 		$status = $this->element($this->render(false, false), 'paperless-unified-search-personal-status');
 
@@ -188,12 +214,15 @@ final class PersonalTemplateTest extends TestCase {
 	/**
 	 * @param array<string, mixed> $alerts what differs from a user without a choice
 	 */
-	private function render(bool $alwaysSearch, bool $trusted, string $saveUrl = '/personal', array $alerts = []): DOMDocument {
+	private function render(bool $alwaysSearch, bool $trusted, string $saveUrl = '/personal', array $alerts = [], string $template = 'personal'): DOMDocument {
 		$l10n = $this->createStub(IL10N::class);
 		$l10n->method('t')->willReturnCallback(
 			static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters),
 		);
 		$parameters = $alerts + [
+			'connectedServices' => 'More from <b>services</b>',
+			'syntaxHelp' => 'https://example.com/usage.html?a=1&b=2#search',
+			'settingsUrl' => '/settings/user/paperless_unified_search',
 			'alwaysSearchAllowed' => true,
 			'alwaysSearch' => $alwaysSearch,
 			'trusted' => $trusted,
@@ -210,15 +239,7 @@ final class PersonalTemplateTest extends TestCase {
 			'tags' => [],
 		];
 
-		ob_start();
-		try {
-			(static function (array $_, IL10N $l): void {
-				require __DIR__ . '/../../../templates/personal.php';
-			})($parameters, $l10n);
-			$html = (string)ob_get_contents();
-		} finally {
-			ob_end_clean();
-		}
+		$html = (new TemplatePage($parameters, $l10n))->inc($template);
 
 		$page = new DOMDocument();
 		$errors = libxml_use_internal_errors(true);
