@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 import tomllib
 import urllib.parse
 from collections.abc import Callable, Iterable, Sequence
@@ -60,10 +61,11 @@ class Refused(GitHubError):
 
 
 class Attempts:
-    """The requests of the items of one part of the settings, each by itself: a
-    refusal of GitHub is kept for the end, so that it keeps no other item from being
-    applied. A rate limit or an outage of GitHub ends the part at once, as every
-    other request would meet it too, and still tells the refusals before it."""
+    """The requests of the items of one part of the settings, such as each ruleset,
+    label or environment, each item by itself: a refusal of GitHub is kept for the
+    end, so that it keeps no other item from being applied. A rate limit or an outage
+    of GitHub ends the part at once, as every other request would meet it too, and
+    still tells the refusals before it."""
 
     def __init__(self, part: str) -> None:
         self.part = part
@@ -227,6 +229,9 @@ def check_security(api: Api, repo: str, want: dict[str, bool]) -> list[Drift]:
 
 
 def apply_security(api: Api, repo: str, drift: list[Drift]) -> None:
+    """Each switch by itself, so that one that GitHub refuses, such as for the plan of
+    a private repository, keeps no other from being set."""
+    attempts = Attempts("security")
     switches = {
         "immutable_releases": f"repos/{repo}/immutable-releases",
         "private_vulnerability_reporting": f"repos/{repo}/private-vulnerability-reporting",
@@ -243,14 +248,21 @@ def apply_security(api: Api, repo: str, drift: list[Drift]) -> None:
             # Not offered: a request would be refused, and the others with it.
             continue
         if key in switches:
-            if item.want:
-                api.put(switches[key])
-            else:
-                api.delete(switches[key])
+            request = api.put if item.want else api.delete
+            done = "on" if item.want else "off"
+            attempts.send(item.setting, done, request, switches[key])
         else:
             analysis[key] = {"status": "enabled" if item.want else "disabled"}
     if analysis:
-        api.patch(f"repos/{repo}", {"security_and_analysis": analysis})
+        # One request, as the push protection needs the secret scanning on with it.
+        attempts.send(
+            ", ".join(f"security.{key}" for key in analysis),
+            "set",
+            api.patch,
+            f"repos/{repo}",
+            {"security_and_analysis": analysis},
+        )
+    attempts.finish()
 
 
 def gated(private: bool) -> tuple[str, ...]:
@@ -1185,6 +1197,7 @@ MANAGED_RULESETS = (
     REVIEWS_RULESET,
     "Release tags",
     "Release tag creation",
+    "Major tag",
 )
 # The variable that tells the bots after the checks whether main wants reviews, so that
 # a pull request of a bot whose checks passed starts the branch bot, which merges it
@@ -1310,6 +1323,33 @@ def tag_creation_ruleset(app_id: int) -> dict[str, Json]:
     }
 
 
+# Where PUBLISH_TO delivers an action of GitHub, whose users follow its major tag.
+ACTION = "github-action"
+
+
+def major_tag_ruleset(app_id: int) -> dict[str, Json]:
+    """Only the release app moves the major tag of an action, such as v1, which its
+    users run without another look: no token of a job, nor any other that may push,
+    points it at a commit of its own. The release tags have rulesets of their own."""
+    return {
+        "name": "Major tag",
+        "target": "tag",
+        "enforcement": "active",
+        "bypass_actors": [
+            {"actor_id": app_id, "actor_type": "Integration", "bypass_mode": "always"}
+        ],
+        "conditions": {
+            "ref_name": {"include": ["refs/tags/v*"], "exclude": [RELEASE_TAGS]}
+        },
+        "rules": [
+            {"type": "creation"},
+            {"type": "deletion"},
+            {"type": "non_fast_forward"},
+            {"type": "update"},
+        ],
+    }
+
+
 # The secret of the private key of the release app, in the environment release.
 RELEASE_KEY = "RELEASE_AUTOMATION_PRIVATE_KEY"
 
@@ -1317,7 +1357,7 @@ RELEASE_KEY = "RELEASE_AUTOMATION_PRIVATE_KEY"
 def release_app_id(variables: dict[str, str]) -> int | None:
     """The ID of the release app, from the variable RELEASE_AUTOMATION_APP_ID; None
     without it, and then anyone who may push creates release tags, as before."""
-    value = str(variables.get("RELEASE_AUTOMATION_APP_ID", "")).strip()
+    value = variables.get("RELEASE_AUTOMATION_APP_ID", "").strip()
     if not value:
         return None
     if not value.isdecimal():
@@ -1618,6 +1658,25 @@ def check_variables(api: Api, repo: str, want: dict[str, str]) -> list[Drift]:
     return drift
 
 
+def variable_texts(variables: dict[str, Json]) -> dict[str, str]:
+    """The variables of [variables] as the text that GitHub keeps: a number or a yes or
+    no without quotes, such as RELEASE_AUTOMATION_APP_ID = 123456, is one of TOML, which
+    would differ from GitHub's text for ever, and which its API refuses."""
+    texts = {}
+    for name, value in variables.items():
+        if isinstance(value, bool):
+            value = "true" if value else "false"
+        elif isinstance(value, int):
+            value = str(value)
+        elif not isinstance(value, str):
+            raise ConfigError(
+                f'{name} of [variables] is a text in quotes, such as {name} = "main",'
+                f" not {value!r}"
+            )
+        texts[name] = value
+    return texts
+
+
 def apply_variables(api: Api, repo: str, drift: list[Drift]) -> None:
     """Each variable by itself, so that one that GitHub refuses keeps no other from
     being set; one that the configuration wants empty goes."""
@@ -1645,12 +1704,18 @@ MAIN_ONLY = {"protected_branches": False, "custom_branch_policies": True}
 BYPASS = "can_admins_bypass"
 
 
+def environment_path(repo: str, name: str) -> str:
+    """The path of an environment, whose name may hold spaces and slashes."""
+    return f"repos/{repo}/environments/{urllib.parse.quote(name, safe='')}"
+
+
 def check_environments(
     api: Api, repo: str, want: dict[str, dict[str, Json]]
 ) -> list[Drift]:
     drift = []
     for name, config in want.items():
-        environment = api.get(f"repos/{repo}/environments/{name}")
+        path = environment_path(repo, name)
+        environment = api.get(path)
         if environment is None:
             drift.append(Drift(f"environment {name}", "main only", "missing"))
         else:
@@ -1665,16 +1730,14 @@ def check_environments(
             bypass = environment.get(BYPASS, True)
             if bypass is not False:
                 drift.append(Drift(f"environment {name}.{BYPASS}", False, bypass))
-        present = {
-            item["name"]
-            for item in api.get_all(f"repos/{repo}/environments/{name}/secrets")
-        }
+        present = {item["name"] for item in api.get_all(f"{path}/secrets")}
         for secret in config.get("secrets", []):
             if secret not in present:
                 command = (
                     "python3 .github/blueprint.py app connect --key-file FILE"
                     if secret == RELEASE_KEY
-                    else f"gh secret set {secret} --env {name} --repo {repo}"
+                    else f"gh secret set {secret} --env {shlex.quote(name)}"
+                    f" --repo {repo}"
                     # The prompt of gh reads one line, which of a private key is
                     # stored as if it were all of it.
                     + (" < KEY_FILE" if secret.endswith("_PRIVATE_KEY") else "")
@@ -1690,42 +1753,72 @@ def check_environments(
 def branch_policies(api: Api, repo: str, environment: str) -> list[Json]:
     """The branches and tags from which an environment may be used."""
     return api.get_all(
-        f"repos/{repo}/environments/{environment}/deployment-branch-policies"
+        f"{environment_path(repo, environment)}/deployment-branch-policies"
     )
 
 
+def own_rules(environment: Json) -> dict[str, Json]:
+    """The rules of an environment that the settings don't name and that a person set:
+    the people and teams who approve a deployment, and the time that it waits. A write
+    of an environment names them again, since GitHub doesn't say that it keeps a rule
+    that a write leaves out."""
+    rules: dict[str, Json] = {}
+    for rule in (environment or {}).get("protection_rules") or []:
+        if rule.get("type") == "wait_timer":
+            rules["wait_timer"] = rule.get("wait_timer", 0)
+        elif rule.get("type") == "required_reviewers":
+            rules["prevent_self_review"] = bool(rule.get("prevent_self_review"))
+            rules["reviewers"] = [
+                {"type": item["type"], "id": item["reviewer"]["id"]}
+                for item in rule.get("reviewers") or []
+                # A person who left GitHub has none.
+                if item.get("reviewer")
+            ]
+    return rules
+
+
 def apply_environments(api: Api, repo: str, drift: list[Drift]) -> None:
+    """Each environment by itself, so that one that GitHub refuses keeps no other from
+    being set."""
     # An environment may differ in its branches and in its bypass at once, and one
     # write sets both.
     names = dict.fromkeys(
         item.setting.removeprefix("environment ").removesuffix(f".{BYPASS}")
         for item in drift
     )
+    attempts = Attempts("environments")
     for name in names:
-        path = f"repos/{repo}/environments/{name}"
-        try:
-            api.put(path, {"deployment_branch_policy": MAIN_ONLY, BYPASS: False})
-        except GitHubError as error:
-            # A private repository without GitHub Enterprise may refuse the bypass,
-            # which GitHub keeps to its protection rules there: the environment is
-            # still created for main only, and the next check names the bypass.
-            if error.status != 422:
-                raise
-            api.put(path, {"deployment_branch_policy": MAIN_ONLY})
-        policies = branch_policies(api, repo, name)
-        for policy in policies:
-            if (policy.get("type", "branch"), policy["name"]) != ("branch", "main"):
-                api.delete(
-                    f"repos/{repo}/environments/{name}/deployment-branch-policies/{policy['id']}"
-                )
-        if not any(
-            (policy.get("type", "branch"), policy["name"]) == ("branch", "main")
-            for policy in policies
-        ):
-            api.post(
-                f"repos/{repo}/environments/{name}/deployment-branch-policies",
-                {"name": "main", "type": "branch"},
-            )
+        attempts.send(
+            f"environment {name}", "main only", apply_environment, api, repo, name
+        )
+    attempts.finish()
+
+
+def apply_environment(api: Api, repo: str, name: str) -> None:
+    """The environment for main only, without the bypass of the administrators, and
+    with the rules that a person set besides."""
+    path = environment_path(repo, name)
+    rules = {**own_rules(api.get(path)), "deployment_branch_policy": MAIN_ONLY}
+    try:
+        api.put(path, {**rules, BYPASS: False})
+    except GitHubError as error:
+        # A private repository without GitHub Enterprise may refuse the bypass, which
+        # GitHub keeps to its protection rules there: the environment is still created
+        # for main only, and the next check names the bypass.
+        if error.status != 422:
+            raise
+        api.put(path, rules)
+    policies = branch_policies(api, repo, name)
+    for policy in policies:
+        if (policy.get("type", "branch"), policy["name"]) != ("branch", "main"):
+            api.delete(f"{path}/deployment-branch-policies/{policy['id']}")
+    if not any(
+        (policy.get("type", "branch"), policy["name"]) == ("branch", "main")
+        for policy in policies
+    ):
+        api.post(
+            f"{path}/deployment-branch-policies", {"name": "main", "type": "branch"}
+        )
 
 
 # --------------------------------------------------------------------------- community
@@ -1818,7 +1911,10 @@ def check_labels(api: Api, repo: str, want: dict[str, dict[str, str]]) -> list[D
 def apply_labels(
     api: Api, repo: str, want: dict[str, dict[str, str]], drift: list[Drift]
 ) -> None:
+    """Each label by itself, so that one that GitHub refuses keeps no other from being
+    set."""
     have = labels(api, repo)
+    attempts = Attempts("labels")
     for item in drift:
         name = item.setting.removeprefix("label ")
         body = {
@@ -1827,33 +1923,60 @@ def apply_labels(
             "description": want[name]["description"],
         }
         current = have.get(name.casefold())
-        if current is None:
-            try:
-                api.post(f"repos/{repo}/labels", body)
-                continue
-            except GitHubError as error:
-                # Created a moment ago, such as by the Labels workflow when a push
-                # starts both: then it is updated like any other.
-                if "already_exists" not in error.codes:
-                    raise
-            current = {"name": name}
-        path = urllib.parse.quote(current["name"], safe="")
-        # GitHub renames a label, such as Bug to bug, through new_name.
-        update = {"new_name": name, **{k: v for k, v in body.items() if k != "name"}}
-        api.patch(f"repos/{repo}/labels/{path}", update)
+        attempts.send(item.setting, "set", apply_label, api, repo, body, current)
+    attempts.finish()
+
+
+def apply_label(api: Api, repo: str, body: dict[str, str], current: Json) -> None:
+    """The label of body, in place of current, the label of that name in any case, or
+    new without one."""
+    name = body["name"]
+    if current is None:
+        try:
+            api.post(f"repos/{repo}/labels", body)
+            return
+        except GitHubError as error:
+            # Created a moment ago, such as by the Labels workflow when a push starts
+            # both: then it is updated like any other.
+            if "already_exists" not in error.codes:
+                raise
+        current = {"name": name}
+    path = urllib.parse.quote(current["name"], safe="")
+    # GitHub renames a label, such as Bug to bug, through new_name.
+    update = {"new_name": name, **{k: v for k, v in body.items() if k != "name"}}
+    api.patch(f"repos/{repo}/labels/{path}", update)
+
+
+# The color of a label, as GitHub takes it.
+COLOR = re.compile(r"[0-9a-fA-F]{6}")
+# The most characters that GitHub takes for the description of a label.
+LONGEST_DESCRIPTION = 100
 
 
 def load_labels(path: Path) -> dict[str, dict[str, str]]:
+    """The labels of labels.toml by their names, each as GitHub takes it: with a name,
+    a color of six hexadecimal digits and a description of 100 characters at most."""
     if not path.exists():
         return {}
-    labels = tomllib.loads(path.read_text(encoding="utf-8")).get("label", [])
-    return {
-        label["name"]: {
-            "color": label["color"],
-            "description": label.get("description", ""),
-        }
-        for label in labels
-    }
+    found = {}
+    for label in tomllib.loads(path.read_text(encoding="utf-8")).get("label", []):
+        label = label if isinstance(label, dict) else {}
+        name, color = label.get("name"), label.get("color")
+        description = label.get("description", "")
+        if not isinstance(name, str) or not name:
+            raise ConfigError(f"{path.name}: each [[label]] needs a name")
+        if not isinstance(color, str) or not COLOR.fullmatch(color):
+            raise ConfigError(
+                f"{path.name}: the label {name} needs a color of six hexadecimal"
+                f' digits without #, such as "0e8a16", not {color!r}'
+            )
+        if not isinstance(description, str) or len(description) > LONGEST_DESCRIPTION:
+            raise ConfigError(
+                f"{path.name}: the description of the label {name} is a text of"
+                f" {LONGEST_DESCRIPTION} characters at most, which GitHub takes"
+            )
+        found[name] = {"color": color, "description": description}
+    return found
 
 
 # --------------------------------------------------------------------------- settings
@@ -1877,7 +2000,7 @@ def merge(base: dict[str, Json], extra: dict[str, Json]) -> dict[str, Json]:
 def no_release_app_by_choice(variables: dict[str, str]) -> bool:
     """Whether the variables say that the repository has no release app, by choice:
     RELEASE_AUTOMATION_CLIENT_ID = "". Without the variable, it has none yet."""
-    return not str(variables.get("RELEASE_AUTOMATION_CLIENT_ID", "-")).strip()
+    return not variables.get("RELEASE_AUTOMATION_CLIENT_ID", "-").strip()
 
 
 def without_release_key(
@@ -1925,14 +2048,17 @@ class Settings:
         project = path.with_name("repository.project.toml")
         if project.exists():
             own = tomllib.loads(project.read_text(encoding="utf-8"))
-            own_release_app(config.get("variables", {}), own.get("variables", {}))
+            own_release_app(
+                variable_texts(config.get("variables", {})),
+                variable_texts(own.get("variables", {})),
+            )
             config = merge(config, own)
         branch = config.get("branch", {})
         checks = branch.get("required_checks", [])
         tools = code_scanning_tools(branch.get("code_scanning_tools", []))
         actions = config.get("actions", {})
         check_actions_config(actions)
-        variables = config.get("variables", {})
+        variables = variable_texts(config.get("variables", {}))
         root = path.parent.parent if root is None else root
         reviews = branch_reviews(branch, root)
         rulesets = [main_ruleset(checks, tools), tag_ruleset()]
@@ -1941,10 +2067,12 @@ class Settings:
             rulesets.insert(1, reviews_ruleset(reviews, app_id))
         if app_id is not None:
             rulesets.append(tag_creation_ruleset(app_id))
+            if variables.get("PUBLISH_TO", "").strip() == ACTION:
+                rulesets.append(major_tag_ruleset(app_id))
         variables = {
             **variables,
-            REVIEWS_VARIABLE: str(
-                variables.get(REVIEWS_VARIABLE, "on" if reviews.wanted else "off")
+            REVIEWS_VARIABLE: variables.get(
+                REVIEWS_VARIABLE, "on" if reviews.wanted else "off"
             ),
         }
         return cls(
@@ -2212,12 +2340,14 @@ def refusal(part: str, error: GitHubError) -> str:
         and len(set(map(str, error.errors))) == 1
     ):
         lines = "".join(f"\n  {item}: {what}" for item, what in error.outcomes)
+        items = "security switches" if part == "security" else part
         # After a stop, GitHub never saw the items that came after it.
         if any(what.startswith("stopped") for _, what in error.outcomes):
             return (
-                f"GitHub refused some of the {part} before it stopped answering:{lines}"
+                f"GitHub refused some of the {items} before it stopped answering:"
+                f"{lines}"
             )
-        return f"GitHub refused some of the {part}, and took the others:{lines}"
+        return f"GitHub refused some of the {items}, and took the others:{lines}"
     return f"the {part} could not be applied: {error}{hint(part, error)}"
 
 
@@ -2285,7 +2415,11 @@ def hint(part: str, error: GitHubError) -> str:
 def describe(drift: list[Drift]) -> str:
     lines = []
     for item in drift:
-        line = f"  {item.setting}: GitHub has {json.dumps(item.have)}, the configuration wants {json.dumps(item.want)}"
+        # In the letters of the settings, such as those of a description in German.
+        have, want = (
+            json.dumps(value, ensure_ascii=False) for value in (item.have, item.want)
+        )
+        line = f"  {item.setting}: GitHub has {have}, the configuration wants {want}"
         if item.manual:
             line += f"\n      {item.manual}"
         lines.append(line)

@@ -52,8 +52,13 @@
   platformAutomerge: true,
   automergeType: "pr",
   automergeStrategy: "squash",
-  // Renovate keeps its own branches up to date with main.
-  rebaseWhen: "behind-base-branch",
+  // Renovate builds a branch anew when it conflicts with main or its versions change,
+  // not whenever it is behind: every run did that for each open update after each
+  // merge, and each time every check ran again, though only the first update of the
+  // line of the branch bot can merge next. The branch bot brings each one up to date
+  // in its turn, and the nightly look of the bot-health bot has one built anew whose
+  // checks failed on an older main (decision 1466 of the blueprint).
+  rebaseWhen: "conflicted",
   // The title check sets the labels.
   labels: [],
   prConcurrentLimit: 10,
@@ -479,6 +484,27 @@
       matchDepNames: ["nextcloud/ocp"],
       matchUpdateTypes: ["major"],
       enabled: false,
+    },
+    {
+      // An image of Playwright holds the browsers of one release, which only the
+      // package of the same release starts, so both move in one pull request, those of
+      // Node here and those of Python below: Playwright for Python has releases of its
+      // own, and one group of both languages would hold two versions. The packages come
+      // without the week (decision 0168), and beside the npm tools Renovate gave npm the
+      // week of another tool as --before: npm found no Playwright that old, installed
+      // every tool again without --before and warned of it. In a group of their own,
+      // npm gets no --before.
+      matchDatasources: ["docker", "npm"],
+      matchPackageNames: ["mcr.microsoft.com/playwright", "playwright", "playwright-core", "@playwright/**"],
+      groupName: "Playwright",
+    },
+    {
+      // Not the image of the social preview, which the blueprint brings with its own
+      // Playwright and which moves with the other images.
+      matchDatasources: ["docker", "pypi"],
+      matchPackageNames: ["mcr.microsoft.com/playwright/python", "playwright"],
+      matchFileNames: ["!.github/social-preview/**"],
+      groupName: "Playwright for Python",
     },
   ],
 }

@@ -332,6 +332,24 @@ def settle_pins(path: str, content: bytes) -> tuple[bytes, list[Pin]]:
     return b"".join(settled), pins
 
 
+def leave_deleted(root: Path, rendered: Path | None) -> tuple[str, ...]:
+    """Take the files out of the update that this repository deleted: a new file for
+    main that the blueprint had rendered for the version before too. `copier update`
+    leaves a deleted file of the blueprint away, but writes one of _skip_if_exists,
+    such as a file of the sample code, anew whenever it is missing. Without the
+    rendering of the version before, the bot can't tell such a file from a new one."""
+    if rendered is None:
+        return ()
+    deleted = tuple(
+        change.path
+        for change in staged_changes(root)
+        if change.before == ABSENT and (rendered / change.path).is_file()
+    )
+    for path in deleted:
+        git(root, "rm", "--quiet", "--force", "--", f":(literal){path}")
+    return deleted
+
+
 def resolve_pins(root: Path) -> tuple[Pin, ...]:
     """Resolve the conflicts of pins in each text file that `copier update` staged in
     the checkout at root, in the file and in the index: the update then waits for a
@@ -370,6 +388,8 @@ class Update:
     dropped: tuple[str, ...] = ()
     # The conflicts of pins that resolve_pins resolved to the higher version.
     pins: tuple[Pin, ...] = ()
+    # The files that this repository deleted, which leave_deleted took out.
+    deleted: tuple[str, ...] = ()
 
     @classmethod
     def read(
@@ -378,10 +398,12 @@ class Update:
         source: str = SOURCE,
         rendered: Path | None = None,
         pins: tuple[Pin, ...] = (),
+        deleted: tuple[str, ...] = (),
     ) -> Update:
         """What is staged in the checkout at root; rendered is a folder with what the
         blueprint rendered for the version before, with the answers of the repository,
-        and pins the conflicts of pins that the bot resolved there."""
+        pins the conflicts of pins that the bot resolved there, and deleted the files
+        that it took out of the update."""
         changes = staged_changes(root)
         return cls(
             source=source,
@@ -398,6 +420,7 @@ class Update:
             ),
             dropped=dropped_changes(root, changes, rendered),
             pins=pins,
+            deleted=deleted,
         )
 
     @property
@@ -492,6 +515,38 @@ def strangers(api: Api, repo: str, root: Path, pull: Json, app: str) -> list[Jso
         if (commit.get("author") or {}).get("login") != app
         and not clean_merge(root, commit)
     ]
+
+
+def changed_paths(root: Path, before: str, after: str) -> set[str]:
+    """The files that differ between two commits or trees."""
+    output = git(
+        root, "diff-tree", "-r", "-z", "--name-only", "--no-renames", before, after
+    )
+    return set(output.decode().split("\0")[:-1])
+
+
+def fixed_since(api: Api, repo: str, root: Path, pull: Json, update: Update) -> bool:
+    """Whether the head of the pull request is this update with nothing but commits of
+    the other bots on top, such as a fix of the fix bot or a picture of the diagram
+    bot: the head differs from the update only in files that these commits changed. A
+    new commit of the update would drop them, and the checks would fail and the bots
+    commit once more. A commit that the checkout lacks says nothing, so the update is
+    made anew."""
+    commits = list(pages(api, f"repos/{repo}/pulls/{pull['number']}/commits"))
+    titles = [str(item["commit"]["message"]).partition("\n")[0] for item in commits]
+    if titles[:1] != [update.title]:
+        return False
+    fixed: set[str] = set()
+    try:
+        for commit in commits[1:]:
+            parents = [str(parent["sha"]) for parent in commit["parents"]]
+            # A merge of the branch bot only brings main into the branch.
+            if len(parents) == 1:
+                fixed |= changed_paths(root, parents[0], str(commit["sha"]))
+        head = str(pull["head"]["sha"])
+        return changed_paths(root, head, update.tree) <= fixed
+    except OSError:
+        return False
 
 
 def head_tree(api: Api, repo: str, pull: Json) -> str:
@@ -773,7 +828,7 @@ def releases_between(api: Api, source: str, before: str, after: str) -> list[Rel
 
 # A line that opens or closes a block of code, the inline code of a line, a heading,
 # and the heading of a version that release-please writes above its notes.
-FENCE = re.compile(r" {0,3}(?:`{3,}|~{3,})")
+FENCE = re.compile(r" {0,3}(?P<fence>`{3,}(?=[^`]*$)|~{3,})(?P<rest>.*)")
 INLINE_CODE = re.compile(r"(`+).+?\1")
 HEADING = re.compile(r" {0,3}(#{1,5}) ")
 VERSION_HEADING = re.compile(r" {0,3}#{1,3} \[?v?\d+\.\d+\.\d+")
@@ -811,11 +866,21 @@ def curated(notes: str, source: str) -> str:
     if cut and written.strip():
         text = written
     lines: list[str] = []
-    fenced = False
+    opened = ""
     for line in text.strip("\n").split("\n"):
-        if FENCE.match(line):
-            fenced = not fenced
-        elif not fenced:
+        fence = FENCE.match(line)
+        if fence and not opened:
+            opened = fence["fence"]
+        elif opened:
+            # A block ends at a line of nothing but its own fence, at least as long: a
+            # longer one may show a shorter one as code.
+            if (
+                fence
+                and fence["fence"].startswith(opened)
+                and not fence["rest"].strip()
+            ):
+                opened = ""
+        else:
             if not lines and VERSION_HEADING.match(line):
                 continue
             heading = HEADING.match(line)
@@ -1204,7 +1269,8 @@ def update_pull_request(
     request to it; the answer says what happened. Rendered is the folder with what the
     blueprint rendered for the version before, which tells the changes of the
     repository that the update drops."""
-    update = Update.read(root, source, rendered, resolve_pins(root))
+    deleted = leave_deleted(root, rendered)
+    update = Update.read(root, source, rendered, resolve_pins(root), deleted)
     if not update.changes:
         return f"The blueprint's {update.after} changes nothing in this repository."
     pull = open_pull(api, repo)
@@ -1216,7 +1282,9 @@ def update_pull_request(
         done = "Opened"
     elif strangers(api, repo, root, pull, app):
         return leave_alone(api, repo, pull, update)
-    elif head_tree(api, repo, pull) == update.tree:
+    elif head_tree(api, repo, pull) == update.tree or fixed_since(
+        api, repo, root, pull, update
+    ):
         done = "Kept"
     else:
         number = pull["number"]
@@ -1252,7 +1320,18 @@ def update_pull_request(
         )
     if update.waits:
         text += ", auto-merge off"
-    return text + "." + pins_note(update.pins)
+    return text + "." + pins_note(update.pins) + deleted_note(update.deleted)
+
+
+def deleted_note(paths: Sequence[str]) -> str:
+    """The files that the update left deleted, for the log and the summary of the
+    job."""
+    if not paths:
+        return ""
+    return (
+        "\nThe update left these files of the project away, which this repository had"
+        " deleted:\n" + "\n".join(f"- `{path}`" for path in paths)
+    )
 
 
 def pins_note(pins: Sequence[Pin]) -> str:

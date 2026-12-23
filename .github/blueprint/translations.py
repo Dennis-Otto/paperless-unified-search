@@ -23,7 +23,10 @@ unnoticed until a user reports it.
 source and loses the texts that the source no longer has, and each `l10n/<language>.js`
 is written from its `l10n/<language>.json`. A text that a language lacks, or whose
 placeholders differ, needs words that only a person can write, so the check names it.
-What only a project knows, such as which texts its code uses, stays a check of its own.
+A file that names a key twice, as after a merge of two branches that both added a group
+of texts, stays as it is for a person too: JSON keeps only the last of the two, so a
+fix would drop the texts of the first for good. What only a project knows, such as which
+texts its code uses, stays a check of its own.
 """
 
 from __future__ import annotations
@@ -37,10 +40,13 @@ from pathlib import Path
 from typing import Any
 
 # The placeholders of each layout: {name} of Home Assistant; %s, %1$s, %d, %n and
-# {name} of Nextcloud; $NAME$ of Chrome, whose names are the same in any case.
+# {name} of Nextcloud; $NAME$ of Chrome, whose names are the same in any case, and $1
+# to $9, which stand for a value without a name; $$ is a dollar.
 HOME_ASSISTANT_PLACEHOLDER = re.compile(r"\{[^{}\s]+\}")
 NEXTCLOUD_PLACEHOLDER = re.compile(r"%(?:(\d+)\$)?([sdfn])|\{[A-Za-z0-9_]+\}")
-CHROME_PLACEHOLDER = re.compile(r"\$([A-Za-z0-9_@]+)\$")
+CHROME_PLACEHOLDER = re.compile(
+    r"\$\$|\$(?P<name>[A-Za-z0-9_@]+)\$|\$(?P<number>[1-9])"
+)
 # A plural of Nextcloud: its singular and its plural as the key of one text.
 PLURAL = re.compile(r"_(.*)_::_(.*)_", re.DOTALL)
 NPLURALS = re.compile(r"nplurals\s*=\s*(\d+)")
@@ -97,6 +103,19 @@ class Result:
     fixed: list[str] = field(default_factory=list)
 
 
+class Twice(ValueError):
+    """A key that one object of a JSON file names twice."""
+
+
+def unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """An object of JSON from its pairs; Twice for one that names a key twice."""
+    found = dict(pairs)
+    if len(found) < len(pairs):
+        [(key, _), *_] = Counter(key for key, _ in pairs).most_common(1)
+        raise Twice(key)
+    return found
+
+
 def line_of(text: str, keys: tuple[str, ...]) -> int:
     """The line of a key of a JSON file, below the keys before it, or 0 without one."""
     position = 0
@@ -122,14 +141,40 @@ def write(root: Path, path: Path, text: str, result: Result) -> None:
 
 def read_json(root: Path, path: Path, result: Result) -> tuple[str, Any] | None:
     """The text of a JSON file and what it holds, or None, with a finding, for one that
-    is no JSON."""
-    text = path.read_text(encoding="utf-8")
+    is no JSON, no UTF-8, or that names a key twice, of which JSON keeps the last."""
+    name = path.relative_to(root).as_posix()
     try:
-        return text, json.loads(text)
-    except ValueError as error:
-        result.findings.append(
-            Finding(path.relative_to(root).as_posix(), f"is no JSON: {error}")
+        text = path.read_text(encoding="utf-8")
+        return text, json.loads(text, object_pairs_hook=unique)
+    except Twice as twice:
+        key = json.dumps(str(twice), ensure_ascii=False)
+        found = Finding(
+            name,
+            f"names {key} twice in one group, and only the last counts: put the texts "
+            "of both into one",
+            second_line_of(text, key),
         )
+    except UnicodeDecodeError:
+        found = Finding(name, "is no text in UTF-8")
+    except ValueError as error:
+        found = Finding(name, f"is no JSON: {error}")
+    result.findings.append(found)
+    return None
+
+
+def second_line_of(text: str, key: str) -> int:
+    """The line of the second of two keys, as the file writes them, or 0 where other
+    groups have a key of that name too."""
+    places = [match.start() for match in re.finditer(rf"{re.escape(key)}\s*:", text)]
+    return text.count("\n", 0, places[1]) + 1 if len(places) == 2 else 0
+
+
+def read_text(path: Path) -> str | None:
+    """The text of a file, or None for one that isn't there or isn't UTF-8, which
+    says nothing that a catalog could match."""
+    try:
+        return path.read_text(encoding="utf-8") if path.is_file() else None
+    except UnicodeDecodeError:
         return None
 
 
@@ -184,9 +229,7 @@ def home_assistant(root: Path, folder: Path, fix: bool, result: Result) -> None:
     if not isinstance(source, dict):
         result.findings.append(Finding(source_name, "holds no object of texts"))
         return
-    if source_path == strings and (
-        not english.is_file() or english.read_text(encoding="utf-8") != source_text
-    ):
+    if source_path == strings and read_text(english) != source_text:
         if fix:
             write(root, english, source_text, result)
         else:
@@ -237,7 +280,8 @@ def translation(
             write(root, path, dumped(wanted), result)
             text, tree = dumped(wanted), wanted
         else:
-            stale = [key for key in leaves(tree) if key not in leaves(wanted)]
+            left = leaves(wanted)
+            stale = [key for key in leaves(tree) if key not in left]
             result.findings.append(
                 Finding(
                     name,
@@ -263,10 +307,11 @@ def translation(
     for key, value in mine.items():
         if key not in texts:
             continue
-        where = line_of(text, key)
         dotted = ".".join(key)
         if not isinstance(value, str) or not value.strip():
-            result.findings.append(Finding(name, f"has no words for {dotted}", where))
+            result.findings.append(
+                Finding(name, f"has no words for {dotted}", line_of(text, key))
+            )
             continue
         theirs = set(HOME_ASSISTANT_PLACEHOLDER.findall(str(texts[key])))
         ours = set(HOME_ASSISTANT_PLACEHOLDER.findall(value))
@@ -277,7 +322,7 @@ def translation(
                     f"shows the placeholders {quoted(ours)} in {dotted}, but "
                     f"{source_name} {quoted(theirs)}: each stands for a value, so "
                     "keep those of the source",
-                    where,
+                    line_of(text, key),
                 )
             )
 
@@ -330,8 +375,9 @@ def js_to_json(text: str) -> str:
     def literal(found: re.Match[str]) -> str:
         if found["string"] is None:
             return f"{found['space']}{found['end']}"
-        value = JS_ESCAPE.sub(js_unescape, found["string"][1:-1])
-        return json.dumps(value, ensure_ascii=False)
+        # In ASCII, so that JSON joins the two halves of a letter such as an emoji,
+        # which JavaScript writes as two escapes.
+        return json.dumps(JS_ESCAPE.sub(js_unescape, found["string"][1:-1]))
 
     return JS_LITERAL.sub(literal, text)
 
@@ -353,7 +399,7 @@ def registered(text: str) -> tuple[str, Any, str] | None:
 
 def app_id(root: Path) -> str:
     info = root / "appinfo/info.xml"
-    found = APP_ID.search(info.read_text(encoding="utf-8")) if info.is_file() else None
+    found = APP_ID.search(read_text(info) or "")
     return found[1] if found else root.resolve().name
 
 
@@ -411,7 +457,7 @@ def browser(
     """l10n/<language>.js, which has to say what l10n/<language>.json says."""
     script = path.with_suffix(".js")
     name = script.relative_to(root).as_posix()
-    found = registered(script.read_text(encoding="utf-8")) if script.is_file() else None
+    found = registered(read_text(script) or "")
     if found is not None and found[1] == texts and found[2] == plural:
         return
     if fix:
@@ -435,29 +481,27 @@ def nextcloud_text(
     name: str, text: str, key: str, value: Any, forms: int, result: Result
 ) -> None:
     """One text of a catalog of Nextcloud: its words, its placeholders and its forms."""
-    where = line_of(text, ("translations", key))
+
+    def wrong(message: str) -> None:
+        line = line_of(text, ("translations", key))
+        result.findings.append(Finding(name, message, line))
+
     shown = json.dumps(key, ensure_ascii=False)
     plural = PLURAL.fullmatch(key)
     if plural is None:
         if not isinstance(value, str) or not value.strip():
-            result.findings.append(Finding(name, f"has no words for {shown}", where))
+            wrong(f"has no words for {shown}")
             return
         compared = [(value, key)]
     else:
         if not isinstance(value, list) or len(value) != forms:
-            result.findings.append(
-                Finding(
-                    name,
-                    f"has {len(value) if isinstance(value, list) else 'no list of'} "
-                    f"form(s) for {shown}, but its pluralForm names {forms}",
-                    where,
-                )
+            wrong(
+                f"has {len(value) if isinstance(value, list) else 'no list of'} "
+                f"form(s) for {shown}, but its pluralForm names {forms}"
             )
             return
         if not all(isinstance(form, str) and form.strip() for form in value):
-            result.findings.append(
-                Finding(name, f"has a form without words for {shown}", where)
-            )
+            wrong(f"has a form without words for {shown}")
             return
         # A form may write the count as a word, as "one document" does.
         compared = [(form, plural[2]) for form in value]
@@ -467,14 +511,10 @@ def nextcloud_text(
         if plural is not None:
             del ours["%n"], theirs["%n"]
         if ours != theirs:
-            result.findings.append(
-                Finding(
-                    name,
-                    f"shows the placeholders {quoted(ours)} in "
-                    f"{json.dumps(translated, ensure_ascii=False)}, but {shown} "
-                    f"{quoted(theirs)}: each stands for a value, so keep them",
-                    where,
-                )
+            wrong(
+                f"shows the placeholders {quoted(ours)} in "
+                f"{json.dumps(translated, ensure_ascii=False)}, but {shown} "
+                f"{quoted(theirs)}: each stands for a value, so keep them"
             )
             return
 
@@ -483,7 +523,12 @@ def nextcloud_text(
 
 
 def chrome_placeholders(message: str) -> set[str]:
-    return {name.upper() for name in CHROME_PLACEHOLDER.findall(message)}
+    """The placeholders of a message: the names of $NAME$, in capitals, and $1 to $9."""
+    return {
+        f"${match['number']}" if match["number"] else match["name"].upper()
+        for match in CHROME_PLACEHOLDER.finditer(message)
+        if match["name"] or match["number"]
+    }
 
 
 def chrome_defined(entry: Mapping[str, Any]) -> dict[str, Any]:
@@ -500,7 +545,7 @@ def chrome(root: Path, manifest: Path, fix: bool, result: Result) -> None:
     """The messages of each language of _locales/ against the default_locale."""
     locales = manifest.parent / "_locales"
     try:
-        default = json.loads(manifest.read_text(encoding="utf-8")).get("default_locale")
+        default = json.loads(read_text(manifest) or "").get("default_locale")
     except (ValueError, AttributeError):
         return
     if not isinstance(default, str) or not locales.is_dir():
@@ -590,11 +635,14 @@ def messages(
     """Each message of a language: its words, the placeholders that it shows, as the
     source shows them, and their definitions, with the content of the source."""
     name = path.relative_to(root).as_posix()
+
+    def wrong(key: str, message: str) -> None:
+        result.findings.append(Finding(name, message, line_of(text, (key,))))
+
     for key, entry in catalog.items():
-        where = line_of(text, (key,))
         message = entry.get("message") if isinstance(entry, dict) else None
         if not isinstance(message, str) or not message.strip():
-            result.findings.append(Finding(name, f"has no words for {key}", where))
+            wrong(key, f"has no words for {key}")
             continue
         original = source.get(key)
         if not isinstance(original, dict):
@@ -603,38 +651,29 @@ def messages(
         theirs = chrome_placeholders(str(original.get("message", "")))
         defined, contents = chrome_defined(entry), chrome_defined(original)
         if ours != theirs:
-            result.findings.append(
-                Finding(
-                    name,
-                    f"shows the placeholders {quoted(ours)} in {key}, but "
-                    f"{source_name} {quoted(theirs)}: each stands for a value, so "
-                    "keep those of the source",
-                    where,
-                )
+            wrong(
+                key,
+                f"shows the placeholders {quoted(ours)} in {key}, but "
+                f"{source_name} {quoted(theirs)}: each stands for a value, so "
+                "keep those of the source",
             )
-        for placeholder in sorted(ours):
+        # $1 to $9 need no definition.
+        for placeholder in sorted(name for name in ours if name[0] != "$"):
             if placeholder not in defined:
-                result.findings.append(
-                    Finding(
-                        name,
-                        f"shows ${placeholder}$ in {key}, which its placeholders don't "
-                        "define",
-                        where,
-                    )
+                wrong(
+                    key,
+                    f"shows ${placeholder}$ in {key}, which its placeholders don't "
+                    "define",
                 )
             elif (
                 placeholder in contents
                 and defined[placeholder] != contents[placeholder]
             ):
-                result.findings.append(
-                    Finding(
-                        name,
-                        f"defines ${placeholder}$ of {key} as "
-                        f"{json.dumps(defined[placeholder])}, but {source_name} as "
-                        f"{json.dumps(contents[placeholder])}: it would show another "
-                        "value",
-                        where,
-                    )
+                wrong(
+                    key,
+                    f"defines ${placeholder}$ of {key} as "
+                    f"{json.dumps(defined[placeholder])}, but {source_name} as "
+                    f"{json.dumps(contents[placeholder])}: it would show another value",
                 )
 
 

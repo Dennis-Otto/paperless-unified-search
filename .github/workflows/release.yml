@@ -49,9 +49,14 @@ on:
 
 permissions: {}
 
+# One run at a time, each in its turn, first in, first out: without the queue, GitHub
+# keeps one waiting run and cancels it for the next, so a merge during a release, whose
+# build takes up to an hour, took the place of the daily run, or of one started by hand
+# to release at once (decision 0076).
 concurrency:
   group: release
   cancel-in-progress: false
+  queue: max
 
 # The GitHub CLI of the jobs sends no telemetry to GitHub.
 env:
@@ -59,6 +64,12 @@ env:
   # Each call of its API asks for the version of the REST API that the steps are
   # written for (decision 0125).
   API_VERSION_HEADER: "X-GitHub-Api-Version: 2022-11-28"
+  # The release pull request among those with its label, for the --jq of a list with
+  # headRefName and isCrossRepository: only one from the branch that release-please
+  # makes in this repository. The label alone says nothing, as whoever may sort pull
+  # requests can put it on any other, which the steps here would then rebuild and merge.
+  RELEASE_PULLS: >-
+    map(select(.isCrossRepository == false and (.headRefName | startswith("release-please--"))))
 
 jobs:
   release-please:
@@ -266,8 +277,8 @@ jobs:
           # once auto-merge is turned on. A merge that changes the notes, a feat, fix or
           # perf, still rebuilds it at once, by release-please itself (decision 0175).
           set -euo pipefail
-          gh pr list --state open --label "autorelease: pending" --json number,headRefName \
-            --jq '.[] | "\(.number) \(.headRefName)"' |
+          gh pr list --state open --label "autorelease: pending" --json number,headRefName,isCrossRepository \
+            --jq "$RELEASE_PULLS"' | .[] | "\(.number) \(.headRefName)"' |
             while read -r number branch; do
               # The list can lag behind a merge: only a pull request still open is rebuilt,
               # and whether auto-merge is on comes from the same look.
@@ -337,7 +348,8 @@ jobs:
       # in a run that passes. release-please reads the override in the description
       # of a pull request instead: its title and the lines Release-As and BREAKING
       # CHANGE, which blueprint.py commit-overrides writes into each merged one since
-      # the last release. The token of the job starts no workflow with the edit.
+      # the last release; of one of anyone who doesn't belong to the repository, and of
+      # a bot, the title alone. The token of the job starts no workflow with the edit.
       - name: Give release-please the title of each merged pull request
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -372,7 +384,22 @@ jobs:
         run: |
           set -euo pipefail
           version="$(jq -r '.["."]' .release-please-manifest.json)"
-          draft="$(gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)"
+          # gh says "release not found" where there is none. GitHub fails for a moment
+          # now and then, so it asks three times; without an answer the job fails, as it
+          # would otherwise end green and leave the draft as it is.
+          draft=""
+          for attempt in 1 2 3; do
+            if draft="$(gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2> "$RUNNER_TEMP/error")" ||
+              grep -qF "release not found" "$RUNNER_TEMP/error"; then
+              break
+            fi
+            cat "$RUNNER_TEMP/error" >&2
+            if ((attempt == 3)); then
+              echo "::error::GitHub didn't say whether v$version is still a draft that this run has to finish. Run the job again."
+              exit 1
+            fi
+            sleep $((attempt * 10))
+          done
           if [[ "$draft" != true ]]; then
             echo "No draft of v$version to finish."
             exit 0
@@ -386,6 +413,19 @@ jobs:
             echo "major=${version%%.*}"
           } >> "$GITHUB_OUTPUT"
           echo "The draft of v$version is built and published now." >> "$GITHUB_STEP_SUMMARY"
+      # The author of a merged pull request may change its description at any time, also
+      # between the step above that writes the overrides and the look of release-please:
+      # a version that neither follows from the last one nor was set by someone who
+      # belongs to the repository stops the run before a beta or a release takes it.
+      - name: Check the version of the release pull request
+        if: steps.app.outputs.token != '' && steps.release.outputs.release_created != 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          set -o pipefail
+          script=.github/blueprint.py
+          [[ -f "$script" ]] || script=blueprint.py
+          python3 "$script" --repo "$GITHUB_REPOSITORY" release version | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Write the text of Unreleased and of the fragments into the release pull request
         if: steps.app.outputs.token != ''
         env:
@@ -415,7 +455,8 @@ jobs:
           # The open release pull requests; one that release-please has just created may
           # not carry its label yet, so its own output counts as well.
           {
-            gh pr list --state open --label "autorelease: pending" --json headRefName --jq '.[].headRefName'
+            gh pr list --state open --label "autorelease: pending" --json headRefName,isCrossRepository \
+              --jq "$RELEASE_PULLS | .[].headRefName"
             if [[ -n "$PR" ]]; then jq -r .headBranchName <<<"$PR"; fi
           } | sort -u |
             while read -r branch; do
@@ -509,7 +550,7 @@ jobs:
           number="$(jq -r '.number // empty' <<<"${PR:-null}")"
           if [[ -z "$number" ]]; then
             number="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --label "autorelease: pending" \
-              --json number --jq '.[0].number // ""')"
+              --json number,headRefName,isCrossRepository --jq "$RELEASE_PULLS"' | .[0].number // ""')"
           fi
           if [[ -z "$number" ]]; then
             echo "No release pull request is open."
@@ -559,19 +600,27 @@ jobs:
           GH_REPO: ${{ github.repository }}
           MESSAGE: ${{ github.event.head_commit.message }}
         run: |
+          # An error of GitHub in a pipe ends the step: gh prints its body, and jq would
+          # make null of it, the version of a beta that nobody can take back.
+          set -euo pipefail
           subject="${MESSAGE%%$'\n'*}"
           pattern='^(feat|fix|perf)(\(([a-z0-9._/-]+)\))?(!)?: '
           if [[ ! "$subject" =~ $pattern || "${BASH_REMATCH[3]}" == deps* ]]; then
             echo "No change for users, so no beta." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          branch="$(gh pr list --state open --label "autorelease: pending" --json headRefName --jq '.[0].headRefName // ""')"
+          branch="$(gh pr list --state open --label "autorelease: pending" --json headRefName,isCrossRepository \
+            --jq "$RELEASE_PULLS"' | .[0].headRefName // ""')"
           if [[ -z "$branch" ]]; then
             echo "No release pull request, so no beta." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           next="$(gh api --header "$API_VERSION_HEADER" -H "Accept: application/vnd.github.raw+json" \
             "repos/$GH_REPO/contents/.release-please-manifest.json?ref=$branch" | jq -r '.["."]')"
+          if [[ ! "$next" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+            echo "::error::.release-please-manifest.json of $branch names no version of the next release, but $next, so no beta."
+            exit 1
+          fi
           if [[ "$next" == *-* ]]; then
             echo "The next release, $next, is a prerelease itself, so no beta." >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -632,8 +681,9 @@ jobs:
     # no runner took, while its job assets passed (decision 1364).
     if: ${{ !cancelled() && (needs.assets.result == 'success' || needs.assets.outputs.attached == 'true') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
+      attestations: read # the provenance of each asset, before it is public
       contents: write
       discussions: write
     steps:
@@ -644,6 +694,12 @@ jobs:
           disable-sudo-and-containers: true
           allowed-endpoints: >-
             api.github.com:443
+            github.com:443
+            release-assets.githubusercontent.com:443
+            rekor.sigstore.dev:443
+            tuf-repo-cdn.sigstore.dev:443
+            tuf-repo.github.com:443
+            tmaproduction.blob.core.windows.net:443
       - name: Make sure that Harden-Runner blocks
         id: blocks
         # Harden-Runner goes on without its agent when the agent can't be downloaded, as
@@ -709,6 +765,12 @@ jobs:
         env:
           HOSTS: >-
             api.github.com:443
+            github.com:443
+            release-assets.githubusercontent.com:443
+            rekor.sigstore.dev:443
+            tuf-repo-cdn.sigstore.dev:443
+            tuf-repo.github.com:443
+            tmaproduction.blob.core.windows.net:443
         run: |
           deadline=$(($(date +%s) + 120))
           for endpoint in $HOSTS; do
@@ -737,6 +799,55 @@ jobs:
               sleep 3
             done
           done
+      # Until the release is public and immutable, a token that may write the contents can
+      # replace an asset of the draft. So each asset shows once more that the isolated
+      # build of this repository made it, before it is public and before a registry or a
+      # store takes it from there; the job verify looks at the rest afterwards.
+      - name: Check the provenance of every asset before it is public
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release-please.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # GitHub and Sigstore fail for a moment now and then, so each call is made up to
+          # three times, 15 seconds apart.
+          three_times() {
+            for attempt in 1 2 3; do
+              if "$@"; then
+                return 0
+              fi
+              if ((attempt < 3)); then
+                sleep 15
+              fi
+            done
+            return 1
+          }
+          draft="$RUNNER_TEMP/draft"
+          if ! three_times gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$draft" --clobber; then
+            echo "::error::GitHub failed three times to give the assets of $TAG, which stays a draft until the job runs again."
+            exit 1
+          fi
+          shopt -s nullglob
+          checked=0
+          for path in "$draft"/*; do
+            asset="${path##*/}"
+            # The signed statement itself, which carries none.
+            if [[ "$asset" == provenance.sigstore.json || "$asset" == *.intoto.jsonl ]]; then
+              continue
+            fi
+            if ! three_times gh attestation verify "$path" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/build-release.yml" \
+              --source-ref refs/heads/main --deny-self-hosted-runners > /dev/null; then
+              echo "::error title=An asset without its provenance::$asset of the draft $TAG has no valid provenance of the isolated build, so the release stays a draft. Run the job again when Sigstore or GitHub failed; otherwise someone replaced the asset: delete the draft, look at who may write the contents, and start the release anew."
+              exit 1
+            fi
+            checked=$((checked + 1))
+          done
+          if ((checked == 0)); then
+            echo "::error::The draft $TAG has no asset, not even its SBOMs, so it stays a draft: run the build again."
+            exit 1
+          fi
+          echo "Each of the $checked assets of $TAG carries the provenance of the isolated build." >> "$GITHUB_STEP_SUMMARY"
       - name: Make the complete release public
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -779,9 +890,12 @@ jobs:
             # The discussion may be missing although the release is public: GitHub
             # created the one of v1.11.1 only when the job made the call again. The
             # look goes through the REST API, as gh release view names no discussion.
-            if [[ " $* " == *" --discussion-category "* ]] &&
-              [[ -z "$(gh api --header "$API_VERSION_HEADER" "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.discussion_url // empty')" ]]; then
-              return 1
+            # A look that GitHub fails names none either, though gh prints the body of
+            # the error.
+            if [[ " $* " == *" --discussion-category "* ]]; then
+              local discussion
+              discussion="$(gh api --header "$API_VERSION_HEADER" "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.discussion_url // empty')" || return 1
+              [[ -n "$discussion" ]] || return 1
             fi
             echo "GitHub answered the call that makes $TAG public with an error, and made it public all the same." >> "$GITHUB_STEP_SUMMARY"
           }

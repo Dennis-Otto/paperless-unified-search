@@ -122,15 +122,19 @@ def coverage_table(head: Coverage, base: Coverage | None) -> tuple[list[str], bo
     of its tables, and whether the coverage of a file changes."""
     covered, lines = head.total
     now = percent(covered, lines)
-    rows = [
-        "| | Lines | Covered |",
-        "| --- | ---: | ---: |",
-        f"| This pull request | {lines} | {now:.2f} % |",
-    ]
+    table = ["| | Lines | Covered |", "| --- | ---: | ---: |"]
+    mine = f"| This pull request | {lines} | {now:.2f} %"
     if base is None:
+        rows = [*table, f"{mine} |"]
         return [*rows, "", "main has no coverage report yet to compare with."], False
     before = percent(*base.total)
-    rows.append(f"| main | {base.total[1]} | {before:.2f} % ({now - before:+.2f}) |")
+    # A change too small to show is +0.00, never -0.00.
+    change = round(now - before, 2) + 0.0
+    rows = [
+        *table,
+        f"{mine} ({change:+.2f}) |",
+        f"| main | {base.total[1]} | {before:.2f} % |",
+    ]
     changed = []
     for name in sorted(set(head.files) | set(base.files)):
         old = base.files.get(name)

@@ -169,12 +169,29 @@ jobs:
           printf '%s' "$APP_PRIVATE_KEY" > "$key"
           openssl pkey -in "$key" -check -noout
 
-          curl --fail --location --silent --show-error --retry 5 --retry-all-errors \
-            --connect-timeout 15 --max-time 300 --output "$certificate" \
-            "https://raw.githubusercontent.com/nextcloud/app-certificate-requests/master/$app_id/$app_id.crt"
-          openssl x509 -in "$certificate" -noout -checkend 0
+          requests="https://github.com/nextcloud/app-certificate-requests"
+          # --retry alone tries an error of the server or of the network again, and
+          # leaves a 404 to the step.
+          status="$(curl --location --silent --show-error --retry 5 \
+            --connect-timeout 15 --max-time 300 --output "$certificate" --write-out '%{http_code}' \
+            "https://raw.githubusercontent.com/nextcloud/app-certificate-requests/master/$app_id/$app_id.crt")" || status="no answer"
+          if [[ "$status" == 404 ]]; then
+            echo "::error::Nextcloud has issued no certificate for $app_id yet: $requests has no $app_id/$app_id.crt. Open the pull request with the request of the certificate there, and run this workflow again once Nextcloud has merged it and added the certificate."
+            exit 1
+          elif [[ "$status" != 200 ]]; then
+            echo "::error::GitHub didn't give the certificate of $app_id from $requests ($status). Run the workflow again."
+            exit 1
+          fi
+          if ! openssl x509 -in "$certificate" -noout -checkend 0; then
+            echo "::error::The certificate of $app_id in $requests has expired: ask Nextcloud for a new one there, and run this workflow again."
+            exit 1
+          fi
           # The form of oneline, which OpenSSL 3.0 prints by default and 3.5 no longer does.
-          openssl x509 -in "$certificate" -noout -subject -nameopt oneline | grep --fixed-strings "CN = $app_id"
+          subject="$(openssl x509 -in "$certificate" -noout -subject -nameopt oneline)"
+          if [[ ! "$subject" =~ CN\ =\ ([^,]+) || "${BASH_REMATCH[1]}" != "$app_id" ]]; then
+            echo "::error::The certificate in $requests is not one of $app_id: $subject."
+            exit 1
+          fi
           key_fingerprint="$(openssl pkey -in "$key" -pubout -outform DER | sha256sum | cut -d' ' -f1)"
           certificate_fingerprint="$(openssl x509 -in "$certificate" -pubkey -noout | openssl pkey -pubin -outform DER | sha256sum | cut -d' ' -f1)"
           if [[ "$key_fingerprint" != "$certificate_fingerprint" ]]; then
@@ -335,9 +352,16 @@ jobs:
           printf '%s' "$CERTIFICATE" | openssl base64 -d -A > "$RUNNER_TEMP/app.crt"
           jq --null-input --rawfile certificate "$RUNNER_TEMP/app.crt" --arg signature "$SIGNATURE" \
             '{certificate: $certificate, signature: $signature}' > "$RUNNER_TEMP/request.json"
-          curl --fail-with-body --silent --show-error --request POST \
+          if ! curl --fail-with-body --silent --show-error --request POST \
             --header "Authorization: Token $APPSTORE_TOKEN" --header 'Content-Type: application/json' \
-            --data-binary "@$RUNNER_TEMP/request.json" https://apps.nextcloud.com/api/v1/apps
+            --data-binary "@$RUNNER_TEMP/request.json" https://apps.nextcloud.com/api/v1/apps; then
+            # What the App Store answers is in the log above: 401 for a token that it
+            # doesn't know, 403 for an app that another account registered, 400 for a
+            # certificate or a signature that it refuses.
+            echo
+            echo "::error::The App Store didn't register $APP_ID; its answer is in the log above. After a 401, set the secret APPSTORE_TOKEN of the environment appstore to the token of your account at https://apps.nextcloud.com/account/token; after a 403, the app belongs to another account of the App Store."
+            exit 1
+          fi
           echo "Registered $APP_ID in the Nextcloud App Store." >> "$GITHUB_STEP_SUMMARY"
       - name: Wait until Harden-Runner has removed Docker
         # Harden-Runner removes Docker with apt-get in the background; a job that ends

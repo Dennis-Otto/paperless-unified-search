@@ -88,6 +88,7 @@ jobs:
       - name: Set up the oldest PHP of the app
         if: steps.php.outputs.oldest != steps.php.outputs.tools
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        timeout-minutes: 5
         with:
           php-version: ${{ steps.php.outputs.oldest }}
           extensions: ctype, curl, dom, fileinfo, filter, libxml, mbstring, openssl, pdo, session, simplexml, xml, xmlreader, xmlwriter, zlib
@@ -95,6 +96,7 @@ jobs:
       # The last PHP that setup-php sets up is the one that php runs.
       - name: Set up the PHP of the tools
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        timeout-minutes: 5
         with:
           php-version: ${{ steps.php.outputs.tools }}
           extensions: ctype, curl, dom, fileinfo, filter, libxml, mbstring, openssl, pdo, session, simplexml, xml, xmlreader, xmlwriter, zlib
@@ -109,23 +111,27 @@ jobs:
         run: echo "files=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
       - name: Restore the packages of Composer from the cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 5
         with:
           path: ${{ steps.composer.outputs.files }}
           key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
           restore-keys: composer-${{ runner.os }}-
       - name: Install the locked tools
+        timeout-minutes: 5
         run: composer install --no-interaction --prefer-dist --no-progress
       # krankerl comes from the cache of the CI once a run has downloaded it, so that
       # the checks don't depend on GitHub's downloads of releases. The key changes with
       # krankerl, and GitHub saves the cache only after a run that passed.
       - name: Restore krankerl from the cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 5
         with:
           path: ${{ runner.temp }}/krankerl
           key: krankerl-${{ env.KRANKERL_VERSION }}-${{ env.KRANKERL_SHA256 }}
       # Through the API with the token of the job, which survives an outage of GitHub's
       # downloads without a token (decision 0133).
       - name: Install krankerl, which builds the package of the app
+        timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -143,6 +149,7 @@ jobs:
       # and a run starts from the latest cache of its branch or of main.
       - name: Restore the cache of php-cs-fixer
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 5
         with:
           path: .php-cs-fixer.cache
           key: php-cs-fixer-${{ hashFiles('composer.lock', '.php-cs-fixer.dist.php') }}-${{ github.sha }}

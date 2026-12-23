@@ -42,6 +42,9 @@ jobs:
     name: lint
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      # Whether the pull request changes a diagram, for the job diagrams.
+      diagrams: ${{ steps.diagrams.outputs.changed }}
     env:
       # The image of markdownlint-cli2 of the Markdown and of its fix, by the tag and
       # digest of scripts/markdownlint.sh, which Renovate moves in both at once.
@@ -58,6 +61,22 @@ jobs:
           # and its head, the second parent of its merge, onto which the fix bot commits.
           fetch-depth: 0
           persist-credentials: false
+      # The job diagrams takes a runner of its own only for a pull request that changes a
+      # source, a picture or the script, or that adds a ```mermaid block: few of them do.
+      # Before the linters, so that none of them can keep the answer.
+      - name: Find whether the pull request changes a diagram
+        id: diagrams
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && github.event_name == 'pull_request' }}
+        run: |
+          # A new block, also in a quote, or a changed picture, such as its alt.
+          fence='^\+[[:space:]>]*(```+|~~~+)[[:space:]]*mermaid([[:space:]]|$)|^\+.*images/diagrams/'
+          changed=true
+          added="$(git diff HEAD^1 HEAD -- '*.md' | grep -E "$fence" || true)"
+          if [[ -z "$added" ]] && git diff --quiet HEAD^1 HEAD -- docs/diagrams docs/images/diagrams scripts/diagrams.sh; then
+            changed=false
+            echo "The pull request changes no diagram." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
       # actionlint's problem matcher, as its documentation has it, shows each error as
       # an annotation at its line, in the files of the pull request too.
       - name: Show each error of the workflows at its line
@@ -69,6 +88,7 @@ jobs:
       - name: Lint the workflows
         id: workflow-lint
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        timeout-minutes: 5
         # The image itself, as for REUSE: a step that names a docker:// image is
         # an action too, and the allowed actions in .github/repository.toml can't
         # name an image.
@@ -253,9 +273,8 @@ jobs:
       # belongs instead. A failure only with the repository variable BLUEPRINT_OWNERSHIP
       # set to fail. The old path of a rename counts too. The blueprint itself has no
       # list of its files, and a bot that brings them gets no notice. A change between
-      # the two marked lines of one of the parts of CONTRIBUTING.md or SUPPORT.md
-      # belongs to the project, and an update keeps it, so the diff of those files goes
-      # along.
+      # the two marked lines of a part of the project belongs to the project, and an
+      # update keeps it, so the diff of the files with such parts goes along.
       - name: Find the changed files of the blueprint
         id: ownership
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && github.event_name == 'pull_request' }}
@@ -270,7 +289,8 @@ jobs:
         run: |
           # The changes since the merge base: those of the pull request alone.
           git diff -z --no-renames --name-only "origin/$BASE_REF...HEAD" > "$RUNNER_TEMP/changed"
-          git diff --no-renames "origin/$BASE_REF...HEAD" -- CONTRIBUTING.md SUPPORT.md > "$RUNNER_TEMP/parts.diff"
+          git diff --no-renames "origin/$BASE_REF...HEAD" -- \
+            .gitignore CONTRIBUTING.md GOVERNANCE.md SECURITY.md SUPPORT.md > "$RUNNER_TEMP/parts.diff"
           script=.github/blueprint.py
           [[ -f "$script" ]] || script=blueprint.py
           python3 "$script" --repo "$GITHUB_REPOSITORY" ownership "$RUNNER_TEMP/changed" \
@@ -308,6 +328,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: ${{ !cancelled() && steps.documents.outputs.changed == 'true' }}
         continue-on-error: true
+        timeout-minutes: 5
         with:
           node-version: 24
           cache: npm
@@ -432,8 +453,10 @@ jobs:
 
   # The diagrams as pictures that every reader sees: the GitHub app shows a ```mermaid
   # block as code. Drawn anew when a pull request changes a source, a picture or the
-  # script, or adds a ```mermaid block, which pulls the large image of mermaid-cli;
-  # any other pull request passes at once. Once a page shows a picture of a diagram,
+  # script, or adds a ```mermaid block, which pulls the large image of mermaid-cli, as
+  # the job lint finds: for any other pull request the job is skipped, which GitHub
+  # counts as passed, and it runs when lint can't tell. Once a page shows a picture of a
+  # diagram,
   # scripts/diagrams.sh --extract turns a new block into a source and its picture as
   # well. For a branch of this repository, the diagram bot (After the checks) commits
   # what changed; for a fork, the artifact diagrams of the run holds it. The Diagrams
@@ -441,7 +464,10 @@ jobs:
   # hand on main, leaves out this job and its large image.
   diagrams:
     name: diagrams
-    if: github.event_name != 'schedule' && github.ref_name != github.event.repository.default_branch
+    needs: lint
+    if: >-
+      !cancelled() && github.event_name != 'schedule' &&
+      github.ref_name != github.event.repository.default_branch && needs.lint.outputs.diagrams != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -465,15 +491,7 @@ jobs:
           FORK: ${{ github.event.repository.fork }}
           HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
-          paths=(docs/diagrams docs/images/diagrams scripts/diagrams.sh)
-          # A new block, also in a quote, or a changed picture, such as its alt.
-          fence='^\+[[:space:]>]*(```+|~~~+)[[:space:]]*mermaid([[:space:]]|$)|^\+.*images/diagrams/'
           if [[ "$EVENT" == pull_request ]]; then
-            added="$(git diff HEAD^1 HEAD -- '*.md' | grep -E "$fence" || true)"
-            if [[ -z "$added" ]] && git diff --quiet HEAD^1 HEAD -- "${paths[@]}"; then
-              echo "The pull request changes no diagram." >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
             # The head of the pull request, onto which the diagram bot commits.
             git checkout --quiet --detach HEAD^2
           fi

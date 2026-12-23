@@ -497,7 +497,7 @@ def local_file(root: Path, page: Path, address: str) -> Path | None:
     parts = urlsplit(address)
     if parts.scheme or parts.netloc or parts.path.startswith("/"):
         return None
-    path = (page.parent / parts.path).resolve()
+    path = (page.parent / unquote(parts.path)).resolve()
     if not path.is_relative_to(root) or not path.is_file():
         return None
     return path

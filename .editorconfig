@@ -11,6 +11,10 @@ indent_size = 4
 [*.{json,jsonc,toml,yml,yaml,ts,js,mjs,css,html}]
 indent_size = 2
 
+# The scripts of the checks, which every repository has in scripts/.
+[*.sh]
+indent_size = 2
+
 # Nextcloud's style: tabs in PHP, in the app's XML and in composer.json.
 [{*.php,*.xml,composer.json}]
 indent_style = tab

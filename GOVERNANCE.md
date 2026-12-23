@@ -25,6 +25,9 @@ Before a person gets escalated permissions, such as the right to push, to merge 
 
 Decisions are discussed in public issues and pull requests whenever they contain no security-sensitive information. They prioritize secure defaults, compatibility with supported Nextcloud releases, backward compatibility, maintainability, and the needs of users running their own infrastructure. The maintainer has final responsibility for releases, App Store publication, repository access, security responses and project direction. Sustained contributors may be invited to help triage issues or review changes.
 
+<!-- The text of this project about its decisions starts below this line, and every update of the blueprint keeps it. -->
+<!-- The text of this project about its decisions ends above this line. -->
+
 ## Reviews
 
 Every change reaches `main` through a pull request that passes all required checks: the tests and checks of the project, the lint of the workflows, the licenses (REUSE) and sign-offs (DCO), CodeQL, the dependency review and the secret scan.

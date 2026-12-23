@@ -16,9 +16,9 @@ project alone. reference.py of the blueprint writes the template of the list. Th
 blueprint itself has no list, so it gets no notice. The bots that bring these files
 get none either: the blueprint bot's update and the pull requests of the other bots.
 
-Two files of the list have lines of the project: an update keeps the text between each
-pair of marked lines of CONTRIBUTING.md and of SUPPORT.md, so a change that stays between
-the lines of a pair gets no notice.
+Some files of the list have lines of the project, those of PARTS, such as
+CONTRIBUTING.md: an update keeps the text between each pair of their marked lines, so a
+change that stays between the lines of a pair gets no notice.
 """
 
 from __future__ import annotations
@@ -38,31 +38,40 @@ from blueprint.update import SOURCE
 LIST = Path(".github/blueprint/owned.txt")
 
 
-def marks(about: str) -> tuple[str, str]:
+def marks(about: str, opens: str = "<!-- ", closes: str = " -->") -> tuple[str, str]:
     """The two lines around the part of the project about something, as the template
-    writes them."""
+    writes them: comments of Markdown, or of a file with another sign for a comment."""
+    text = f"The text of this project about its {about}"
     return (
-        f"<!-- The text of this project about its {about} starts below this line, "
-        "and every update of the blueprint keeps it. -->",
-        f"<!-- The text of this project about its {about} ends above this line. -->",
+        f"{opens}{text} starts below this line, and every update of the blueprint "
+        f"keeps it.{closes}",
+        f"{opens}{text} ends above this line.{closes}",
     )
 
 
-# The parts of the project in the files of the blueprint, each in its section, as
-# template/CONTRIBUTING.md.jinja and template/SUPPORT.md.jinja write them: about its
-# requirements for changes, at the end of their list; about its checks, in ## Checks
-# before the paragraph about the dev container; about its website, at the end of
-# ## Website; about its releases, in ## Releases; about its support, below the first
-# paragraphs of SUPPORT.md; and about its issues, above the list of what happens with an
-# issue.
+# The parts of the project in the files of the blueprint, each in its section, as the
+# templates of these files write them: about its requirements for changes, at the end of
+# their list; about its checks, in ## Checks before the paragraph about the dev
+# container; about its website, at the end of ## Website; about its releases, in
+# ## Releases; about its support, below the first paragraphs of SUPPORT.md; about its
+# issues, above the list of what happens with an issue; about its security, such as what
+# a report is about, below what a report of a vulnerability holds; about its decisions,
+# in ## Decisions of GOVERNANCE.md; and about the files that git ignores, above what
+# only its kind of project ignores.
 CONTRIBUTING = "CONTRIBUTING.md"
 SUPPORT = "SUPPORT.md"
+SECURITY = "SECURITY.md"
+GOVERNANCE = "GOVERNANCE.md"
+IGNORED = ".gitignore"
 REQUIREMENTS_START, REQUIREMENTS_END = marks("requirements for changes")
 CHECKS_START, CHECKS_END = marks("checks")
 WEBSITE_START, WEBSITE_END = marks("website")
 RELEASES_START, RELEASES_END = marks("releases")
 SUPPORT_START, SUPPORT_END = marks("support")
 ISSUES_START, ISSUES_END = marks("issues")
+SECURITY_START, SECURITY_END = marks("security")
+DECISIONS_START, DECISIONS_END = marks("decisions")
+IGNORED_START, IGNORED_END = marks("ignored files", "# ", "")
 # The pairs of each file, in their order in it.
 PARTS: dict[str, tuple[tuple[str, str], ...]] = {
     CONTRIBUTING: (
@@ -72,6 +81,9 @@ PARTS: dict[str, tuple[tuple[str, str], ...]] = {
         (RELEASES_START, RELEASES_END),
     ),
     SUPPORT: ((SUPPORT_START, SUPPORT_END), (ISSUES_START, ISSUES_END)),
+    SECURITY: ((SECURITY_START, SECURITY_END),),
+    GOVERNANCE: ((DECISIONS_START, DECISIONS_END),),
+    IGNORED: ((IGNORED_START, IGNORED_END),),
 }
 # The line of a diff that starts a hunk, with the number of its first line in the new
 # file.
@@ -111,7 +123,11 @@ INSTEAD = (
     "the end of `## Requirements for changes`, in `## Checks`, at the end of "
     f"`## Website` or in `## Releases` of `{CONTRIBUTING}`. Text about its support "
     "or its issues goes between those below the first paragraphs or above the list "
-    f"of `{SUPPORT}`. An update keeps them.",
+    f"of `{SUPPORT}`, text about its security, such as the scope of a report, between "
+    f"those of `## Reporting a vulnerability` of `{SECURITY}`, and text about its "
+    f"decisions between those of `## Decisions` of `{GOVERNANCE}`. An update keeps them.",
+    f"**Files that git ignores** in this project alone go between the two marked lines "
+    f"of `{IGNORED}`, which an update keeps as well.",
     "**A workflow** of this project alone goes into a file of its own in "
     "`.github/workflows/`.",
 )

@@ -136,6 +136,21 @@ TOGGLES = {
         "Switch to dark mode": "Zum dunklen Farbschema wechseln",
         "Switch to the scheme of the system": "Zum Farbschema des Systems wechseln",
     },
+    "es": {
+        "Switch to light mode": "Cambiar al tema claro",
+        "Switch to dark mode": "Cambiar al tema oscuro",
+        "Switch to the scheme of the system": "Cambiar al tema del sistema",
+    },
+    "fr": {
+        "Switch to light mode": "Passer au thème clair",
+        "Switch to dark mode": "Passer au thème sombre",
+        "Switch to the scheme of the system": "Passer au thème du système",
+    },
+    "nl": {
+        "Switch to light mode": "Naar het lichte thema",
+        "Switch to dark mode": "Naar het donkere thema",
+        "Switch to the scheme of the system": "Naar het thema van het systeem",
+    },
 }
 ENGLISH = {
     name: english for names in TOGGLES.values() for english, name in names.items()
@@ -447,6 +462,21 @@ OWNER_LINKS = {
         "profile": "{owner} auf GitHub",
         "projects": "Alle Projekte von {owner}",
         "sponsor": "{account} sponsern",
+    },
+    "es": {
+        "profile": "{owner} en GitHub",
+        "projects": "Todos los proyectos de {owner}",
+        "sponsor": "Patrocinar a {account}",
+    },
+    "fr": {
+        "profile": "{owner} sur GitHub",
+        "projects": "Tous les projets de {owner}",
+        "sponsor": "Soutenir {account}",
+    },
+    "nl": {
+        "profile": "{owner} op GitHub",
+        "projects": "Alle projecten van {owner}",
+        "sponsor": "{account} sponsoren",
     },
 }
 
@@ -1293,14 +1323,46 @@ NOT_FOUND = {
         "home": "Zur Startseite",
         "search": "Die Suche oben auf jeder Seite findet, was du gesucht hast.",
     },
+    "es": {
+        "title": "Página no encontrada",
+        "text": (
+            "No hay ninguna página en esta dirección. Puede que se haya movido o que "
+            "la dirección tenga una errata."
+        ),
+        "home": "Ir a la página de inicio",
+        "search": (
+            "La búsqueda en la parte superior de cada página encuentra lo que buscabas."
+        ),
+    },
+    "fr": {
+        "title": "Page introuvable",
+        "text": (
+            "Il n'y a pas de page à cette adresse. Elle a peut-être changé d'adresse, "
+            "ou l'adresse contient une faute de frappe."
+        ),
+        "home": "Aller à la page d'accueil",
+        "search": "La recherche en haut de chaque page trouve ce que vous cherchiez.",
+    },
+    "nl": {
+        "title": "Pagina niet gevonden",
+        "text": (
+            "Op dit adres staat geen pagina. Misschien is die verhuisd, of zit er een "
+            "tikfout in het adres."
+        ),
+        "home": "Naar de startpagina",
+        "search": "De zoekfunctie boven aan elke pagina vindt wat je zocht.",
+    },
 }
 # The script of the 404 page, after its content. The pages of the website end in
 # .html, so an address in the style of folders, such as faq/ or faq, which most
 # websites of MkDocs have and which people guess, leads on to faq.html when that is
-# a page; the content shows only when it isn't one either, or without scripts.
+# a page; the content shows only when it isn't one either, or without scripts. It
+# leads only to pages of its own website: two slashes at the start of an address would
+# make what follows them the name of a host.
 NOT_FOUND_SCRIPT = (
     "<script>(function(){"
-    'var p=location.pathname,t=/[^/]\\/$/.test(p)?p.slice(0,-1)+".html"'
+    'var p=location.pathname.replace(/^\\/+/,"/"),'
+    't=/[^/]\\/$/.test(p)?p.slice(0,-1)+".html"'
     ':/\\/[^/.]+$/.test(p)?p+".html":"";if(!t)return;'
     'var d=document.getElementById("not-found");d.hidden=true;'
     'fetch(t,{method:"HEAD"}).then(function(r){'

@@ -38,7 +38,6 @@ package (decision 1399)."""
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -50,7 +49,7 @@ from typing import Any
 from blueprint.diagrams import git
 from blueprint.lock_age import NPM_REGISTRY, Unanswered, Undated
 from blueprint.locks import cutoff, stamp
-from blueprint.npm_overrides import INSTALL, LOCK, MANIFEST
+from blueprint.npm_overrides import INSTALL, LOCK, MANIFEST, parts_of
 from blueprint.npm_overrides import kept as in_head
 
 # What a lock file of npm 7 or newer holds for each folder: the project's own, such as
@@ -66,8 +65,6 @@ NEEDS = ("dependencies", "optionalDependencies", "peerDependencies")
 # The maps of a package.json whose packages Renovate's own updates move within their
 # range, as updates of the lock file: rangeStrategy "auto" widens a peer dependency.
 OWN_UPDATES = ("dependencies", "devDependencies", "optionalDependencies")
-# The space after an operator of a range, such as in ">= 1.2.0", which ends no part.
-OPERATOR = re.compile(r"([<>]=?|=|~|\^)\s+")
 NO_LOCK = "no lock file of npm 7 or newer, with its packages"
 # How often npm writes the lock file at most: once from what the refresh keeps of main,
 # once more for what the first run left out, and once to find it the same (settled()).
@@ -149,7 +146,7 @@ def simple(value: object) -> bool:
     """Whether a range of a package.json is one that Renovate's rangeStrategy "auto"
     moves within itself, as an update of the lock file: a single one, such as ^2.5.15,
     not one of several parts, such as >=1.0.0 <2.0.0 or 1.x || 2.x, which it widens."""
-    return isinstance(value, str) and len(OPERATOR.sub(r"\1", value).split()) <= 1
+    return isinstance(value, str) and len(parts_of(value)) <= 1
 
 
 def named(packages: Packages) -> set[str]:

@@ -349,7 +349,10 @@ function onCard(svg, color) {
   const body = svg
     .slice(open.length)
     .replace(GEOMETRY, (_, name, value) => ` ${name}="${rounded(value)}"`);
-  const end = body.indexOf("</style>") + "</style>".length;
+  // Below everything that Mermaid draws, right after the title, the description and the
+  // styles: a sequence diagram has its participants before its styles, where a card
+  // after them would cover the participants and their lines.
+  const end = body.match(/^(?:<(title|desc|style)\b[^>]*>[^]*?<\/\1>)*/)[0].length;
   return `${tag}${body.slice(0, end)}${card}${body.slice(end)}\n`;
 }
 

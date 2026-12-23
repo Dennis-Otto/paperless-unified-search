@@ -43,6 +43,7 @@ from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 from blueprint.bootstrap import (
     ANSWERS,
+    SIGNED_OUT,
     Answer,
     CreateError,
     Finding,
@@ -489,6 +490,15 @@ def github_findings(run: Runner, root: Path) -> tuple[list[Finding], str]:
     login = str(body(user).get("login", "")) if user.found else ""
     if not login:
         said = user.text.splitlines()[0] if user.text else "gh said nothing"
+        if user.found is None and user.text and not SIGNED_OUT.search(user.text):
+            # Such as no network or an error of GitHub: signing in again won't help.
+            return [
+                Finding(
+                    False,
+                    f"GitHub didn't say who gh is signed in as: {said}",
+                    "run it again once GitHub answers: https://www.githubstatus.com",
+                )
+            ], ""
         return [
             Finding(
                 False,

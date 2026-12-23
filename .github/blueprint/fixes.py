@@ -20,8 +20,11 @@ pull request of this repository as the release app, `fix suggest` suggests them 
 their lines of a pull request from a fork, which the bot after the checks never pushes
 to, and `fix main` keeps one pull request from bot/self-heal with the fixes of main,
 which merges itself.
-A run that still runs after the wait leaves the commit to the job after its own end: a
-commit now would cancel it, and use up a commit of the bot for a part of the fixes.
+On a branch of this repository, it doesn't wait for a run that still runs, and gives its
+runner back: a commit now would cancel that run, and use up a commit of the bot for a
+part of the fixes, and the end of each run starts a job of its own, the last of which
+makes the commit. Only a fork and main, whose runs that pass start no job, keep it
+waiting, and so does a person who asks for the fixes.
 Docs keeps a fix of main alone, and while it passes: the first run of the accessibility
 check with the line baseline = true of .github/a11y-accepted.toml, which accepts what
 the website has.
@@ -127,16 +130,26 @@ PYTHON = "{python}"
 MADE_BY = "Made by the commands of autofix in the checks of"
 # How often the commands run at most, until they change nothing more.
 ROUNDS = 3
-# What one commit of the bot holds at most.
+# What one commit of the bot holds at most: so many files, each of so many bytes. A
+# file of tests can have more than a megabyte, and a new version of its formatter often
+# changes it; the fix of an update of Renovate has the same limit.
 MOST_FILES = 100
-MOST_BYTES = 1_000_000
+MOST_BYTES = 4_000_000
+# How many of the files that the bot leaves to a person it names, each with the reason:
+# GitHub takes at most 65,536 characters as the text of a pull request or of a comment,
+# and a new version of a formatter can change a thousand files at once.
+MOST_LEFT = 100
 # The suggestions on a pull request from a fork at most, in one review of each run.
 SUGGESTIONS = 10
 SUGGESTION_LINES = 40
 SUGGESTED = "The fix bot: what the commands of the checks make of these lines."
-# How long the bot waits for the other checks of a commit that keep fixes.
+# How long the bot waits for the other checks of a commit that keep fixes: up to a
+# quarter of an hour where no job may follow the end of the last one. On a branch of the
+# repository, a job follows the end of each, so the bot only looks once more, as GitHub's
+# list of the runs may be some seconds behind the end that started the job.
 WAIT = 30
 WAITS = 28
+WAITS_ON_A_BRANCH = 1
 # The modes of the files that the bot may change: a file and an executable one. A
 # commit through the API keeps the mode of a file that it changes.
 FILE_MODES = frozenset({"100644", "100755"})
@@ -221,17 +234,25 @@ def run(
     return said
 
 
+def difference(root: Path) -> bytes:
+    """What the work tree changes of the commit, as the bytes of git: a text file of it
+    may be in another encoding than UTF-8."""
+    return subprocess.run(
+        ["git", "diff", "--binary", "HEAD"], cwd=root, capture_output=True, check=True
+    ).stdout
+
+
 def run_until_done(
     commands: Sequence[tuple[str, str]], root: Path, shell: str | None = None
 ) -> list[str]:
     """Runs the commands until they change nothing more, ROUNDS times at most, and
     says how the last round went: the fix of one step may leave work for another, as a
     fix of Ruff can for the format, and the checks of the bot's commit would find it."""
-    state = git(root, "diff", "--binary", "HEAD")
+    state = difference(root)
     said: list[str] = []
     for _ in range(ROUNDS):
         said = run(commands, root, shell)
-        now = git(root, "diff", "--binary", "HEAD")
+        now = difference(root)
         if now == state:
             break
         state = now
@@ -276,7 +297,7 @@ def report_kept(paths: Sequence[str], kept: bool) -> list[str]:
 def text_fixed(data: bytes) -> bytes:
     """A text file with LF line endings, no blanks at the ends of its lines and the
     line break at its end, as the step Text files of scripts/check.sh wants it."""
-    data = re.sub(rb"[ \t\r]+(?=\n|\Z)", b"", data)
+    data = b"\n".join(line.rstrip(b" \t\r") for line in data.split(b"\n"))
     return data if data.endswith(b"\n") else data + b"\n"
 
 
@@ -340,6 +361,8 @@ class Writes:
 
 # A leg of a matrix job keeps fixes-<name>-<index> of the strategy.
 LEG = re.compile(r"-[0-9]+\Z")
+# The name of an artifact, which becomes that of a folder: one line without a separator.
+PLAIN_NAME = re.compile(r"[^/\\\x00-\x1f]+")
 # The folder that collect downloads an artifact into: the id of its run, then its name.
 DOWNLOADED = re.compile(r"\A[0-9]+-")
 
@@ -418,8 +441,27 @@ def allowed(path: str) -> bool:
 # Besides what decides what a workflow runs, what runs later with the rights of a
 # workflow or reaches every repository made from the blueprint: blueprint.py with its
 # code in blueprint/, the other scripts at the root that the workflows of the blueprint
-# run, and the template. A test keeps the scripts equal to those the workflows name.
-RIGHTS_FOLDERS = frozenset({"blueprint", "template"})
+# run, and the template with what it takes in, such as the manifests of stacks/ and the
+# text of includes/ for its workflows; and what the container of .devcontainer/ runs
+# with the rights of whoever opens it, as the tasks of an editor and the settings of a
+# coding agent do. One test keeps the scripts equal to those that
+# the workflows name, and another one finds a file of the template that is missing here.
+RIGHTS_FOLDERS = frozenset(
+    {
+        ".claude",
+        ".cursor",
+        ".devcontainer",
+        ".idea",
+        ".vscode",
+        "blueprint",
+        "stacks",
+        "template",
+    }
+)
+# What a coding agent on the machine of a person follows or starts, in any folder.
+AGENT_FILES = frozenset({".mcp.json", "agents.md", "claude.md", "gemini.md"})
+# A project may have a folder of this name for its own code, so only the templates in it.
+INCLUDES = "includes"
 RIGHTS_SCRIPTS = frozenset(
     {
         "blueprint.py",
@@ -459,6 +501,8 @@ def runs_with_rights(path: str) -> bool:
     return (
         decides_what_runs(path)
         or (bool(folders) and folders[0] in RIGHTS_FOLDERS)
+        or name in AGENT_FILES
+        or (folders[:1] == [INCLUDES] and name.endswith(".jinja"))
         or (not folders and name in RIGHTS_SCRIPTS)
     )
 
@@ -611,8 +655,10 @@ def listing(fixes: Fixes) -> list[str]:
         lines += ["", "Left to you:", ""]
         lines += [
             f"- {code(path, NAME_LENGTH)}: {reason}"
-            for path, reason in fixes.left.items()
+            for path, reason in list(fixes.left.items())[:MOST_LEFT]
         ]
+        if len(fixes.left) > MOST_LEFT:
+            lines.append(f"- and {len(fixes.left) - MOST_LEFT} more files")
     return lines
 
 
@@ -712,12 +758,12 @@ def fixes_of(api: Api, repo: str, run_id: int) -> list[Json]:
 
 
 def artifacts_of(api: Api, repo: str, run_id: int) -> list[str]:
-    """The names of the fixes that a run kept."""
+    """The names of the fixes that a run kept, each a plain name for a folder."""
     return sorted(
         {
             str(item.get("name"))
             for item in fixes_of(api, repo, run_id)
-            if not item.get("expired")
+            if not item.get("expired") and PLAIN_NAME.fullmatch(str(item.get("name")))
         }
     )
 
@@ -790,6 +836,13 @@ class Plan:
     unread: str = ""
 
 
+def waits_for(event: str, number: int | None) -> int:
+    """How often the job after a run waits for the other checks of its commit. A run
+    names its pull request, by number, only when that comes from a branch of this
+    repository, where the end of each of these checks starts a job of its own."""
+    return WAITS if event in MAIN_EVENTS or number is None else WAITS_ON_A_BRANCH
+
+
 def collect(
     api: Api,
     repo: str,
@@ -801,6 +854,7 @@ def collect(
     download: Download,
     workflows: Watched,
     wait: Callable[[float], None] = time.sleep,
+    waits: int | None = None,
 ) -> Collected:
     """Downloads the fixes of every workflow of the list for a commit into folder, one
     folder for each, once those that keep fixes have ended, so that one commit holds
@@ -810,7 +864,8 @@ def collect(
     with no fix can replace the job of one with. A run that started this job and ended
     without failing counts for nothing, whatever it kept, as the bot takes no fix of it;
     one that runs again still counts. Without run_id, at the command of a person, the bot
-    waits in any case: a check that still runs may keep a fix."""
+    waits in any case: a check that still runs may keep a fix. It waits waits times at
+    most, WAITS unless the caller says otherwise."""
     awaited = workflows.awaited(event)
     runs = runs_of(api, repo, sha, event, branch, workflows.listed)
     ended = {
@@ -828,7 +883,7 @@ def collect(
         )
     ):
         return Collected([])
-    for _ in range(WAITS):
+    for _ in range(WAITS if waits is None else waits):
         if all(found.status == "completed" for found in runs if found.name in awaited):
             break
         wait(WAIT)
@@ -890,7 +945,7 @@ def from_fork(pull: Json, repo: str) -> bool:
 def still_running(late: Iterable[str], sha: str) -> str:
     """The first words of the bot when it leaves its work to the job after these runs."""
     names = ", ".join(code(name, NAME_LENGTH) for name in late)
-    return f"Still running after the wait for {sha[:7]}: {names}."
+    return f"Still running for {sha[:7]}: {names}."
 
 
 def plan(
@@ -1290,11 +1345,13 @@ def lines_of(text: str) -> list[str]:
     return parts[:-1] if text.endswith("\n") or not text else parts
 
 
-def suggestions_of(path: str, before: str, after: str) -> tuple[list[Suggestion], bool]:
+def suggestions_of(
+    path: str, before: str | None, after: str
+) -> tuple[list[Suggestion], bool]:
     """The suggestions that turn the lines of before into those of after, and whether
-    the fix changes more than they show: line endings, the end of the file, or lines
-    too many for one suggestion."""
-    if "\r" in before or not before.strip("\n"):
+    the fix changes more than they show: line endings, the end of the file, the
+    encoding of a file that is no text, or lines too many for one suggestion."""
+    if before is None or "\r" in before or not before.strip("\n"):
         return [], True
     old, new = lines_of(before), lines_of(after)
     rest = before.endswith("\n") != after.endswith("\n")
@@ -1335,9 +1392,14 @@ def placeable(suggestion: Suggestion, hunks: Sequence[tuple[int, int]]) -> bool:
     )
 
 
-def blob_text(api: Api, repo: str, blob: str) -> str:
+def blob_text(api: Api, repo: str, blob: str) -> str | None:
+    """The text of a file of the head, or None for one that is no UTF-8, whose lines no
+    suggestion can show."""
     data = api.get(f"repos/{repo}/git/blobs/{blob}") or {}
-    return base64.b64decode(str(data.get("content") or "")).decode("utf-8")
+    try:
+        return base64.b64decode(str(data.get("content") or "")).decode("utf-8")
+    except UnicodeDecodeError:
+        return None
 
 
 def suggest(api: Api, repo: str, number: int, sha: str, fixes: Fixes) -> str:
@@ -1477,7 +1539,9 @@ def decide_command(
     fixes that the checks of the head kept once they have ended, as the bot after the
     checks does. The label no-bot-fixes turns off the bot's own commits, not those that
     a person asks for. A fork that allows no edits by maintainers takes no commit of
-    anybody but its author, so it gets the suggestions."""
+    anybody but its author, so it gets the suggestions, and so does one whose auto-merge
+    is on: a commit of the bot leaves it on, unlike a push of the author of the fork, and
+    what a check of the fork kept would merge before anyone has read it."""
     permission = permission_of(api, repo, user)
     if permission not in WRITE_ACCESS:
         return Command(
@@ -1528,6 +1592,17 @@ def decide_command(
             "so no bot may commit onto its branch: the bot suggests the fixes at their "
             "lines, and **Commit suggestion** takes each. With **Allow edits by "
             f"maintainers** turned on, `{COMMAND}` commits them.\n",
+            sha,
+            repository,
+            branch,
+        )
+    if pull.get("auto_merge") is not None:
+        return Command(
+            "suggest",
+            f"#{number} comes from a fork, and its auto-merge is on, so it would merge "
+            "with a commit of the bot before anyone has read it: the bot suggests the "
+            "fixes at their lines, and **Commit suggestion** takes each. Turn auto-merge "
+            f"off and say `{COMMAND}` again to have them in one commit.\n",
             sha,
             repository,
             branch,

@@ -18,8 +18,10 @@ from pathlib import Path
 
 from blueprint.github import Api, GitHubError
 
-# The title of the notices of the bots in an outage of GitHub.
+# The title of the notices of the bots in an outage of GitHub, and that of a bot of the
+# schedule that has used up its rate limit.
 TITLE = "GitHub is unavailable"
+USED_UP = "The rate limit is used up"
 # The job of a run ended badly; one that a failure cancelled says nothing.
 FAILED = frozenset({"failure", "timed_out"})
 # The words of a check that GitHub kept failing, in its annotation: the flaky-test bot
@@ -37,14 +39,31 @@ def check_unavailable(error: GitHubError, what: str) -> str:
     )
 
 
-def notice(text: str) -> str:
+def notice(text: str, title: str = TITLE) -> str:
     """An annotation of the run, which tells without failing it."""
-    return f"::notice title={TITLE}::{text}"
+    return f"::notice title={title}::{text}"
+
+
+def catches_up(error: GitHubError) -> bool:
+    """Whether a later run of the bot does what this one couldn't, so that a person has
+    nothing to do: GitHub failed (decision 0136), or a run of the schedule has used up
+    the rate limit, and the schedule starts the next one by itself (decision 1471). Nobody
+    repeats a run of any other event, so there a rate limit stays a failure."""
+    scheduled = os.environ.get("GITHUB_EVENT_NAME") == "schedule"
+    return error.unavailable or (scheduled and error.rate_limited)
 
 
 def unreachable(error: GitHubError) -> str:
-    """The notice of a bot that GitHub kept failing: what GitHub answered last, and
-    that the bot's next event or a later run does what this one couldn't."""
+    """The notice of a bot that GitHub kept failing, or that has used up its rate limit:
+    what GitHub answered last, and that the bot's next event or a later run does what
+    this one couldn't."""
+    if error.rate_limited:
+        return notice(
+            f"GitHub takes no more requests of the bot for now ({error}), so it did "
+            "nothing more this time; its next run on the schedule catches up. Nothing "
+            "to do for a person.",
+            USED_UP,
+        )
     return notice(
         f"GitHub kept failing ({error}), as in an outage of GitHub "
         "(https://www.githubstatus.com), so the bot did nothing this time; its next "

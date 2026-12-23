@@ -144,7 +144,7 @@ jobs:
             "- Every commit is signed as well (\`git commit -S\`), where the rules of the repository require a signature that GitHub verifies; the sign-off is no signature, and GitHub blocks the merge without one." \
             "- \`bash scripts/check.sh\` runs the checks of the CI on your computer." \
             "" \
-            "[CONTRIBUTING.md](../blob/main/CONTRIBUTING.md) explains the rest. The checks start once the maintainer approves them for this first pull request.")"
+            "[CONTRIBUTING.md](https://github.com/$GH_REPO/blob/main/CONTRIBUTING.md) explains the rest. The checks start once the maintainer approves them for this first pull request.")"
       - name: Wait until Harden-Runner has removed Docker
         # Harden-Runner removes Docker with apt-get in the background; a job that ends
         # before it finishes hangs in "Cleaning up orphan processes" until its timeout.
