@@ -16,7 +16,7 @@
 // network of the Compose project.
 
 import { chromium } from 'playwright-core'
-import { THEMES, seriousViolations } from './axe.mjs'
+import { THEMES, seriousViolations, showTheme } from './axe.mjs'
 import { SIZES, flowSizes } from './sizes.mjs'
 import {
 	ALWAYS_SEARCH,
@@ -266,7 +266,7 @@ async function findSimilar(browser, session, size) {
 		}
 		let failing = 0
 		for (const theme of THEMES) {
-			await page.emulateMedia({ colorScheme: theme })
+			await showTheme(page, theme)
 			failing += await seriousViolations(page, SIMILAR_DIALOG, theme, `similar documents in Files on a ${size.name}`)
 		}
 		if (failing > 0) {
@@ -329,7 +329,7 @@ async function readInSidebar(browser, session, size) {
 		}
 		let failing = 0
 		for (const theme of THEMES) {
-			await page.emulateMedia({ colorScheme: theme })
+			await showTheme(page, theme)
 			failing += await seriousViolations(page, TAB, theme, `${what} in the sidebar on a ${size.name}`)
 		}
 		return failing

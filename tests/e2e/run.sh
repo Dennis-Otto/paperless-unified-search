@@ -14,6 +14,14 @@ PASSWORD="e2e-only-password"
 BASE_URL="http://127.0.0.1:${E2E_PORT}"
 TMP_DIR="$(mktemp -d)"
 COMPOSE=("${DOCKER_BIN}" compose --project-name "${PROJECT_NAME}" --file "${SCRIPT_DIR}/compose.yaml")
+# The containers, as Compose names them. The tests run some hundred commands in them, with
+# docker exec: docker compose exec reads compose.yaml and looks for the container anew each
+# time, which costs more than many of the commands.
+MOCK="${PROJECT_NAME}-paperless-mock-1"
+NEXTCLOUD="${PROJECT_NAME}-nextcloud-1"
+# PHP on the command line compiles the files of Nextcloud anew at each start. With the
+# compiled files kept in the container, a call of occ takes a quarter to a third less time.
+OCC_CACHE=/tmp/occ-cache
 # The browser of the checks in Chromium. Keep its version equal to playwright-core in
 # package.json: Renovate updates both together, and scripts/check-project.sh compares
 # them. The name stays on one line without quotes, where that check, run-all.sh and
@@ -40,11 +48,11 @@ FLOW_SIZES="${E2E_FLOW_SIZES:-laptop phone}"
 export E2E_PORT
 # Git Bash on Windows: keep the paths in the container of the mock and the paths of the
 # shares in Nextcloud as they are.
-export MSYS2_ARG_CONV_EXCL="/mock/;/Base/;/Archive;datadir=/;--path=/;path=/${MSYS2_ARG_CONV_EXCL:+;${MSYS2_ARG_CONV_EXCL}}"
+export MSYS2_ARG_CONV_EXCL="/mock/;/Base/;/Archive;datadir=/;opcache.file_cache=/;--path=/;path=/${MSYS2_ARG_CONV_EXCL:+;${MSYS2_ARG_CONV_EXCL}}"
 
 # The log of Nextcloud, or nothing while it hasn't written one.
 nextcloud_log() {
-	"${COMPOSE[@]}" exec -T nextcloud sh -c 'test ! -f /var/www/html/data/nextcloud.log || cat /var/www/html/data/nextcloud.log'
+	"${DOCKER_BIN}" exec --interactive "${NEXTCLOUD}" sh -c 'test ! -f /var/www/html/data/nextcloud.log || cat /var/www/html/data/nextcloud.log'
 }
 
 cleanup() {
@@ -54,7 +62,7 @@ cleanup() {
 		"${COMPOSE[@]}" ps || true
 		"${COMPOSE[@]}" logs --no-color --tail 200 || true
 		# Why Nextcloud answered with an error is in its own log alone.
-		nextcloud_log | "${COMPOSE[@]}" exec -T paperless-mock python /mock/assert_log.py errors || true
+		nextcloud_log | "${DOCKER_BIN}" exec --interactive "${MOCK}" python /mock/assert_log.py errors || true
 	fi
 	rm -rf "${TMP_DIR}"
 	if [[ -n "${PLAYWRIGHT_PULL}" ]]; then
@@ -79,7 +87,8 @@ phase() {
 }
 
 occ() {
-	"${COMPOSE[@]}" exec -T --user www-data nextcloud php occ "$@"
+	"${DOCKER_BIN}" exec --interactive --user www-data "${NEXTCLOUD}" \
+		php -d opcache.enable_cli=1 -d opcache.jit=disable -d "opcache.file_cache=${OCC_CACHE}" occ "$@"
 }
 
 # Checks the answer of Nextcloud in the file $2 in the mode $1 of assert_response.py,
@@ -88,7 +97,7 @@ assert_response() {
 	mode="$1"
 	file="$2"
 	shift 2
-	"${COMPOSE[@]}" exec -T paperless-mock python /mock/assert_response.py "${mode}" "$@" < "${file}"
+	"${DOCKER_BIN}" exec --interactive "${MOCK}" python /mock/assert_response.py "${mode}" "$@" < "${file}"
 }
 
 # Checks the answer of the API of the dashboard in the file $2 in the mode $1 of
@@ -97,7 +106,7 @@ assert_dashboard() {
 	mode="$1"
 	file="$2"
 	shift 2
-	"${COMPOSE[@]}" exec -T paperless-mock python /mock/assert_dashboard.py "${mode}" "$@" < "${file}"
+	"${DOCKER_BIN}" exec --interactive "${MOCK}" python /mock/assert_dashboard.py "${mode}" "$@" < "${file}"
 }
 
 # Checks what a command of occ wrote as JSON into the file $2, in the mode $1 of
@@ -106,7 +115,7 @@ assert_occ() {
 	mode="$1"
 	file="$2"
 	shift 2
-	"${COMPOSE[@]}" exec -T paperless-mock python /mock/assert_occ.py "${mode}" "$@" < "${file}"
+	"${DOCKER_BIN}" exec --interactive "${MOCK}" python /mock/assert_occ.py "${mode}" "$@" < "${file}"
 }
 
 # Checks the history of the problems of the search on the page of the administration
@@ -116,7 +125,7 @@ assert_history() {
 	mode="$1"
 	file="$2"
 	shift 2
-	"${COMPOSE[@]}" exec -T paperless-mock python /mock/assert_history.py "${mode}" "$@" < "${file}"
+	"${DOCKER_BIN}" exec --interactive "${MOCK}" python /mock/assert_history.py "${mode}" "$@" < "${file}"
 }
 
 # The ID of the file $2 of the user $1, a path of WebDAV with its special characters encoded.
@@ -145,7 +154,7 @@ assert_tab() {
 		echo "A cache may keep what the tab says to ${user}: $(cat "${TMP_DIR}/tab-headers.txt")" >&2
 		exit 1
 	fi
-	"${COMPOSE[@]}" exec -T paperless-mock python /mock/assert_tab.py "$@" < "${TMP_DIR}/answer.json"
+	"${DOCKER_BIN}" exec --interactive "${MOCK}" python /mock/assert_tab.py "$@" < "${TMP_DIR}/answer.json"
 }
 
 # Checks that the tab shows the user $1 the document with the title $3 for the file with the ID
@@ -155,13 +164,13 @@ assert_tab_as_search() {
 	expect_status 200 "The tab of $1 about the file $2" --user "$1:${PASSWORD}" \
 		"${BASE_URL}/apps/paperless_unified_search/files/$2/document"
 	cat "${TMP_DIR}/tab-search.json" "${TMP_DIR}/answer.json" \
-		| "${COMPOSE[@]}" exec -T paperless-mock python /mock/assert_tab.py as-search "$3"
+		| "${DOCKER_BIN}" exec --interactive "${MOCK}" python /mock/assert_tab.py as-search "$3"
 }
 
 # Uploads a PDF of one page with the line $3 as the file $2 of the user $1, a path of
 # WebDAV with its special characters encoded.
 upload_pdf() {
-	"${COMPOSE[@]}" exec -T paperless-mock python /mock/pdf.py "$3" \
+	"${DOCKER_BIN}" exec --interactive "${MOCK}" python /mock/pdf.py "$3" \
 		| curl --fail-with-body --silent --show-error \
 			--user "$1:${PASSWORD}" \
 			--upload-file - \
@@ -244,7 +253,7 @@ expect_text() {
 # journal that mock_server.py writes before each answer: it holds the request of an
 # answer that Nextcloud just got, which the log of Docker may still lack (#94).
 mock_journal() {
-	"${COMPOSE[@]}" exec -T paperless-mock sh -c 'cat /tmp/requests.log'
+	"${DOCKER_BIN}" exec --interactive "${MOCK}" sh -c 'cat /tmp/requests.log'
 }
 
 # The number of requests for documents that have reached the mock of Paperless so far.
@@ -341,6 +350,7 @@ if [[ "${E2E_SKIP_PLAYWRIGHT_PULL:-0}" != "1" ]]; then
 fi
 phase "Start Nextcloud and the mock of Paperless"
 "${COMPOSE[@]}" up --detach --wait --wait-timeout 240 --quiet-pull
+"${DOCKER_BIN}" exec --user www-data "${NEXTCLOUD}" sh -c "mkdir -p ${OCC_CACHE}"
 
 phase "Set up Nextcloud and the app"
 # Each call of occ starts PHP and Nextcloud anew, which takes a few seconds while
@@ -371,7 +381,7 @@ occ config:system:set trusted_domains 1 --value=nextcloud >/dev/null
 occ config:system:set log.condition --type=json --value='{"apps":["PHP","paperless_unified_search"]}' >/dev/null
 # PHP hands Nextcloud only the errors that error_reporting names. The images have no
 # php.ini and so name all, E_ALL; php.ini-production would leave out the deprecations.
-if ! "${COMPOSE[@]}" exec -T nextcloud php -r 'exit(error_reporting() === E_ALL ? 0 : 1);'; then
+if ! "${DOCKER_BIN}" exec --interactive "${NEXTCLOUD}" php -r 'exit(error_reporting() === E_ALL ? 0 : 1);'; then
 	echo "PHP of the image of Nextcloud reports not every error, as error_reporting leaves some out, so the check of the log would miss them: set error_reporting = E_ALL." >&2
 	exit 1
 fi
@@ -426,7 +436,7 @@ done
 # names them, so that a result links the preview of its file. The image has no
 # Ghostscript, so Nextcloud answers such a preview with the icon of PDF files. A file in
 # config/, which Nextcloud adds to config.php, costs no start of occ.
-"${COMPOSE[@]}" exec -T --user www-data nextcloud sh -c 'cat > config/previews.config.php' <<'PHP'
+"${DOCKER_BIN}" exec --interactive --user www-data "${NEXTCLOUD}" sh -c 'cat > config/previews.config.php' <<'PHP'
 <?php
 $CONFIG = ['enabledPreviewProviders' => ['OC\\Preview\\PNG', 'OC\\Preview\\JPEG', 'OC\\Preview\\PDF']];
 PHP
@@ -453,7 +463,7 @@ curl --fail-with-body --silent --show-error \
 	--user "e2e-admin:${PASSWORD}" \
 	--output "${TMP_DIR}/admin-overview.html" \
 	"${BASE_URL}/index.php/settings/admin/overview"
-SECTIONS="$("${COMPOSE[@]}" exec -T paperless-mock python /mock/initial_state.py settings sections \
+SECTIONS="$("${DOCKER_BIN}" exec --interactive "${MOCK}" python /mock/initial_state.py settings sections \
 	<"${TMP_DIR}/admin-overview.html" || true)"
 if ! grep --fixed-strings '/settings/admin/paperless_unified_search"' "${TMP_DIR}/admin-overview.html" >/dev/null &&
 	! grep --fixed-strings '"id":"paperless_unified_search"' <<<"${SECTIONS}" >/dev/null; then
@@ -464,7 +474,7 @@ fi
 # Nextcloud loads the routes of appinfo/routes.php only for apps that are already
 # loaded. The app's attribute routes exist without that, as in a PHP script (#25).
 # shellcheck disable=SC2016
-ROUTE="$("${COMPOSE[@]}" exec -T --user www-data nextcloud php -r '
+ROUTE="$("${DOCKER_BIN}" exec --interactive --user www-data "${NEXTCLOUD}" php -r '
 	require "/var/www/html/lib/base.php";
 	echo "route=", \OCP\Server::get(\OCP\IURLGenerator::class)->linkToRoute("paperless_unified_search.settings.save"), "\n";
 ' 2>/dev/null | grep '^route=')"
@@ -1050,7 +1060,7 @@ expect_status 201 'Creating the folder Base' --user "e2e-user:${PASSWORD}" --req
 expect_status 201 'Creating the folder Base/Inbox' --user "e2e-user:${PASSWORD}" --request MKCOL "${INBOX}"
 # The ID of the share that Nextcloud answered in the file $1 with.
 share_id() {
-	"${COMPOSE[@]}" exec -T paperless-mock python -c 'import json, sys; print(json.load(sys.stdin)["ocs"]["data"]["id"])' <"$1"
+	"${DOCKER_BIN}" exec --interactive "${MOCK}" python -c 'import json, sys; print(json.load(sys.stdin)["ocs"]["data"]["id"])' <"$1"
 }
 expect_status 200 'Sharing the folder Base with e2e-writer read-only' \
 	--user "e2e-user:${PASSWORD}" \
@@ -1109,7 +1119,7 @@ assert_occ setupcheck "${TMP_DIR}/setupchecks-read-only.json" success 'with the 
 # e2e-other, who may only read it, and occ and Try a search name it writable_mount for
 # e2e-writer, who could have named it so.
 occ app:enable files_external >/dev/null
-"${COMPOSE[@]}" exec -T --user www-data nextcloud sh -c 'mkdir -p /tmp/e2e-archive && printf "%s\n" "Document 999 in a shared storage." >"/tmp/e2e-archive/Shared storage [P999].txt"'
+"${DOCKER_BIN}" exec --interactive --user www-data "${NEXTCLOUD}" sh -c 'mkdir -p /tmp/e2e-archive && printf "%s\n" "Document 999 in a shared storage." >"/tmp/e2e-archive/Shared storage [P999].txt"'
 storage_id() {
 	occ files_external:create "$@" | grep --only-matching --extended-regexp '[0-9]+$'
 }
@@ -1353,7 +1363,7 @@ expect_text 'the documents that have one of these tags in Paperless: robin.' "${
 # link. e2e-writer has the same view and finds the one document of their own copies.
 sync_copies() {
 	# shellcheck disable=SC2016 # The variables are those of PHP, not of the shell.
-	"${COMPOSE[@]}" exec -T --user www-data nextcloud php -r '
+	"${DOCKER_BIN}" exec --interactive --user www-data "${NEXTCLOUD}" php -r '
 		require "/var/www/html/lib/base.php";
 		// The columns that the search reads, of the table of Paperless Sync; the demo reads the real one.
 		$database = \OCP\Server::get(\OCP\IDBConnection::class);
@@ -1769,7 +1779,7 @@ phase "Notify users about new documents"
 # who can open it. Nothing new costs one request and no search.
 ALERTS_URL="${BASE_URL}/apps/paperless_unified_search/personal/alerts"
 ALERTS_JOB="$(occ background-job:list --class='OCA\PaperlessUnifiedSearch\BackgroundJob\NotifyNewDocuments' --output=json |
-	"${COMPOSE[@]}" exec -T paperless-mock python -c 'import json, sys; print(json.load(sys.stdin)[0]["id"])')"
+	"${DOCKER_BIN}" exec --interactive "${MOCK}" python -c 'import json, sys; print(json.load(sys.stdin)[0]["id"])')"
 let_users_ask_for_notifications() {
 	expect_status 200 "$1" \
 		--user "e2e-admin:${PASSWORD}" \
@@ -1803,7 +1813,7 @@ assert_notifications() {
 	expect_status 200 "The notifications of ${account}" \
 		--user "${account}:${PASSWORD}" \
 		"${BASE_URL}/ocs/v2.php/apps/notifications/api/v2/notifications"
-	"${COMPOSE[@]}" exec -T paperless-mock python /mock/assert_notifications.py "$@" <"${TMP_DIR}/answer.json"
+	"${DOCKER_BIN}" exec --interactive "${MOCK}" python /mock/assert_notifications.py "$@" <"${TMP_DIR}/answer.json"
 }
 for user in e2e-jamie e2e-sam; do
 	expect_status 200 "Creating the user ${user}" \
@@ -1833,7 +1843,7 @@ expect_text '"code":"query_rejected","term":"created:[2026 to","line":2' "${TMP_
 	"The search that Paperless can't read isn't refused with its line: $(cat "${TMP_DIR}/answer.json")"
 run_alerts_job 1 'ordering=-id'
 assert_notifications e2e-jamie none
-"${COMPOSE[@]}" exec -T paperless-mock python -c 'import sys, urllib.request; urllib.request.urlopen(urllib.request.Request("http://localhost:8080/e2e/documents", data=sys.argv[1].encode(), method="POST"))' \
+"${DOCKER_BIN}" exec --interactive "${MOCK}" python -c 'import sys, urllib.request; urllib.request.urlopen(urllib.request.Request("http://localhost:8080/e2e/documents", data=sys.argv[1].encode(), method="POST"))' \
 	'{"id": 1001, "title": "Letter of the tax office", "finds": ["e2e-alert"]}'
 run_alerts_job 1 'added__date__gte='
 if grep --fixed-strings 'query=' "${TMP_DIR}/job-requests.txt" >/dev/null; then
@@ -1865,9 +1875,9 @@ assert_notifications e2e-jamie one 'Letter of the tax office'
 phase "Check the requests to Paperless"
 # The steps above believed each answer of the mock: parity.py compares every kind of these
 # requests with a real Paperless in the contract tests.
-mock_journal | "${COMPOSE[@]}" exec -T paperless-mock python /mock/parity.py journal
+mock_journal | "${DOCKER_BIN}" exec --interactive "${MOCK}" python /mock/parity.py journal
 
 phase "Check the log of Nextcloud"
-nextcloud_log | "${COMPOSE[@]}" exec -T paperless-mock python /mock/assert_log.py provoked
+nextcloud_log | "${DOCKER_BIN}" exec --interactive "${MOCK}" python /mock/assert_log.py provoked
 
 echo "Docker E2E passed in ${SECONDS} s; tests/e2e/README.md says what it covers."

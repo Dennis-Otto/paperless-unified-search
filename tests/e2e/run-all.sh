@@ -44,9 +44,10 @@
 # Each version writes its log to a file of its own, and so does each upgrade, which the
 # script prints once all are done, in a group of the log of GitHub Actions each. A
 # version that fails fails the script, and so does one that takes longer than
-# E2E_VERSION_TIMEOUT seconds (default 600, more than twice what it needs): it stops, so
-# that its log still shows where it hung, long before the job of the CI times out after
-# 20 minutes. The same holds for each upgrade.
+# E2E_VERSION_TIMEOUT seconds (default 600): it stops, so that its log still shows where it
+# hung, long before the job of the CI times out after 20 minutes. The same holds for each
+# upgrade. A version that passes but took more than four fifths of that time warns: the
+# tests grew until a slower runner of GitHub stopped them, though nothing hung (#648).
 #
 # The images, containers and volumes of Docker share one disk: each version and each
 # upgrade needs about 0.9 GB there for the files of its Nextcloud, beside some 6 GB of
@@ -341,6 +342,7 @@ PLAYWRIGHT_IMAGE="$(grep -oE 'mcr\.microsoft\.com/playwright:v[^[:space:]]+' "${
 "${DOCKER_BIN}" pull --quiet "${PLAYWRIGHT_IMAGE}" >/dev/null 2>&1 &
 downloads+=("$!")
 
+runs_started="${SECONDS}"
 for index in "${!versions[@]}"; do
 	version="${versions[index]}"
 	E2E_PORT="$((18000 + version))" \
@@ -437,6 +439,15 @@ for index in "${!versions[@]}"; do
 		end_group
 	fi
 	if [[ -z "$(verdict "${index}")" ]]; then
+		took=$((durations[index] - runs_started))
+		if ((took * 5 > VERSION_TIMEOUT * 4)); then
+			slow="The end-to-end tests against Nextcloud ${version} passed, but took ${took} of the ${VERSION_TIMEOUT} s after which they are stopped, so a slower machine may stop them. The seconds before each step in the log show where the time goes."
+			if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
+				echo "::warning title=Nextcloud ${version} is slow::${slow}"
+			else
+				echo "${slow}" >&2
+			fi
+		fi
 		continue
 	fi
 	failed+=("${version}")

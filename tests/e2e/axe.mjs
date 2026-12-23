@@ -32,6 +32,15 @@ async function expectTheme(page, theme) {
 	}
 }
 
+// Shows the open page in the theme, light or dark, and waits until its colours have changed
+// over: Nextcloud fades some of them, and axe-core would judge the contrast halfway.
+export async function showTheme(page, theme) {
+	await page.emulateMedia({ colorScheme: theme })
+	await page.evaluate(() => Promise.allSettled(document.getAnimations()
+		.filter((animation) => animation instanceof CSSTransition)
+		.map((transition) => transition.finished)).then(() => {}))
+}
+
 // The script of axe-core, which defines window.axe in a page.
 const axeCore = () => readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
 
