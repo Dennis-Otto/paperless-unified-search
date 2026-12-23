@@ -13,9 +13,10 @@ python assert_tab.py as-search 'Mobile viewer test' <answers
     The answer of the search of the user, then the one of the tab: the tab shows the document
     with this title, and no value that the result of the search for it lacks.
 
-python assert_tab.py complete '{"link": ""}' <answer
+python assert_tab.py complete '{"link": ""}' '{"Page test 624": 57}' <answer
     Everything that the mock knows of document 123, once the administrators let the tab show
-    it, with these values changed: null leaves out what the account of the token may not view.
+    it, with these values changed, and with the links to these other documents, by their titles
+    the IDs of their files: the user can open no file of any other that document 123 links.
 """
 
 import json
@@ -24,7 +25,7 @@ import sys
 NOTHING = '{"state":"none"}'
 
 # Document 123 of mock_server.py as the tab shows it: without the tag of the inbox, without a
-# field that is empty and without the link to another document.
+# field that is empty and without the links to other documents.
 COMPLETE = {
     "id": 123,
     "title": "Mobile viewer test",
@@ -44,6 +45,8 @@ COMPLETE = {
         {"name": "Share", "kind": "number", "value": 12.5},
     ],
 }
+# The place of the links among the fields, behind Paid.
+LINKS_AT = 5
 
 
 def fail(message):
@@ -76,6 +79,10 @@ elif mode == "as-search":
         fail(f"the tab shows {beyond}, which the result of the search doesn't: {result}")
 elif mode == "complete":
     expected = COMPLETE | json.loads(sys.argv[2])
+    linked = [{"title": title, "file": file} for title, file in json.loads(sys.argv[3] if len(sys.argv) > 3 else "{}").items()]
+    if linked:
+        links = {"name": "Related documents", "kind": "documents", "value": linked}
+        expected["fields"] = [*expected["fields"][:LINKS_AT], links, *expected["fields"][LINKS_AT:]]
     if json.loads(answer) != {"state": "document", "document": expected}:
         fail(f"the tab says {answer}\ninstead of {json.dumps(expected)}")
 else:

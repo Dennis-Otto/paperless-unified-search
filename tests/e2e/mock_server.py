@@ -159,6 +159,7 @@ DEMO_DOCUMENTS = [
             {"value": "E-2026-0812", "field": 3},
             {"value": "nXq81Lm0PzT4vKc7", "field": 4},
             {"value": False, "field": 5},
+            {"value": [371, 356], "field": 7},
         ],
         "content": "Invoice E-2026-0812 for the electricity of August 2026. " * 200,
         "__search_hit__": {"highlights": "<b>Invoice</b> E-2026-0812. Total due 84.30 EUR by September 2."},
@@ -255,7 +256,8 @@ MOBILE_DOCUMENTS = [
             {"value": "nXq81Lm0PzT4vKc7", "field": 4},
             {"value": False, "field": 5},
             {"value": None, "field": 6},
-            {"value": [999], "field": 7},
+            # Of these, run.sh gives e2e-user files of 610 and 624, and shares that of 624 alone.
+            {"value": [601, 610, 624], "field": 7},
             {"value": 3, "field": 8},
             {"value": 12.5, "field": 9},
         ],
@@ -330,7 +332,7 @@ CUSTOM_FIELDS = {
     4: ("Department", "select", {"select_options": [{"id": "aB3dE5fG7hJ9kL1m", "label": "Garden"}, {"id": "nXq81Lm0PzT4vKc7", "label": "Household"}]}),
     5: ("Paid", "boolean", None),
     6: ("Website", "url", None),
-    7: ("Belongs to", "documentlink", None),
+    7: ("Related documents", "documentlink", None),
     8: ("Pages", "integer", None),
     9: ("Share", "float", None),
 }

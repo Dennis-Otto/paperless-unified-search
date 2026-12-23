@@ -109,7 +109,7 @@ final class Setup extends Command {
 			->addOption('new-document-alerts', null, InputOption::VALUE_NEGATABLE, 'Let users ask for a notification about new documents in their personal settings, or not')
 			->addOption('document-tab', null, InputOption::VALUE_NEGATABLE, 'Show the document of a file in a tab of the sidebar of Files, or not')
 			->addOption('document-tab-complete', null, InputOption::VALUE_NEGATABLE, 'Show everybody who can open the file also the tags, the archive serial number and the custom fields there, or not')
-			->addOption('public-url', null, InputOption::VALUE_REQUIRED, 'The address of Paperless in the browser, for a link in the tab; empty for no link')
+			->addOption('public-url', null, InputOption::VALUE_REQUIRED, 'The address of Paperless in the browser, for a link in the tab and for the previews of links to documents in Paperless; empty for neither')
 			->addOption('link-group', null, InputOption::VALUE_REQUIRED, 'The ID of the group whose members get the link to Paperless; empty for every user')
 			->addOption('allow-local', null, InputOption::VALUE_NEGATABLE, 'Allow this Paperless, and only this one, at an address of the local network, or not')
 			->addOption('create-account', null, InputOption::VALUE_NONE, 'Create the search account ' . SearchAccountSetup::USERNAME . ' in Paperless with the token of a superuser, which is not stored, and save the settings with its token')
@@ -320,6 +320,7 @@ final class Setup extends Command {
 			$tab->linkGroup === '' => sprintf('yes, at %s', $tab->publicUrl),
 			default => sprintf('yes, at %s, for the group %s', $tab->publicUrl, $tab->linkGroup),
 		}));
+		$output->writeln('Previews of links to Paperless show the files: ' . ($tab->publicUrl === '' ? 'no, without the address of Paperless in the browser' : 'yes, to whoever can open them'));
 		$output->writeln('Paperless runs in the local network: ' . ($config->allowLocal ? 'yes' : 'no'));
 	}
 }

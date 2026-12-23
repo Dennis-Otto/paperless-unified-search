@@ -36,7 +36,7 @@ trait TabServices {
 		return new DocumentTabs($configService, $groups);
 	}
 
-	private function paperlessObjects(PaperlessApiService $paperlessApi, ConfigService $configService, ?ICacheFactory $cacheFactory = null): PaperlessObjects {
-		return new PaperlessObjects($paperlessApi, $configService, $cacheFactory ?? $this->createStub(ICacheFactory::class), $this->createStub(LoggerInterface::class));
+	private function paperlessObjects(PaperlessApiService $paperlessApi, ConfigService $configService, ?ICacheFactory $cacheFactory = null, ?LoggerInterface $logger = null): PaperlessObjects {
+		return new PaperlessObjects($paperlessApi, $configService, $cacheFactory ?? $this->createStub(ICacheFactory::class), $logger ?? $this->createStub(LoggerInterface::class));
 	}
 }

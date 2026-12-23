@@ -80,6 +80,55 @@ final class DocumentTabsTest extends TestCase {
 		self::assertNull($this->documentTabs($this->config())->linkFor($user, 412));
 	}
 
+	/**
+	 * A link leads to a document when it goes to the address of the settings, whatever tab of the
+	 * document it opens and however the browser wrote the address.
+	 */
+	#[TestWith(['https://dms.example.com/paperless/documents/412/details', 412])]
+	#[TestWith(['https://dms.example.com/paperless/documents/412', 412])]
+	#[TestWith(['https://dms.example.com/paperless/documents/412/?view=3', 412])]
+	#[TestWith(['https://dms.example.com/paperless/documents/412#notes', 412])]
+	#[TestWith(['HTTPS://DMS.example.com:443/paperless/documents/412/notes', 412])]
+	#[TestWith(['https://dms.example.com/paperless/api/documents/412/preview/', 412])]
+	#[TestWith(['https://dms.example.com/paperless/documents/2147483647/', 2147483647])]
+	#[TestWith(['https://dms.example.com/paperless/documents/2147483648/', null], 'an ID that no document can have')]
+	#[TestWith(['https://dms.example.com/paperless/documents/0412/', null])]
+	#[TestWith(['https://dms.example.com/paperless/documents/412x/', null])]
+	#[TestWith(['https://dms.example.com/paperless/documents?query=412', null])]
+	#[TestWith(['https://dms.example.com/paperless/dashboard', null])]
+	#[TestWith(['https://dms.example.com/paperless/view/3/documents/412', null])]
+	#[TestWith(['https://dms.example.com/paperless', null])]
+	#[TestWith(['https://dms.example.com/documents/412/details', null], 'outside the folder of Paperless')]
+	#[TestWith(['https://dms.example.com/paperless-old/documents/412/details', null], 'another folder')]
+	#[TestWith(['http://dms.example.com/paperless/documents/412/details', null], 'another scheme')]
+	#[TestWith(['https://dms.example.com:8443/paperless/documents/412/details', null], 'another port')]
+	#[TestWith(['https://dms.example.com@evil.example/paperless/documents/412/details', null], 'another host')]
+	#[TestWith(['https://dms.example.com.evil.example/paperless/documents/412/details', null], 'another host that begins with it')]
+	#[TestWith(['https:///paperless/documents/412', null], 'no address at all')]
+	#[TestWith(['412', null])]
+	#[TestWith(['', null])]
+	public function testALinkToADocumentNamesItsId(string $link, ?int $documentId): void {
+		$this->settings[AppConstants::APP_ID . '.paperless_public_url'] = 'https://dms.example.com/paperless';
+
+		self::assertSame($documentId, $this->documentTabs($this->config())->documentIdIn($link));
+	}
+
+	/**
+	 * Without a folder in the address, as most have it, and with none in the settings, which
+	 * then mean no link at all.
+	 */
+	public function testTheAddressSaysWhichLinksAreMeant(): void {
+		self::assertNull($this->documentTabs($this->config())->documentIdIn('https://dms.example.com/documents/412/details'));
+		self::assertNull($this->documentTabs($this->config())->documentIdIn(''));
+
+		$this->settings[AppConstants::APP_ID . '.paperless_public_url'] = 'https://dms.example.com';
+		$user = $this->accounts('jamie')->get('jamie');
+		self::assertNotNull($user);
+		$tabs = $this->documentTabs($this->config());
+		self::assertSame(412, $tabs->documentIdIn((string)$tabs->linkFor($user, 412)));
+		self::assertNull($tabs->documentIdIn('https://dms.example.com'));
+	}
+
 	private function problemOf(string $url, string $group): ?SettingProblem {
 		try {
 			$this->documentTabs($this->config())->choose(null, null, $url, $group);

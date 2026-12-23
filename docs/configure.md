@@ -149,11 +149,11 @@ The settings can create the Paperless account of steps 1 and 2 themselves: below
 6. Under **Archive account**, enter the Nextcloud account that owns the synchronized files, by its ID: the field suggests the accounts as you type a part of their ID or name, or leave it blank to use the account that Paperless Sync writes the archive with. The settings store the ID as Nextcloud spells it, whatever its case, and warn when the account doesn't exist, and when Paperless Sync also gives each user copies of the documents that they may view, which the search doesn't show.
 7. Leave **Let users include Paperless in all their searches** on to let each user include Paperless in every search of their own, and list the documents of a search on their dashboard, in their personal settings, or turn it off.
 8. Choose with **Let users ask for notifications about new documents** whether each user can save searches for notifications about new documents in their personal settings. Until you choose, it is on only where Nextcloud has a memory cache.
-9. Choose what [the tab in the sidebar of Files](#the-tab-in-the-sidebar-of-files) shows of a document. At first, it shows what the search shows.
+9. Choose what [the tab in the sidebar of Files](#the-tab-in-the-sidebar-of-files) shows of a document. At first, it shows what the search shows. And enter [the address of Paperless in the browser](#links-to-documents-in-paperless) if links into Paperless should show their files.
 10. Optionally enable **Always include Paperless in global search** to treat the configured Paperless server as trusted.
 11. Select **Test connection and save**. Nextcloud asks for your password when you haven't confirmed it in the last 30 minutes, as for its own settings of this kind; so does **Disconnect**.
 
-When the test fails, the page marks the field to correct, with the message below it, and leads you there. At an address of the local network, **Allow it and test again** selects the switch of step 5 and tests once more.
+When the test fails, the page marks the field to correct, with the message below it, and leads you there. At an address of the local network, **Allow it and test again** selects the switch of step 5 and tests once more. What you change while the test runs stays in its field, and the page says that the next save has yet to store it.
 
 **At a glance.** The top of the page says how the search stands, each time you open it and after each change: whether Paperless answers now, which version it is and how many documents the account of the token may view; with whom the archive account shares its files, and whether a share hides documents; and whether searches work. Each line leads to the part of the page about it.
 
@@ -182,15 +182,23 @@ After a request that gets no answer at all, the searches of the next 30 seconds 
 In the details of a file in Files, the tab **Paperless** shows what Paperless knows about its document, to everybody for whom that file stands for the document in the search as well. The part *Tab in the sidebar of Files* of the settings decides what it shows:
 
 - **Show the tab Paperless in the sidebar of Files,** on at first: the title, the date, the correspondent and the type of the document, which a result of the search shows the same person anyway, and the way to similar documents. Turned off, nobody has the tab.
-- **Also show the tags, the archive serial number and the custom fields there,** off at first: everybody who can open the file then reads them, also someone with whom only this one file is shared. Think of a tag such as *Cancel*, or of a custom field with a note of yours, before you turn it on. The tag of the inbox and links to other documents stay out.
+- **Also show the tags, the archive serial number and the custom fields there,** off at first: everybody who can open the file then reads them, also someone with whom only this one file is shared. Think of a tag such as *Cancel*, or of a custom field with a note of yours, before you turn it on. The tag of the inbox stays out. A custom field that links other documents shows each person only those whose files they can open, and says nothing about the others.
 - **The custom fields need a permission more:** **View** for **CustomField**, for the account of the API token in Paperless. Without it, the tab shows the rest, and the settings warn below the token. A search account that you [create with one click](#with-one-click) while this is selected gets it.
-- **Address of Paperless in the browser,** empty at first: with it, the tab has the link **Open in Paperless**. It may be another address than the one at which Nextcloud reaches Paperless.
-- **Group that gets the link:** the ID of a group whose members have an account in Paperless; anyone else would only reach its login page. Blank, every user gets the link. Paperless decides, as always, what it shows whom.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/files-sidebar-everything-dark.png">
-  <img alt="The sidebar of Files for the electricity invoice with the tab Paperless open: the title, the date, the correspondent and the type, the tags unpaid in red and tax 2026 in blue, the archive serial number 1287, the custom fields Amount, Due date, Reference, Department and Paid, and the buttons Find similar documents and Open in Paperless" src="images/files-sidebar-everything.png" width="360">
+  <img alt="The sidebar of Files for the electricity invoice with the tab Paperless open: the title, the date, the correspondent and the type, the tags unpaid in red and tax 2026 in blue, the archive serial number 1287, the custom fields Amount, Due date, Reference, Department, Paid and Related documents, with links to the internet invoice and the property tax notice, and the buttons Find similar documents and Open in Paperless" src="images/files-sidebar-everything.png" width="360">
 </picture>
+
+The link **Open in Paperless** comes with the address of Paperless, which the next part of the settings asks for.
+
+### Links to documents in Paperless
+
+The part *Links to documents in Paperless* of the settings names the address at which the browsers of your users reach Paperless. It may be another one than that at which Nextcloud reaches it. Nothing in Paperless changes, and no permission is needed for it.
+
+- **Address of Paperless in the browser,** empty at first, such as `https://paperless.example.com`. With it, the tab in the sidebar of Files has the link **Open in Paperless**, and links to documents in Paperless show their files:
+- **The preview of a link to a document in Paperless,** such as in a conversation of Talk or a note, [shows the file of the document](usage.md#links-to-documents-in-paperless) to everybody who can open it, with the title, the date, the correspondent and the type, as a result of the search does. Everybody else sees the link as before and doesn't learn whether Paperless has the document. This also works while the tab is off.
+- **Group that gets the link in the tab:** the ID of a group whose members have an account in Paperless; anyone else would only reach its login page. Blank, every user gets the link. Paperless decides, as always, what it shows whom. The previews of pasted links don't depend on it, as they need no account in Paperless.
 
 ### Paperless in your local network
 

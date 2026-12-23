@@ -13,7 +13,7 @@ Was Paperless Unified Search in den nächsten zwölf Monaten vorhat, bis Oktober
 Die App tut, wofür sie gebaut wurde:
 
 - **Die Volltextsuche von Paperless-ngx in der Suche von Nextcloud,** eingegrenzt durch ihren Datumsfilter, mit Treffern, die die Vorschau, das Datum, den Korrespondenten, den Typ und die Tags jedes Dokuments zeigen und seine synchronisierte Datei öffnen.
-- **Dieselben Dokumente dort, wo gearbeitet wird:** im Smart Picker von Talk, Text, Deck und Mail, in der Seitenleiste einer Datei in Dateien, mit dem Weg zu ähnlichen, auf dem Dashboard, die neuesten und die einer eigenen Suche, und in Benachrichtigungen über neue Dokumente.
+- **Dieselben Dokumente dort, wo gearbeitet wird:** im Smart Picker von Talk, Text, Deck und Mail, in der Seitenleiste einer Datei in Dateien, mit dem Weg zu ähnlichen, hinter einem Link nach Paperless, den jemand weitergibt, auf dem Dashboard, die neuesten und die einer eigenen Suche, und in Benachrichtigungen über neue Dokumente.
 - **Hilfe für Administratoren:** die Einrichtung mit einem Klick oder mit occ, ein Test der Verbindung, der nennt, was zu korrigieren ist, und **Suche ausprobieren**, das zeigt, warum ein Dokument einem Benutzer verborgen bleibt.
 - **Eine Demo mit einem Befehl,** eine Dokumentation auf Englisch und Deutsch und eine App, die sieben Sprachen spricht.
 
@@ -32,4 +32,4 @@ Gemeldete Fehler kommen zuerst, dann, was die Suche sicherer macht, dann die Fea
 - **Ein eigener Index.** Paperless beantwortet jede Suche; die App speichert keine Dokumente und keinen Text von ihnen. Der [Vergleich](compare.de.md) sagt, warum.
 - **Eine semantische Suche.** Dokumente über Umschreibungen zu finden braucht einen Index aus Vektoren; [Findling oder Context Chat](compare.de.md#wann-welche-passt) bauen einen auf.
 - **Treffer in Paperless öffnen.** Ein Treffer öffnet die Datei in Nextcloud, dessen Berechtigungen entscheiden, wer sie lesen darf. Nur der Tab in der Seitenleiste von Dateien kann das Dokument in Paperless verlinken, für alle, die dort ein Konto haben.
-- **Eigene Vorschauen für die Links des Smart Pickers.** Nextcloud stellt den Link auf eine Datei mit den Berechtigungen dessen dar, der ihn liest, was eine eigene App nur schwächen könnte.
+- **Eigene Vorschauen für die Links des Smart Pickers.** Nextcloud stellt den Link auf eine Datei mit den Berechtigungen dessen dar, der ihn liest, was eine eigene App nur schwächen könnte. Nur ein Link nach Paperless, in das Nextcloud nicht schauen kann, [zeigt seine Datei](usage.de.md#links-zu-dokumenten-in-paperless) über die App.

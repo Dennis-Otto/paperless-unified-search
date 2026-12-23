@@ -10,7 +10,7 @@
 // preview, the opened file, the search narrowed by the date filter of Nextcloud, the
 // smart picker in a note of Text with the link that it inserts, the settings and the
 // share of the archive, light and dark, Try a search of the settings, the tab in the
-// sidebar of Files, the dashboard, the personal settings with the choice to always search
+// sidebar of Files, the preview of a link into Paperless in a note, the dashboard, the personal settings with the choice to always search
 // Paperless, the notification about new documents, the search and the settings on a
 // phone, the search as an animation, light and dark, which starts on its Paperless
 // results, and the set-up as an animation, light and dark, from the empty settings to the
@@ -875,7 +875,7 @@ async function chooseTab(complete) {
 // everything, as the administrators can let it.
 async function documentTab(browser, session, theme, complete) {
 	const suffix = theme === 'dark' ? '-dark' : ''
-	const page = await newPage(browser, session, { viewport: { width: 1280, height: complete ? 960 : 720 }, colorScheme: theme })
+	const page = await newPage(browser, session, { viewport: { width: 1280, height: complete ? 1060 : 720 }, colorScheme: theme })
 	await page.goto(filesFolder(`/Paperless/${electricity.folder}`))
 	const row = page.locator(`[data-cy-files-list-row-name=${JSON.stringify(fileName(electricity))}]`)
 	await row.locator('[data-cy-files-list-row-actions] button[aria-haspopup="menu"]').click()
@@ -892,6 +892,47 @@ async function documentTab(browser, session, theme, complete) {
 	} else {
 		await save(page, `files-sidebar${suffix}.png`)
 	}
+	await page.context().close()
+}
+
+// A note of the reader in Text with a link to the electricity invoice in Paperless, on which
+// they clicked: Text shows the preview of the link below it, with the file of the document. The
+// picture holds the note alone, so that it can be read on a phone.
+async function linkPreview(browser, session, theme) {
+	const suffix = theme === 'dark' ? '-dark' : ''
+	const link = `https://paperless.example.com/documents/${electricity.id}/details`
+	const path = `Notes/Electricity-${theme}.md`
+	await request(READER, 'MKCOL', davPath(READER, 'Notes'))
+	await request(READER, 'PUT', davPath(READER, path), `# Household\n\nThe electricity bill of August, due on September 2:\n\n<${link}>\n`)
+	// Without the clock of the pictures, for the collaboration of Text, as typeCommand() says.
+	const page = await newPage(browser, session, { viewport: { width: 1280, height: 800 }, colorScheme: theme }, { clock: false })
+	await page.goto(`${BASE_URL}/index.php/f/${await fileId(READER, path)}`)
+	const editor = page.locator('.ProseMirror').filter({ hasText: 'The electricity bill of August' })
+	const pasted = editor.locator(`a[href=${JSON.stringify(link)}]`)
+	await pasted.waitFor()
+	await settle(page, 1500)
+	// Some space between the heading and the edge of the picture.
+	await editor.evaluate((note) => {
+		note.style.paddingTop = '16px'
+	})
+	await pasted.click()
+	const preview = page.locator('.widget-default')
+	await preview.getByText('Aug 12, 2026 · Northstar Energy · Bill').waitFor()
+	// The address of the file, with the name of the server of the demo and an ID that changes
+	// with every run.
+	await preview.locator('.widget-default--link').evaluate((address) => {
+		address.textContent = 'cloud.example.com/f/4711'
+	})
+	await page.mouse.move(0, 0)
+	await settle(page)
+	const text = await editor.boundingBox()
+	const card = await preview.boundingBox()
+	await page.screenshot({
+		path: join(OUT, `link-preview${suffix}.png`),
+		animations: 'disabled',
+		clip: { x: text.x - 24, y: text.y, width: 620, height: card.y + card.height + 24 - text.y },
+	})
+	console.log(`Took link-preview${suffix}.png.`)
 	await page.context().close()
 }
 
@@ -1489,6 +1530,9 @@ async function everyPicture(browser) {
 		await documentTab(browser, reader, 'light', complete)
 		await documentTab(browser, reader, 'dark', complete)
 	}
+	// The address of Paperless in the browser is still in the settings.
+	await linkPreview(browser, reader, 'light')
+	await linkPreview(browser, reader, 'dark')
 	await chooseTab(false)
 	await phone(browser, reader)
 	await phoneSettings(browser, admin)

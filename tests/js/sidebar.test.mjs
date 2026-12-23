@@ -227,6 +227,7 @@ test('shows only what Paperless knows, and everything once the administrators le
 			{ name: 'Disputed', kind: 'flag', value: false },
 			{ name: 'Reference', kind: 'text', value: '<b>E-2026</b>' },
 			{ name: 'Portal', kind: 'link', value: 'https://portal.example.com/?a=b' },
+			{ name: 'Belongs to', kind: 'documents', value: [{ title: 'Meter <reading>', file: 51 }, { title: 'Contract', file: 52 }] },
 		],
 	})] }))
 	assert.deepEqual(facts(element).slice(3), [
@@ -240,6 +241,7 @@ test('shows only what Paperless knows, and everything once the administrators le
 		// As text, whatever it holds.
 		['Reference', '<b>E-2026</b>'],
 		['Portal', 'https://portal.example.com/?a=b'],
+		['Belongs to', 'Meter <reading>Contract'],
 	])
 	assert.deepEqual(element.all('tag').map((tag) => ({ ...tag.style })), [
 		{ backgroundColor: '#e31a1c', color: '#ffffff' },
@@ -247,8 +249,10 @@ test('shows only what Paperless knows, and everything once the administrators le
 		{ backgroundColor: '#010101', color: '#ffffff' },
 		{},
 	])
-	const [link] = element.all('link')
+	const [link, ...linked] = element.all('link')
 	assert.deepEqual([link.href, link.target, link.rel], ['https://portal.example.com/?a=b', '_blank', 'noopener noreferrer'])
+	// The files of the other documents, which open in Files, where the tab is.
+	assert.deepEqual(linked.map(({ href, target }) => [href, target]), [['/index.php/f/51', undefined], ['/index.php/f/52', undefined]])
 })
 
 // The color of WCAG for each of black and white on it, whatever the color.

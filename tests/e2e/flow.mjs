@@ -10,7 +10,8 @@
 // search of their own finds its results after a reload without the switch (#220). In Files,
 // the menu of a file finds the documents similar to its document (#411), in a dialog that
 // axe-core checks, and the tab Paperless in the sidebar of the file shows its document, which it
-// asks for once it is open, and leads to the same dialog. An error that a script of the app throws on the way fails the check.
+// asks for once it is open, and leads to the same dialog. A note in Text shows the preview of a
+// link to a document in Paperless, with its file. An error that a script of the app throws on the way fails the check.
 // run.sh starts it in the image of Playwright after accessibility.mjs, inside the
 // network of the Compose project.
 
@@ -73,6 +74,7 @@ const COMPLETE = {
 		{ name: 'Amount', kind: 'money', value: '1234.50', currency: 'EUR' },
 		{ name: 'Paid', kind: 'flag', value: false },
 		{ name: 'Portal', kind: 'link', value: 'https://portal.example.com/invoices/a-very-long-address-without-any-break' },
+		{ name: 'Related documents', kind: 'documents', value: [{ title: 'Page test 610', file: 1 }, { title: 'Another letter with a title that takes more than one line of the sidebar', file: 2 }] },
 	],
 }
 const ALL_FACTS = [
@@ -82,7 +84,11 @@ const ALL_FACTS = [
 	['Amount', '€1,234.50'],
 	['Paid', 'No'],
 	['Portal', COMPLETE.fields[2].value],
+	['Related documents', COMPLETE.fields[3].value.map(({ title }) => title).join(', ')],
 ]
+// The folder and the note with a link to the document in Paperless, from run.sh.
+const NOTES = '/Notes'
+const NOTE = 'Phone contract.md'
 // A file in the same folder whose document has similar ones with a file of the user, in the
 // order in which the mock ranks them: those that run.sh put into the folder Pages.
 const PAGE_FILE = 'Page test [P610].pdf'
@@ -379,6 +385,33 @@ async function readInSidebar(browser, session, size) {
 	}
 }
 
+// A note in Text, which run.sh wrote, holds a link to the document in Paperless that somebody
+// pasted, with its preview: the preview has what the search shows of the document and leads to
+// its file in Nextcloud.
+async function previewLink(browser, session, size) {
+	const context = await browser.newContext({ storageState: session, locale: 'en-US', ...size.options })
+	context.setDefaultTimeout(TIMEOUT)
+	const expectNoErrors = watchAppScripts(context)
+	const page = await context.newPage()
+	try {
+		await page.goto(filesFolder(NOTES), { waitUntil: 'domcontentloaded' })
+		await page.locator(`[data-cy-files-list-row-name=${JSON.stringify(NOTE)}] [data-cy-files-list-row-name-link]`).click()
+		const preview = page.locator('a.widget-default').filter({ hasText: TITLE })
+		// Nextcloud hides the line below the title where the preview is narrow, as on a phone.
+		await preview.getByText(FACTS.map(([, value]) => value).join(' · '), { exact: true }).waitFor({ state: 'attached' })
+		const address = await preview.getAttribute('href')
+		if (!/^https?:\/\/[^/]+\/(index\.php\/)?f\/\d+$/.test(address)) {
+			throw new Error(`The preview of the link leads to ${address}, not to a file of Nextcloud.`)
+		}
+		expectNoErrors()
+		console.log(`Text on a ${size.name}: the preview of a link to a document in Paperless shows ${TITLE} and leads to its file.`)
+	} catch (error) {
+		throw new Error(`On a ${size.name}, in a note with a link to Paperless, at ${page.url()}: ${error.message}`, { cause: error })
+	} finally {
+		await context.close()
+	}
+}
+
 // The user saves two searches and a repeat in the personal settings, finds them as the
 // server keeps them after the page loads again, and takes them back, for the next runs.
 async function saveSearchesInSettings(browser, session, size) {
@@ -422,6 +455,7 @@ try {
 	await searchAlways(browser, session, RUN[0])
 	await saveSearchesInSettings(browser, session, RUN[0])
 	await findSimilar(browser, session, RUN[0])
+	await previewLink(browser, session, RUN[0])
 	for (const size of RUN) {
 		await readInSidebar(browser, session, size)
 	}

@@ -20,7 +20,8 @@ final class DocumentTab {
 	 * @param bool $complete whether it also shows what no result of the search shows: every
 	 *                       tag, the archive serial number and the custom fields
 	 * @param string $publicUrl the address of Paperless in the browser of a user, without a
-	 *                          slash at its end, '' for no link
+	 *                          slash at its end, '' for no link; a pasted link to a document
+	 *                          below it shows the file of the document
 	 * @param string $linkGroup the ID of the group whose members get the link, '' for every user
 	 */
 	public function __construct(

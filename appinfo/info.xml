@@ -21,6 +21,7 @@ Find invoices, contracts, letters, statements, and any text recognized inside yo
 - Finds documents from the smart picker in Talk, Text, Deck, and Mail, and inserts a link to their file
 - Finds documents similar to one from the menu of its file in Files, with “Find similar documents in Paperless”
 - Shows in the sidebar of a file in Files what Paperless knows about its document: the title, the date, the correspondent and the type, and its tags and custom fields where the administrator lets it
+- Shows the file of a document in the preview of a link into Paperless, such as in Talk or a note, to everyone who can open it, once the administrator names the address of Paperless
 - Lists the newest Paperless documents you can open on Nextcloud's dashboard, with the widget New in Paperless, and those that a search of your own finds, such as your unpaid bills, with My Paperless search
 - Tells you with a notification when Paperless adds a document that one of your saved searches finds and that you can open
 - Opens the synchronized file in Nextcloud's built-in viewer on web, iOS, and Android
@@ -65,6 +66,7 @@ Rechnungen, Verträge, Briefe, Bescheide und beliebige Inhalte der Dokumente fin
 - Findet Dokumente auch über den Smart Picker in Talk, Text, Deck und Mail und fügt einen Link auf ihre Datei ein
 - Findet zu einem Dokument ähnliche Dokumente über das Menü seiner Datei in „Dateien“, mit „Ähnliche Dokumente in Paperless finden“
 - Zeigt in der Seitenleiste einer Datei in „Dateien“, was Paperless über ihr Dokument weiß: Titel, Datum, Korrespondent und Typ, und seine Tags und Zusatzfelder, wo der Administrator es zulässt
+- Zeigt in der Vorschau eines Links nach Paperless, etwa in Talk oder einer Notiz, die Datei des Dokuments allen, die sie öffnen können, sobald der Administrator die Adresse von Paperless einträgt
 - Zeigt die neuesten Paperless-Dokumente, die der Benutzer öffnen darf, im Dashboard von Nextcloud, mit dem Widget „Neu in Paperless“, und mit „Meine Paperless-Suche“ die einer eigenen Suche, etwa die unbezahlten Rechnungen
 - Benachrichtigt den Benutzer, wenn Paperless ein Dokument hinzufügt, das eine seiner gespeicherten Suchen findet und das er öffnen darf
 - Öffnet die synchronisierte Datei im integrierten Nextcloud-Viewer in Web, iOS und Android
@@ -109,6 +111,7 @@ Encuentra facturas, contratos, cartas, extractos y cualquier texto reconocido de
 - Encuentra documentos desde el selector inteligente de Talk, Text, Deck y Mail, e inserta un enlace a su archivo
 - Encuentra documentos similares a uno desde el menú de su archivo en Archivos, con “Buscar documentos similares en Paperless”
 - Muestra en la barra lateral de un archivo en Archivos lo que Paperless sabe de su documento: el título, la fecha, el interlocutor y el tipo, y sus etiquetas y campos personalizados si el administrador lo permite
+- Muestra el archivo de un documento en la vista previa de un enlace a Paperless, por ejemplo en Talk o en una nota, a todos los que pueden abrirlo, en cuanto el administrador indica la dirección de Paperless
 - Muestra en el Dashboard de Nextcloud los documentos más recientes de Paperless que puedes abrir, con el widget Nuevo en Paperless, y los que encuentra una búsqueda tuya, como tus facturas pendientes, con Mi búsqueda de Paperless
 - Te avisa con una notificación cuando Paperless añade un documento que encuentra una de tus búsquedas guardadas y que puedes abrir
 - Abre el archivo sincronizado en el visor integrado de Nextcloud en la web, iOS y Android
@@ -153,6 +156,7 @@ Trouvez factures, contrats, lettres, relevés et tout texte reconnu dans vos doc
 - Trouve des documents depuis le sélecteur intelligent de Talk, Text, Deck et Mail, et insère un lien vers leur fichier
 - Trouve des documents similaires à un document depuis le menu de son fichier dans Fichiers, avec « Trouver des documents similaires dans Paperless »
 - Affiche dans le panneau latéral d’un fichier, dans Fichiers, ce que Paperless sait de son document : le titre, la date, le correspondant et le type, ainsi que ses étiquettes et champs personnalisés si l’administrateur le permet
+- Affiche le fichier d’un document dans l’aperçu d’un lien vers Paperless, par exemple dans Talk ou une note, à tous ceux qui peuvent l’ouvrir, dès que l’administrateur indique l’adresse de Paperless
 - Liste sur le tableau de bord de Nextcloud les documents Paperless les plus récents que vous pouvez ouvrir, avec le widget Nouveau dans Paperless, et ceux que trouve une de vos recherches, par exemple vos factures impayées, avec Ma recherche Paperless
 - Vous avertit par une notification lorsque Paperless ajoute un document qu’une de vos recherches enregistrées trouve et que vous pouvez ouvrir
 - Ouvre le fichier synchronisé dans la visionneuse intégrée de Nextcloud, sur le web, iOS et Android
@@ -197,6 +201,7 @@ Vind facturen, contracten, brieven, afschriften en elke tekst die in je document
 - Vindt documenten vanuit de slimme kiezer in Talk, Text, Deck en Mail, en voegt een link naar hun bestand in
 - Vindt documenten die op een document lijken vanuit het menu van het bestand in Bestanden, met “Vergelijkbare documenten in Paperless zoeken”
 - Toont in de zijbalk van een bestand in Bestanden wat Paperless over het document weet: de titel, de datum, de correspondent en het type, en de labels en aangepaste velden als de beheerder dat toestaat
+- Toont het bestand van een document in het voorbeeld van een link naar Paperless, bijvoorbeeld in Talk of een notitie, aan iedereen die het kan openen, zodra de beheerder het adres van Paperless invult
 - Toont op het dashboard van Nextcloud de nieuwste Paperless-documenten die je kunt openen, met de widget Nieuw in Paperless, en die van een eigen zoekopdracht, zoals je onbetaalde rekeningen, met Mijn Paperless-zoekopdracht
 - Stuurt je een melding wanneer Paperless een document toevoegt dat een van je bewaarde zoekopdrachten vindt en dat je kunt openen
 - Opent het gesynchroniseerde bestand in de ingebouwde viewer van Nextcloud op het web, iOS en Android
@@ -241,6 +246,7 @@ Documentatie (in het Engels): <https://dennis-otto.github.io/paperless-unified-s
 - 在 Talk、Text、Deck 和 Mail 的智能选择器中查找文档，并插入指向其文件的链接
 - 在“文件”应用中，通过文件菜单里的“在 Paperless 中查找相似文档”，查找与该文档相似的文档
 - 在“文件”应用的文件侧边栏中显示 Paperless 对该文档的了解：标题、日期、往来方和类型；如果管理员允许，还包括标签和自定义字段
+- 在指向 Paperless 的链接的预览中（例如在 Talk 或笔记中），向所有能打开文档文件的人显示该文件（需管理员填写 Paperless 的地址）
 - 通过“Paperless 新文档”小组件，在 Nextcloud 仪表板上列出您可以打开的最新 Paperless 文档；通过“我的 Paperless 搜索”，列出您自己的某个搜索找到的文档，例如未付账单
 - 当 Paperless 添加了您某个已保存搜索能找到、且您可以打开的文档时，通过通知告诉您
 - 在网页、iOS 和 Android 上使用 Nextcloud 内置查看器打开已同步的文件
@@ -285,6 +291,7 @@ Paperless 通过服务器之间的通信进行查询。API 令牌存储在 Nextc
 - 在 Talk、Text、Deck 和 Mail 的智慧型挑選程式中尋找文件，並插入指向其檔案的連結
 - 在「檔案」應用程式中，透過檔案選單裡的「在 Paperless 中尋找相似文件」，尋找與該文件相似的文件
 - 在「檔案」應用程式的檔案側邊欄中顯示 Paperless 對該文件的了解：標題、日期、關聯方和類型；如果管理員允許，還包括標籤和自訂欄位
+- 在指向 Paperless 的連結的預覽中（例如在 Talk 或筆記中），向所有能開啟文件檔案的人顯示該檔案（需管理員填寫 Paperless 的位址）
 - 透過「Paperless 新文件」小工具，在 Nextcloud 儀表板上列出您可以開啟的最新 Paperless 文件；透過「我的 Paperless 搜尋」，列出您自己的某個搜尋找到的文件，例如未付帳單
 - 當 Paperless 新增了您某個已儲存搜尋能找到、且您可以開啟的文件時，以通知告訴您
 - 在網頁、iOS 和 Android 上以 Nextcloud 內建的檢視器開啟已同步的檔案

@@ -26,6 +26,7 @@ const URL_FIELD = '#paperless-unified-search-url'
 const LOCAL_NETWORK = '#paperless-unified-search-allow-local'
 const TOKEN_FIELD = '#paperless-unified-search-token'
 const ARCHIVE_OWNER_FIELD = '#paperless-unified-search-archive-owner'
+const PUBLIC_URL_FIELD = '#paperless-unified-search-public-url'
 const SAVE_BUTTON = '#paperless-unified-search-save'
 const RESET_BUTTON = '#paperless-unified-search-reset'
 const FORM = '#paperless-unified-search-form'
@@ -334,6 +335,23 @@ try {
 	expectForm(await form(page), CONFIGURED, 'The settings after saving')
 	expectEqual(await page.locator(TOKEN_FIELD).inputValue(), '', 'The token field after saving')
 	console.log('Settings page, saved: the URL as stored, and Disconnect.')
+
+	// What the administrator types while the server tests the connection stays, and the page says
+	// that it isn't saved; the other fields show what the server stored.
+	await page.route(isSettingsRoute, async (route) => {
+		await page.locator(PUBLIC_URL_FIELD).fill('https://dms.example.com')
+		await route.continue()
+	})
+	await page.locator(URL_FIELD).fill(`${MOCK_URL}/`)
+	await act(page, SAVE_BUTTON)
+	await page.unroute(isSettingsRoute)
+	await expectStatus(page, 'Connection successful. Settings saved. What you changed in the meantime is not saved yet.', 'warning')
+	expectForm(await form(page), CONFIGURED, 'The settings after typing during the save')
+	expectEqual(await page.locator(PUBLIC_URL_FIELD).inputValue(), 'https://dms.example.com', 'The address typed during the save')
+	await act(page, SAVE_BUTTON)
+	await expectStatus(page, 'Connection successful. Settings saved.', 'success')
+	expectEqual(await page.locator(PUBLIC_URL_FIELD).inputValue(), 'https://dms.example.com', 'The address after the next save')
+	console.log('Settings page, typed during the test of the connection: kept, and said to be unsaved until the next save.')
 	expectNoErrors()
 	await context.close()
 } finally {

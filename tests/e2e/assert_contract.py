@@ -57,6 +57,10 @@ NEXTCLOUD = "http://nextcloud"
 # The accounts of the tests alone, from compose.paperless.yaml and compose.yaml.
 PAPERLESS_USER = ("contract-admin", "contract-only-password")
 NEXTCLOUD_USER = ("e2e-admin", "e2e-only-password")
+# A second user of Nextcloud, whom the archive account shares only some files with.
+NEXTCLOUD_READER = ("e2e-reader", "e2e-only-password")
+# The address of Paperless in the browser, which the settings name for links to its documents.
+PUBLIC_URL = "https://paperless.example.com"
 SEARCH_PROVIDER = "paperless_unified_search_documents"
 DASHBOARD_WIDGET = "paperless_unified_search-recent"
 SEARCH_WIDGET = "paperless_unified_search-search"
@@ -139,8 +143,8 @@ SYNTAX_PATH = "binders"
 SYNTAX_FIELD = "Contract policy"
 SYNTAX_VALUE = "gold8812"
 
-# The custom fields of each type that the tab in the sidebar of Files shows, and one that it
-# leaves out, by their names: the type, what the superuser adds with the field, and the value
+# The custom fields of each type that the tab in the sidebar of Files shows, and an empty one that
+# it leaves out, by their names: the type, what the superuser adds with the field, and the value
 # that the letter gets. "Household" stands for the option of that label, whose ID Paperless makes up.
 TAB_FIELDS = {
     "Contract amount": ("monetary", {"default_currency": "EUR"}, "USD1284.40"),
@@ -151,10 +155,11 @@ TAB_FIELDS = {
     "Contract department": ("select", {"select_options": [{"label": "Garden"}, {"label": "Household"}]}, "Household"),
     "Contract portal": ("url", None, "https://portal.example.com/contract"),
     "Contract empty": ("string", None, None),
-    "Contract links": ("documentlink", None, "the invoice"),
+    "Contract links": ("documentlink", None, ["Contract invoice", "Contract insurance"]),
 }
 # What the tab makes of them, with the archive serial number and the field of check_syntax()
-# before them, for a user whose language is English.
+# before them, for a user whose language is English; the links follow them, for each user those
+# whose files they can open.
 TAB_SHOWS = [
     {"name": SYNTAX_FIELD, "kind": "text", "value": SYNTAX_VALUE},
     {"name": "Contract amount", "kind": "money", "value": "1284.40", "currency": "USD"},
@@ -719,8 +724,8 @@ def check_disallowed_host(paperless, line, page, report):
     )
 
 
-def nextcloud(path, *, method="GET", data=None, headers=None):
-    credentials = base64.b64encode(":".join(NEXTCLOUD_USER).encode()).decode()
+def nextcloud(path, *, method="GET", data=None, headers=None, user=NEXTCLOUD_USER):
+    credentials = base64.b64encode(":".join(user).encode()).decode()
     return request(
         f"{NEXTCLOUD}{path}",
         method=method,
@@ -729,8 +734,8 @@ def nextcloud(path, *, method="GET", data=None, headers=None):
     )
 
 
-def search_nextcloud(term):
-    answer = nextcloud(f"/ocs/v2.php/search/providers/{SEARCH_PROVIDER}/search?{urlencode({'term': term, 'limit': 5, 'cursor': 0})}")
+def search_nextcloud(term, user=NEXTCLOUD_USER):
+    answer = nextcloud(f"/ocs/v2.php/search/providers/{SEARCH_PROVIDER}/search?{urlencode({'term': term, 'limit': 5, 'cursor': 0})}", user=user)
     expect(answer.status == 200, f"Nextcloud's search for {term!r} answered HTTP {answer.status}: {answer.body[:300]!r}")
     entries = answer.json("Nextcloud's search").get("ocs", {}).get("data", {}).get("entries")
     expect(isinstance(entries, list), f"Nextcloud's search for {term!r} has no entries: {answer.body[:300]!r}")
@@ -1183,15 +1188,64 @@ def check_syntax(paperless, ids, line, report):
     report.passed("The owner of a document", f"{code('owner:')} finds the documents of an account in Paperless-ngx 2 alone" if line == "2" else f"{code('owner:')} is no field of Paperless-ngx 3")
 
 
-def tab_of(document):
-    """What the tab in the sidebar of Files says about the file of a document in the archive."""
-    entries = search_nextcloud(f"[P{document}]")
+def tab_of(document, user=NEXTCLOUD_USER):
+    """What the tab in the sidebar of Files says to a user about the file of a document in the
+    archive, behind the result of their search for it."""
+    entries = search_nextcloud(f"[P{document}]", user)
     expect(len(entries) == 1, f"Nextcloud's search finds {len(entries)} files for the document {document}.")
-    answer = nextcloud(f"/apps/paperless_unified_search/files/{entries[0]['attributes']['fileId']}/document")
+    answer = nextcloud(f"/apps/paperless_unified_search/files/{entries[0]['attributes']['fileId']}/document", user=user)
     expect(answer.status == 200, f"The tab about the document {document} answered HTTP {answer.status}: {answer.body[:300]!r}")
     told = answer.json("The tab")
     expect(told.get("state") == "document" and told["document"]["id"] == document, f"The tab doesn't show the document {document}: {told!r}")
     return entries[0], told["document"]
+
+
+def share_with_reader(*titles):
+    """Makes the second user of Nextcloud, and shares the files of these documents with them, which
+    they may only read, as an administrator shares the archive."""
+    created = nextcloud("/ocs/v2.php/cloud/users", method="POST", headers={"Content-Type": "application/x-www-form-urlencoded"}, data=urlencode({"userid": NEXTCLOUD_READER[0], "password": NEXTCLOUD_READER[1]}).encode())
+    expect(created.status == 200, f"Nextcloud didn't create the second user (HTTP {created.status}): {created.body[:300]!r}")
+    for title in titles:
+        path = f"/Paperless/{title}"
+        shared = nextcloud("/ocs/v2.php/apps/files_sharing/api/v1/shares", method="POST", headers={"Content-Type": "application/x-www-form-urlencoded"}, data=urlencode({"path": path, "shareType": 0, "shareWith": NEXTCLOUD_READER[0], "permissions": 1}).encode())
+        expect(shared.status == 200, f"Nextcloud didn't share {path} (HTTP {shared.status}): {shared.body[:300]!r}")
+
+
+def preview_of(document, user):
+    """What Nextcloud shows a user of a link to a document in Paperless that somebody pasted, with
+    the address of the page of the document in the web interface."""
+    link = f"{PUBLIC_URL}/documents/{document}/details"
+    answer = nextcloud(f"/ocs/v2.php/references/resolve?{urlencode({'reference': link})}", user=user)
+    expect(answer.status == 200, f"Nextcloud resolved the link {link} with HTTP {answer.status}: {answer.body[:300]!r}")
+    preview = answer.json("The preview of a link")["ocs"]["data"]["references"][link]["openGraphObject"]
+    # Without the app, Nextcloud shows no more than the link itself, as it can't reach the address.
+    return None if preview == {"id": link, "name": link, "description": None, "thumb": None, "link": link} else preview
+
+
+def check_links(ids, viewer, report):
+    """A link to a document in Paperless that somebody pasted: with the address of the settings, it
+    shows its file to each user who can open it, with the title, the date and the type that the
+    result of the search has, and to everybody else the link alone, the same for a document of
+    this Paperless as for one that it doesn't have."""
+    letter, invoice = ids["Contract letter"], ids["Contract invoice"]
+    expect(preview_of(letter, NEXTCLOUD_USER) is None, "Nextcloud shows the file of a link to Paperless without the address in the settings.")
+    save_settings(viewer, publicUrl=PUBLIC_URL)
+    try:
+        for user, document in ((NEXTCLOUD_USER, letter), (NEXTCLOUD_USER, invoice), (NEXTCLOUD_READER, letter)):
+            entry, told = tab_of(document, user)
+            preview = preview_of(document, user)
+            expect(preview is not None, f"The link to the document {document} doesn't show its file to {user[0]}.")
+            facts = " · ".join(told[name] for name in ("created", "correspondent", "documentType") if told[name])
+            expect(
+                (preview["name"], preview["description"], preview["link"]) == (entry["title"], facts, entry["resourceUrl"]),
+                f"The link to the document {document} shows {preview!r} to {user[0]}, not what the search does: {entry!r}",
+            )
+        for document in (invoice, UNKNOWN_ID):
+            preview = preview_of(document, NEXTCLOUD_READER)
+            expect(preview is None, f"The link to the document {document} shows {preview!r} to {NEXTCLOUD_READER[0]}, who can open no file of it.")
+    finally:
+        save_settings(viewer, publicUrl="")
+    report.passed("A link to a document that somebody pasted", f"{code(facts)} and the file for whoever can open it, and the link alone for anybody else, whether Paperless has the document or not")
 
 
 def check_document_tab(paperless, ids, viewer_id, viewer, report):
@@ -1216,7 +1270,7 @@ def check_document_tab(paperless, ids, viewer_id, viewer, report):
             options = paperless.get("/api/custom_fields/", id__in=field).json("The custom field")["results"][0]["extra_data"]["select_options"]
             value = next(option["id"] for option in options if option["label"] == value)
         elif data_type == "documentlink":
-            value = [invoice]
+            value = [ids[title] for title in value]
         values = [item for item in values if item["field"] != field] + [{"field": field, "value": value}]
     changed = paperless.send(f"/api/documents/{letter}/", {"custom_fields": values}, method="PATCH")
     expect(changed.status == 200, f"Paperless didn't take the custom fields of the letter (HTTP {changed.status}): {changed.body[:300]!r}")
@@ -1237,14 +1291,20 @@ def check_document_tab(paperless, ids, viewer_id, viewer, report):
         saved = save_settings(viewer, documentTabComplete="1")
         expect(saved.get("tokenWarnings") == [], f"The settings warn about the account that may view custom fields: {saved.get('tokenWarnings')!r}")
         _, shown = tab_of(letter)
-        fields = sorted(shown["fields"], key=lambda field: [known["name"] for known in TAB_SHOWS].index(field["name"]))
-        expect(fields == TAB_SHOWS, f"The tab shows the custom fields {shown['fields']!r}, not {TAB_SHOWS!r}.")
+        # The links to the files that the archive account has of both documents, and that the
+        # second user has of the insurance alone, whose name the file of the invoice isn't.
+        for user, titles in ((NEXTCLOUD_USER, ["Contract invoice", "Contract insurance"]), (NEXTCLOUD_READER, ["Contract insurance"])):
+            links = [{"title": title, "file": int(search_nextcloud(f"[P{ids[title]}]", user)[0]["attributes"]["fileId"])} for title in titles]
+            shows = [*TAB_SHOWS, {"name": "Contract links", "kind": "documents", "value": links}]
+            told = tab_of(letter, user)[1]["fields"]
+            fields = sorted(told, key=lambda field: [known["name"] for known in shows].index(field["name"]))
+            expect(fields == shows, f"The tab shows {user[0]} the custom fields {told!r}, not {shows!r}.")
         _, shown = tab_of(invoice)
         color = next(tag["color"] for tag in paperless.get("/api/tags/", name__iexact=TAG_NAME).json("The tag")["results"])
         expect(shown["tags"] == [{"name": TAG_NAME, "color": color}], f"The tab shows the tags {shown['tags']!r}, not {TAG_NAME!r} alone in its color {color!r}.")
         report.passed(
             "The tab with everything, with and without View for custom fields",
-            f"the archive serial number, {code(TAG_NAME)} in {code(color)} without the tag of the inbox, and a custom field of each type; without the permission no custom field, and the settings warn with {code('hides_custom_fields')}",
+            f"the archive serial number, {code(TAG_NAME)} in {code(color)} without the tag of the inbox, and a custom field of each type, with the links to other documents for each user whose files they can open; without the permission no custom field, and the settings warn with {code('hides_custom_fields')}",
         )
     finally:
         paperless.send(f"/api/users/{viewer_id}/", {"user_permissions": VIEWER_PERMISSIONS}, method="PATCH")
@@ -1426,7 +1486,9 @@ def main():
         check_permissions(paperless, ids, viewer_id, viewer, report, version)
         check_tags(paperless, ids, viewer, report)
         check_syntax(paperless, ids, line, report)
+        share_with_reader(*(f"{title} [P{ids[title]}].txt" for title in ("Contract letter", "Contract insurance")))
         check_document_tab(paperless, ids, viewer_id, viewer, report)
+        check_links(ids, viewer, report)
         check_parity(paperless, ids, line, viewer, stranger, report)
         check_search_account(paperless, report)
         # Last: Paperless-ngx 2 indexes a document that changes its owner in a task of its

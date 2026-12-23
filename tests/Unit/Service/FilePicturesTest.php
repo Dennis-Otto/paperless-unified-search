@@ -28,6 +28,19 @@ final class FilePicturesTest extends TestCase {
 		);
 	}
 
+	/**
+	 * Below a link to a document stands the picture that Nextcloud draws for a link to the file,
+	 * and none in place of the large icon of a file that it doesn't draw, such as one in an
+	 * external storage without previews.
+	 */
+	public function testALinkShowsALargerPreviewOrNone(): void {
+		self::assertSame(
+			'https://cloud.example.com/index.php/core/preview?x=1600&y=630&fileId=4711&mimeFallback=1',
+			$this->pictures(previews: true)->forLinkTo($this->file('application/pdf')),
+		);
+		self::assertNull($this->pictures(previews: true, drawn: false)->forLinkTo($this->file('application/pdf')));
+	}
+
 	public function testAnyOtherFileShowsTheIconOfItsType(): void {
 		self::assertSame(
 			'https://cloud.example.com/core/img/filetypes/application-pdf.svg',
@@ -50,9 +63,10 @@ final class FilePicturesTest extends TestCase {
 		return $file;
 	}
 
-	private function pictures(bool $previews): FilePictures {
+	private function pictures(bool $previews, bool $drawn = true): FilePictures {
 		$previewManager = $this->createStub(IPreview::class);
 		$previewManager->method('isMimeSupported')->willReturn($previews);
+		$previewManager->method('isAvailable')->willReturn($drawn);
 
 		$mimeTypeDetector = $this->createStub(IMimeTypeDetector::class);
 		$mimeTypeDetector->method('mimeTypeIcon')->willReturnCallback(

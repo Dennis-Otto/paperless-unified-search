@@ -1674,6 +1674,7 @@ FIELDS = {
     "OWNER_FIELDS": "id,owner,tags",
     "LISTED_FIELDS": "id,title,created,correspondent,document_type,tags,owner",
     "DETAILS_FIELDS": "id,title,created,correspondent,document_type,tags,owner,archive_serial_number,custom_fields",
+    "LINKED_FIELDS": "id,title,owner,tags",
     "NEW_FIELDS": "id,title,owner,added",
     "MATCH_FIELDS": "id",
     "NAMES_CHECK_FIELDS": "id,correspondent,document_type,tags",
@@ -1886,7 +1887,7 @@ PYTHON
 	expect "no results, which say nothing about their form" none "$(parity_says 'nothing found')"
 	expect "every known difference of Paperless-ngx 2 seen" "6 of 6" "$(parity_says 'line 2 known')"
 	expect "no other difference of Paperless-ngx 2" 0 "$(parity_says 'line 2 differences')"
-	expect "the requests that the app sends to Paperless-ngx 2" 54 "$(parity_says 'line 2 requests')"
+	expect "the requests that the app sends to Paperless-ngx 2" 55 "$(parity_says 'line 2 requests')"
 	expect "known differences that no longer hold" "display_count,header X-Api-Version,header X-Version,results[].__search_hit__.highlights, its entities,results[].__search_hit__.highlights, its markup,results[].__search_hit__.score" "$(parity_says stale)"
 	# shellcheck disable=SC2016 # The backticks are Markdown of the table, not a command.
 	expect "the row of a difference in the summary" '| `status` | `403` | `401` | A wrong token, No token |' "$(parity_says 'first row')"
@@ -2086,7 +2087,7 @@ if [[ -n "${python}" ]]; then
 	for reason in local_address unknown_host unreachable unauthorized; do
 		provoked+=('{"level":2,"app":"paperless_unified_search","message":"The test of the connection to Paperless failed: '"${reason}"' (…)"}')
 	done
-	provoked+=('{"level":2,"app":"paperless_unified_search","message":"Paperless did not answer for the tab in the sidebar of Files (GuzzleHttp\\Exception\\ConnectException)"}')
+	provoked+=('{"level":2,"app":"paperless_unified_search","message":"Paperless did not answer for the tab in the sidebar of Files or the preview of a link (GuzzleHttp\\Exception\\ConnectException)"}')
 	expect "the log of run.sh" 0 "$(LOG_MODE=provoked log_check "${fine[@]}" "${provoked[@]}")"
 	expect "the log of run.sh without a warning that it provokes" 1 "$(LOG_MODE=provoked log_check "${fine[@]}" "${provoked[@]:1}")"
 	expect_in "the missing warning" "- no warning /The test of the connection to Paperless failed: local_address /, from the saves of the mock" "${WORK}/log-check"

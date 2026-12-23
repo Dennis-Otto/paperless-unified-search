@@ -86,6 +86,7 @@ final class SetupTest extends TestCase {
 			'Users may ask for a notification about new documents: no',
 			'The sidebar of Files shows the document of a file: yes, as the search does',
 			'It links to Paperless: no',
+			'Previews of links to Paperless show the files: no, without the address of Paperless in the browser',
 			'Paperless runs in the local network: yes',
 		], self::lines($tester->getDisplay()));
 		self::assertSame('', $tester->getErrorOutput());
@@ -288,6 +289,7 @@ final class SetupTest extends TestCase {
 			'Users may ask for a notification about new documents: yes',
 			'The sidebar of Files shows the document of a file: yes, as the search does',
 			'It links to Paperless: no',
+			'Previews of links to Paperless show the files: no, without the address of Paperless in the browser',
 			'Paperless runs in the local network: no',
 		], self::lines($tester->getDisplay()));
 	}
@@ -299,17 +301,17 @@ final class SetupTest extends TestCase {
 		return [
 			'everything, with a link for a group' => [
 				['--document-tab-complete' => true, '--public-url' => 'https://dms.example.com/', '--link-group' => 'office'],
-				['The sidebar of Files shows the document of a file: yes, with its tags, its archive serial number and its custom fields', 'It links to Paperless: yes, at https://dms.example.com, for the group office'],
+				['The sidebar of Files shows the document of a file: yes, with its tags, its archive serial number and its custom fields', 'It links to Paperless: yes, at https://dms.example.com, for the group office', 'Previews of links to Paperless show the files: yes, to whoever can open them'],
 				['document_tab' => true, 'document_tab_complete' => true, 'paperless_public_url' => 'https://dms.example.com', 'paperless_link_group' => 'office'],
 			],
 			'a link for everyone' => [
 				['--public-url' => 'https://dms.example.com'],
-				['The sidebar of Files shows the document of a file: yes, as the search does', 'It links to Paperless: yes, at https://dms.example.com'],
+				['The sidebar of Files shows the document of a file: yes, as the search does', 'It links to Paperless: yes, at https://dms.example.com', 'Previews of links to Paperless show the files: yes, to whoever can open them'],
 				['document_tab' => true, 'document_tab_complete' => false, 'paperless_public_url' => 'https://dms.example.com'],
 			],
 			'no tab' => [
 				['--document-tab' => false],
-				['The sidebar of Files shows the document of a file: no', 'It links to Paperless: no'],
+				['The sidebar of Files shows the document of a file: no', 'It links to Paperless: no', 'Previews of links to Paperless show the files: no, without the address of Paperless in the browser'],
 				['document_tab' => false, 'document_tab_complete' => false],
 			],
 		];
@@ -327,7 +329,7 @@ final class SetupTest extends TestCase {
 
 		self::assertSame(Command::SUCCESS, $tester->execute(['--url' => 'https://paperless.example.com'] + $options));
 
-		self::assertSame($lines, array_slice(self::lines($tester->getDisplay()), 5, 2));
+		self::assertSame($lines, array_slice(self::lines($tester->getDisplay()), 5, 3));
 		$settings = [];
 		foreach (['document_tab', 'document_tab_complete', 'paperless_public_url', 'paperless_link_group'] as $key) {
 			if (isset($this->settings[AppConstants::APP_ID . '.' . $key])) {
@@ -363,6 +365,7 @@ final class SetupTest extends TestCase {
 			'Users may ask for a notification about new documents: no',
 			'The sidebar of Files shows the document of a file: yes, as the search does',
 			'It links to Paperless: no',
+			'Previews of links to Paperless show the files: no, without the address of Paperless in the browser',
 			'Paperless runs in the local network: no',
 		], self::lines($tester->getDisplay()));
 	}
@@ -474,6 +477,7 @@ final class SetupTest extends TestCase {
 			'Users may ask for a notification about new documents: yes',
 			'The sidebar of Files shows the document of a file: yes, as the search does',
 			'It links to Paperless: no',
+			'Previews of links to Paperless show the files: no, without the address of Paperless in the browser',
 			'Paperless runs in the local network: yes',
 		], self::lines($tester->getDisplay()));
 		self::assertSame('https://paperless.example.com', $this->settings[AppConstants::APP_ID . '.paperless_url']);

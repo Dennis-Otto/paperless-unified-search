@@ -339,7 +339,10 @@ $stateLinks = ['connection' => 'connection-heading', 'archive' => 'archive-headi
 					<?php p($l->t('For the custom fields, the account of the API token needs the permission View for Custom Fields in Paperless. The test of the connection says when it lacks it, and a search account that you create while this is selected gets it.')); ?>
 				</p>
 			</div>
+		</section>
 
+		<section aria-labelledby="paperless-unified-search-links-heading" class="paperless-unified-search-group">
+			<h3 id="paperless-unified-search-links-heading" tabindex="-1"><?php p($l->t('Links to documents in Paperless')); ?></h3>
 			<p>
 				<label for="paperless-unified-search-public-url"><?php p($l->t('Address of Paperless in the browser')); ?></label>
 				<input
@@ -352,11 +355,11 @@ $stateLinks = ['connection' => 'connection-heading', 'archive' => 'archive-headi
 			</p>
 			<p id="paperless-unified-search-public-url-error" class="paperless-unified-search-warning paperless-unified-search-field-error"></p>
 			<p id="paperless-unified-search-public-url-hint" class="settings-hint">
-				<?php p($l->t('With this address, the tab has a link that opens the document in Paperless. Leave it blank for no link.')); ?>
+				<?php p($l->t('With this address, the tab in the sidebar of Files has a link that opens the document in Paperless. And the preview of a link to a document in Paperless, such as in a conversation of Talk or a note, shows its file to everyone who can open it, with the title, the date, the correspondent and the type. Everyone else sees the link as before. Leave it blank for neither.')); ?>
 			</p>
 
 			<p>
-				<label for="paperless-unified-search-link-group"><?php p($l->t('Group that gets the link')); ?></label>
+				<label for="paperless-unified-search-link-group"><?php p($l->t('Group that gets the link in the tab')); ?></label>
 				<input
 					id="paperless-unified-search-link-group"
 					name="linkGroup"

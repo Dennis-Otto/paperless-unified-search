@@ -81,14 +81,17 @@ final class NextcloudFileLocator {
 	 * which no index serves, so one search looks for the markers of all documents at once.
 	 *
 	 * @param list<int> $documentIds
-	 * @param array<int, string> $documentUsers the user of Nextcloud whose own files stand
-	 *                                          for a document as well, by the ID of the
-	 *                                          document, as DocumentOwners finds them
+	 * @param ?array<int, string> $documentUsers the user of Nextcloud whose own files stand
+	 *                                           for a document as well, by the ID of the
+	 *                                           document, as DocumentOwners finds them, or
+	 *                                           null while Paperless hasn't named the owners
+	 *                                           yet: then a file of any owner may still turn
+	 *                                           out to stand for its document
 	 * @return FoundFiles the files in the order of the IDs, without a document that has no
 	 *                    such file, the error of the first file that failed to answer, and
 	 *                    the files that the user may write of the documents without a file
 	 */
-	public function findAllForUser(IUser $user, array $documentIds, string $archiveOwner, array $documentUsers = []): FoundFiles {
+	public function findAllForUser(IUser $user, array $documentIds, string $archiveOwner, ?array $documentUsers = []): FoundFiles {
 		if ($archiveOwner === '') {
 			return new FoundFiles([]);
 		}
@@ -150,10 +153,7 @@ final class NextcloudFileLocator {
 	 * marker of a document in its name stands for none, whatever else the user can open. For
 	 * the tab in the sidebar of Files, which shows the document of the file that it is about.
 	 *
-	 * @param ?array<int, string> $documentUsers as findAllForUser() takes them, or null while
-	 *                                           Paperless hasn't named the owner of the
-	 *                                           document yet: then a file of any owner may
-	 *                                           still turn out to stand for it
+	 * @param ?array<int, string> $documentUsers as findAllForUser() takes them
 	 * @return FoundFiles the file by the ID of each document that it stands for, in the order
 	 *                    of the markers in its name
 	 */
@@ -170,9 +170,9 @@ final class NextcloudFileLocator {
 	 * choose() takes them.
 	 *
 	 * @param list<int> $documentIds
-	 * @param array<int, string> $documentUsers by the ID of the document
+	 * @param ?array<int, string> $documentUsers by the ID of the document, null while they are unknown
 	 */
-	private function find(IUser $user, array $documentIds, ?string $archiveOwner, array $documentUsers): FoundFiles {
+	private function find(IUser $user, array $documentIds, ?string $archiveOwner, ?array $documentUsers): FoundFiles {
 		/** @var array<int, string> $markers by document ID */
 		$markers = [];
 		foreach ($documentIds as $documentId) {

@@ -100,7 +100,7 @@ class Element {
 	}
 
 	querySelectorAll(selector) {
-		assert.equal(selector, '[data-verdict]')
+		assert.equal(selector, this.id === 'form' ? 'input' : '[data-verdict]')
 		return this.children
 	}
 
@@ -127,6 +127,10 @@ class Element {
 	}
 }
 
+// The fields of the form of the settings.
+const CHECKBOXES = ['allow-local', 'always-search', 'users-always-search', 'new-document-alerts', 'document-tab', 'document-tab-complete', 'view-new', 'view-existing']
+const TEXTS = ['url', 'token', 'superuser-token', 'archive-owner', 'public-url', 'link-group']
+
 // The page as templates/settings.php renders it for $stored, the settings that Nextcloud
 // keeps; `history: false` leaves out the button of the history, as without problems, and
 // `sync` names the Paperless of Paperless Sync, which the template names while none is stored.
@@ -142,6 +146,8 @@ function page({ url = '', tokenConfigured = false, history = true, sync } = {}) 
 		'shares', 'shares-summary', 'shares-warnings', 'archive-owner-users', 'try-user-users',
 	]
 	const elements = new Map(ids.map((id) => [`paperless-unified-search-${id}`, new Element(id)]))
+	const inputs = [...CHECKBOXES, ...TEXTS].map((id) => Object.assign(elements.get(`paperless-unified-search-${id}`), { type: CHECKBOXES.includes(id) ? 'checkbox' : 'text' }))
+	elements.get('paperless-unified-search-form').children = inputs
 	const root = new Element('settings')
 	root.dataset = {
 		saveUrl: SAVE_URL,
@@ -413,6 +419,65 @@ test('the form is busy while the server works', async function() {
 	release(json(CONFIG))
 	await saving
 	assert.deepEqual(state(get), { status: 'Connection successful. Settings saved.', kind: SUCCESS, disconnect: 'enabled', save: 'enabled', busy: 'false' })
+})
+
+// The page while the server works on what the button with this ID, or the form, sent it, and a
+// function that lets the server answer.
+async function waiting(button, answered) {
+	let release
+	const answer = new Promise((resolve) => {
+		release = () => resolve(json(answered))
+	})
+	const { get } = load(page({ url: STORED, tokenConfigured: true }), { answers: [answer] })
+	const working = button === 'form' ? get('form').dispatch('submit') : get(button).click()
+	await settled()
+	return { get, finish: () => release() ?? working }
+}
+
+test('what the administrator changes while the connection is tested stays, and the page says that it isn\'t saved', async function() {
+	const { get, finish } = await waiting('form', { ...CONFIG, archiveOwner: 'archive', personalAlwaysSearch: false })
+	get('url').value = 'https://dms.example.com'
+	get('token').value = 'next-token'
+	get('link-group').value = 'office'
+	get('always-search').checked = true
+	await finish()
+
+	assert.deepEqual(state(get), { status: 'Connection successful. Settings saved. What you changed in the meantime is not saved yet.', kind: WARNING, disconnect: 'enabled', save: 'enabled', busy: 'false' })
+	assert.deepEqual([get('url').value, get('token').value, get('link-group').value, get('always-search').checked], ['https://dms.example.com', 'next-token', 'office', true])
+	// The stored URL is still the one of the answer, so the token of the other server is asked for.
+	assert.equal(get('url').defaultValue, STORED)
+	assert.equal(get('token').required, true)
+	// The fields that nobody touched show what the server stored.
+	assert.deepEqual([get('archive-owner').value, get('users-always-search').checked], ['archive', false])
+
+	// The next save sends the changes, and then nothing is left to say.
+	const again = load(page({ url: STORED, tokenConfigured: true }), { answers: [json(CONFIG), json({ ...CONFIG, linkGroup: 'office' })] })
+	await again.get('form').dispatch('submit')
+	again.get('link-group').value = 'office'
+	await again.get('form').dispatch('submit')
+	assert.equal(again.get('status').textContent, 'Connection successful. Settings saved.')
+	assert.equal(again.requests[1].body.linkGroup, 'office')
+})
+
+test('what the administrator changes stays as well when the test fails, or while the search account is made or removed', async function() {
+	const failed = await waiting('form', { ...CONFIG, connectionFailure: { message: 'Paperless did not answer in time.', code: 'timeout' } })
+	failed.get('archive-owner').value = 'archive'
+	await failed.finish()
+	assert.equal(failed.get('archive-owner').value, 'archive')
+	assert.deepEqual([failed.get('status').textContent, failed.get('status').classList.toString()], ['Paperless did not answer in time. What you changed in the meantime is not saved yet.', WARNING])
+
+	const created = await waiting('create-account', { ...CONFIG, searchAccount: { username: 'nextcloud-search' } })
+	created.get('superuser-token').value = 'another-token'
+	await created.finish()
+	assert.equal(created.get('superuser-token').value, 'another-token')
+	assert.equal(created.get('status').textContent, 'Created the account nextcloud-search in Paperless and saved the settings with its token. What you changed in the meantime is not saved yet.')
+
+	const disconnected = await waiting('reset', EMPTY)
+	disconnected.get('url').value = 'https://dms.example.com'
+	await disconnected.finish()
+	assert.equal(disconnected.get('url').value, 'https://dms.example.com')
+	assert.equal(disconnected.get('status').textContent, 'Paperless disconnected.')
+	assert.equal(disconnected.get('reset').disabled, true)
 })
 
 test('a refused first save shows the reason and keeps Disconnect off', async function() {

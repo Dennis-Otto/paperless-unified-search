@@ -104,6 +104,31 @@ if mode in ("file-link", "no-file-link"):
         fail(f"{link} renders a file of another name: {reference!r}")
     sys.exit(0)
 
+if mode in ("document-link", "other-link"):
+    # A link to a document in Paperless that somebody pasted, resolved in the same way.
+    # "document-link" with the ID of a file: the file of document 123, with what a result of
+    # the search shows and nothing else of the document. "other-link": what Nextcloud shows of
+    # the link without the app, the bare link here, as it can't reach the address.
+    references = data.get("references", {}) if isinstance(data, dict) else {}
+    link, reference = next(iter(references.items()), (None, None))
+    if len(references) != 1 or not isinstance(reference, dict) or reference.get("richObjectType") != "open-graph":
+        fail(f"Expected one resolved link, got {payload!r}")
+    preview = reference["openGraphObject"]
+    if reference.get("richObject") != preview or reference.get("accessible") is not True:
+        fail(f"The preview of {link} isn't what it says: {reference!r}")
+    if mode == "other-link":
+        if (preview["name"], preview["link"]) != (link, link) or preview["description"] or preview["thumb"]:
+            fail(f"Nextcloud shows more than the link {link}: {preview!r}")
+        sys.exit(0)
+    if (preview["id"], preview["name"], preview["description"]) != (link, "Mobile viewer test", "Aug 26, 2026 · Example Mobile · Letter"):
+        fail(f"The preview of {link} doesn't show the document as the search does: {preview!r}")
+    if not preview["link"].endswith(f"/f/{sys.argv[2]}"):
+        fail(f"The preview of {link} opens {preview['link']}, not the file {sys.argv[2]}.")
+    picture = urlparse(preview["thumb"] or "")
+    if not picture.path.endswith("/core/preview") or parse_qs(picture.query).get("fileId") != [sys.argv[2]]:
+        fail(f"The preview of {link} doesn't show the picture of the file {sys.argv[2]}: {preview!r}")
+    sys.exit(0)
+
 if not isinstance(data, dict):
     fail(f"Missing OCS data object: {payload!r}")
 

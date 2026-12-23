@@ -9,32 +9,21 @@ declare(strict_types=1);
 
 namespace OCA\PaperlessUnifiedSearch\Tests\Unit\Service;
 
-use DateTime;
 use OCA\PaperlessUnifiedSearch\AppInfo\AppConstants;
 use OCA\PaperlessUnifiedSearch\Search\PaperlessSearchProvider;
 use OCA\PaperlessUnifiedSearch\Search\SearchCursors;
 use OCA\PaperlessUnifiedSearch\Service\AlwaysSearch;
 use OCA\PaperlessUnifiedSearch\Service\DocumentDetails;
 use OCA\PaperlessUnifiedSearch\Service\FilePictures;
-use OCA\PaperlessUnifiedSearch\Service\NextcloudFileLocator;
 use OCA\PaperlessUnifiedSearch\Service\SearchRest;
 use OCA\PaperlessUnifiedSearch\Service\TrustedMounts;
-use OCA\PaperlessUnifiedSearch\Tests\Unit\Accounts;
-use OCA\PaperlessUnifiedSearch\Tests\Unit\AppServices;
-use OCA\PaperlessUnifiedSearch\Tests\Unit\Files;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\DocumentArchive;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\KeyedCrypto;
-use OCA\PaperlessUnifiedSearch\Tests\Unit\MemoryCache;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Mounts;
-use OCA\PaperlessUnifiedSearch\Tests\Unit\Owners;
-use OCA\PaperlessUnifiedSearch\Tests\Unit\TabServices;
 use OCP\Config\IUserConfig;
 use OCP\Files\File;
 use OCP\Files\IMimeTypeDetector;
-use OCP\Http\Client\IClient;
-use OCP\Http\Client\IResponse;
-use OCP\ICacheFactory;
 use OCP\IConfig;
-use OCP\IDateTimeFormatter;
 use OCP\IDateTimeZone;
 use OCP\IL10N;
 use OCP\IPreview;
@@ -50,59 +39,18 @@ use RuntimeException;
 /**
  * What the tab in the sidebar of Files tells a user about a file: the document that it stands
  * for by the rules of the search, and for every other file, whatever the reason, the same
- * nothing. The Paperless of these tests answers as a real one: only the documents that a
- * request asks for, with only the fields that it names.
+ * nothing.
  */
 final class DocumentDetailsTest extends TestCase {
-	use Accounts;
-	use AppServices;
-	use Files;
+	use DocumentArchive;
 	use Mounts;
-	use Owners;
-	use TabServices;
 
 	private const NONE = ['state' => DocumentDetails::NONE];
 
 	private const AWAY = ['state' => DocumentDetails::AWAY];
 
-	/** The document 412 of the archive, whose owner in Paperless is sam, as Paperless holds it. */
-	private const INVOICE = [
-		'id' => 412,
-		'title' => 'Electricity invoice',
-		'created' => '2026-08-12',
-		'correspondent' => 3,
-		'document_type' => 1,
-		'tags' => [1, 2, 4],
-		'owner' => 5,
-		'content' => 'The whole text of the document.',
-		'archive_serial_number' => 1287,
-		'custom_fields' => [['value' => 'EUR84.30', 'field' => 6], ['value' => null, 'field' => 7]],
-	];
-
-	/** What Paperless names beside its documents, by the list and the ID. */
-	private const LISTS = [
-		'correspondents' => [3 => ['name' => 'Northstar Energy']],
-		'document_types' => [1 => ['name' => 'Invoice']],
-		'tags' => [
-			1 => ['name' => 'Inbox', 'color' => '#a6cee3', 'is_inbox_tag' => true],
-			2 => ['name' => 'unpaid', 'color' => '#e31a1c', 'is_inbox_tag' => false],
-			4 => ['name' => 'Robin', 'color' => 'red;x', 'is_inbox_tag' => false],
-		],
-		'custom_fields' => [6 => ['name' => 'Amount', 'data_type' => 'monetary', 'extra_data' => null]],
-		'users' => [5 => ['username' => 'sam'], 6 => ['username' => 'jamie']],
-	];
-
-	/** @var list<array<string, mixed>> the documents of Paperless */
-	private array $archive = [self::INVOICE];
-
-	/** @var array<string, IResponse|RuntimeException> what Paperless answers instead to the requests of a list or of the documents, by its path */
-	private array $instead = [];
-
-	private MemoryCache $cache;
-
 	protected function setUp(): void {
-		$this->connected();
-		$this->cache = new MemoryCache(static fn (): int => 1791500000);
+		$this->filledArchive();
 	}
 
 	/**
@@ -156,6 +104,8 @@ final class DocumentDetailsTest extends TestCase {
 		], array_diff_key($all, $document, ['id' => true]));
 		self::assertStringNotContainsString('1287', $result);
 		self::assertStringNotContainsString('84.30', $result);
+		// Without a field that links documents, Paperless isn't asked for any.
+		self::assertNotContains('id,title,owner,tags', array_map(static fn (array $request): ?string => $request[1]['query']['fields'] ?? null, $this->requests));
 	}
 
 	/**
@@ -209,6 +159,9 @@ final class DocumentDetailsTest extends TestCase {
 
 		self::assertSame(self::NONE, $this->tab($renamed));
 		self::assertSame(self::NONE, $this->tab($unknown));
+		// Nor where Paperless Sync writes the whole archive into the files of one account.
+		$this->settings['paperless_sync.target_user'] = 'archive';
+		self::assertSame(self::NONE, $this->tab($renamed));
 		self::assertSame([], $this->requests);
 	}
 
@@ -296,6 +249,170 @@ final class DocumentDetailsTest extends TestCase {
 	}
 
 	/**
+	 * A custom field that links other documents shows those whose files the user can open, by
+	 * the rule of the search, and says nothing about the others: neither about one of somebody
+	 * else, nor about one that only a file with such a name stands for, nor that Paperless has
+	 * no such document.
+	 */
+	public function testAFieldLinksOnlyTheDocumentsWhoseFilesTheUserCanOpen(): void {
+		$this->settings[AppConstants::APP_ID . '.document_tab_complete'] = true;
+		$this->linkedFrom(412, [413, 414, 415, 416, 999]);
+		$this->archive[] = ['id' => 413, 'title' => 'Meter reading', 'owner' => null, 'tags' => [], 'content' => 'The whole text.'];
+		$this->archive[] = ['id' => 414, 'title' => 'Salary of August', 'owner' => null, 'tags' => []];
+		$this->archive[] = ['id' => 415, 'title' => ' ', 'owner' => null, 'tags' => []];
+		$this->archive[] = ['id' => 416, 'title' => 'Medical report', 'owner' => null, 'tags' => []];
+		$invoice = $this->file('/jamie/files/Paperless/Invoice [P412].pdf');
+		$meter = $this->file('/jamie/files/Paperless/Meter [P413].pdf');
+		$scan = $this->file('/jamie/files/Paperless/Scan [P415].pdf');
+		$this->file('/jamie/files/My notes [P416].pdf', 'jamie');
+		$this->file('/jamie/files/Paperless/Gone [P999].pdf');
+		$this->file('/sam/files/Paperless/Salary [P414].pdf');
+		$this->file('/sam/files/Paperless/Invoice [P412].pdf');
+
+		$answer = $this->tab($invoice);
+
+		self::assertSame(
+			['name' => 'Belongs to', 'kind' => 'documents', 'value' => [['title' => 'Meter reading', 'file' => $meter->getId()], ['title' => 'Scan [P415].pdf', 'file' => $scan->getId()]]],
+			$answer['document']['fields'][1],
+		);
+		foreach (['Salary', '414', 'Medical', '416', '999'] as $secret) {
+			self::assertStringNotContainsString($secret, (string)json_encode($answer));
+		}
+		// One request for them all, with nothing but what decides who may see them.
+		self::assertContains(['id__in' => '413,414,415,416,999', 'page' => 1, 'page_size' => 5, 'fields' => 'id,title,owner,tags'], array_map(static fn (array $request): array => $request[1]['query'], $this->requests));
+
+		// For somebody who can open none of them, the field is as an empty one.
+		$this->linkedFrom(412, [413, 415, 999]);
+		self::assertSame(['Amount'], array_column($this->details()->of($this->user('sam'), $this->visible['sam'][1]->getId())['document']['fields'], 'name'));
+	}
+
+	/**
+	 * The links follow the rules of the search in the other set-ups as well: the files of each
+	 * owner, and the tags that a user may see.
+	 */
+	public function testAFieldLinksTheDocumentsOfTheOwnerAndThoseWithATagOfTheUser(): void {
+		$this->settings[AppConstants::APP_ID . '.document_tab_complete'] = true;
+		$this->settings['paperless_sync.target_user'] = 'archive';
+		$this->settings['paperless_sync.ownership'] = 'per-user';
+		$this->linkedFrom(412, [413, 414]);
+		$this->archive[] = ['id' => 413, 'title' => 'Of jamie', 'owner' => 6, 'tags' => [4]];
+		$this->archive[] = ['id' => 414, 'title' => 'Of sam', 'owner' => 5, 'tags' => [2]];
+		$invoice = $this->file('/jamie/files/Shared/Invoice [P412].pdf');
+		$this->file('/jamie/files/Paperless/Own [P413].pdf', 'jamie');
+		$this->file('/jamie/files/Renamed [P414].pdf', 'jamie');
+
+		self::assertSame(['Of jamie'], array_column($this->tab($invoice)['document']['fields'][1]['value'], 'title'));
+
+		$this->settings['paperless_sync.ownership'] = 'single';
+		$this->settings['paperless_sync.user_tags'] = 'jamie = robin';
+		self::assertSame(['Of jamie'], array_column($this->tab($this->file('/jamie/files/Paperless/Copy [P412].pdf', 'jamie'))['document']['fields'][1]['value'], 'title'));
+	}
+
+	/**
+	 * The links only add to the document: without an answer to the question for them, the rest
+	 * shows, and neither the tab nor the search rests for it.
+	 */
+	public function testALookupOfTheLinksThatFailsCostsOnlyTheLinks(): void {
+		$this->settings[AppConstants::APP_ID . '.document_tab_complete'] = true;
+		$this->linkedFrom(412, [413]);
+		$this->archive[] = ['id' => 413, 'title' => 'Meter reading'];
+		$invoice = $this->file('/jamie/files/Paperless/Invoice [P412].pdf');
+		$this->file('/jamie/files/Paperless/Meter [P413].pdf');
+		$this->instead['linked'] = new RuntimeException('cURL error 28: Operation timed out');
+
+		self::assertSame(['Amount'], array_column($this->tab($invoice)['document']['fields'], 'name'));
+		self::assertSame([['The documents that a document of Paperless links could not be looked up ({errorType})', ['app' => AppConstants::APP_ID, 'errorType' => RuntimeException::class]]], $this->warnings);
+		unset($this->instead['linked']);
+		self::assertSame(['Amount', 'Belongs to'], array_column($this->tab($invoice)['document']['fields'], 'name'));
+	}
+
+	/**
+	 * A link to a document shows its user what a result of the search does, and the file that
+	 * opens with it, whatever the administrators chose for the tab.
+	 */
+	public function testALinkShowsWhatTheSearchShowsAndTheFile(): void {
+		$file = $this->file('/jamie/files/Paperless/Invoice [P412].pdf');
+		// Of another file before it, the user only gave it the name.
+		$this->file('/jamie/files/A renamed one [P412].pdf', 'jamie');
+		$this->settings[AppConstants::APP_ID . '.document_tab'] = false;
+		$this->settings[AppConstants::APP_ID . '.document_tab_complete'] = true;
+
+		self::assertSame([[
+			'id' => 412,
+			'title' => 'Electricity invoice',
+			'created' => '12 August 2026',
+			'correspondent' => 'Northstar Energy',
+			'documentType' => 'Invoice',
+		], $file], $this->details()->ofDocument($this->user('jamie'), 412));
+		self::assertSame('id,title,created,correspondent,document_type,tags,owner', $this->asked()['documents']['fields']);
+		// One search of the file cache is enough where the archive account alone counts.
+		self::assertCount(1, $this->searches);
+	}
+
+	/**
+	 * Without a file that stands for it, a link says the same about a document of Paperless as
+	 * about one that it doesn't have, and Paperless isn't even asked.
+	 */
+	public function testALinkRevealsNothingToWhoeverCanNotOpenAFile(): void {
+		$this->file('/jamie/files/Paperless/Invoice [P412].pdf');
+		$this->file('/sam/files/My notes [P412].pdf', 'sam');
+		$this->file('/sam/files/My notes [P999].pdf', 'sam');
+		$this->file('/sam/files/Inbox/Letter [P413].pdf', writable: true);
+		$this->archive[] = ['id' => 413, 'title' => 'Letter'];
+
+		foreach ([412, 413, 999, 5000] as $documentId) {
+			self::assertNull($this->details()->ofDocument($this->user('sam'), $documentId));
+		}
+		self::assertSame([], $this->requests);
+	}
+
+	/**
+	 * Where the files of each owner count, Paperless has to say who owns the document: then a
+	 * renamed file takes the same requests whether Paperless has the document or not, and the
+	 * file of the owner still wins over one that comes before it.
+	 */
+	public function testALinkFollowsTheOwnersAndTheTags(): void {
+		$this->settings['paperless_sync.target_user'] = 'archive';
+		$this->settings['paperless_sync.ownership'] = 'per-user';
+		$this->file('/jamie/files/A renamed one [P412].pdf', 'jamie');
+		$this->file('/jamie/files/A renamed one [P999].pdf', 'jamie');
+
+		self::assertNull($this->details()->ofDocument($this->user('jamie'), 412));
+		$asked = array_keys($this->asked());
+		self::assertSame(['documents', 'users'], $asked);
+		$this->requests = [];
+		$this->cache->clear();
+		self::assertNull($this->details()->ofDocument($this->user('jamie'), 999));
+		self::assertSame($asked, array_keys($this->asked()));
+
+		$shared = $this->file('/jamie/files/From sam/Invoice [P412].pdf', 'sam');
+		self::assertSame($shared, $this->details()->ofDocument($this->user('jamie'), 412)[1] ?? null);
+
+		// A user with tags sees their own copy of a document with one of them, and nothing of
+		// one without, whatever file they can open.
+		$this->settings['paperless_sync.user_tags'] = 'jamie = robin';
+		$this->archive[] = ['id' => 413, 'title' => 'Tax notice', 'tags' => [2]];
+		$this->file('/jamie/files/Archive/Tax notice [P413].pdf');
+		self::assertNotNull($this->details()->ofDocument($this->user('jamie'), 412));
+		self::assertNull($this->details()->ofDocument($this->user('jamie'), 413));
+	}
+
+	/**
+	 * A Paperless without an answer gives no preview, and the next links don't wait for it.
+	 */
+	public function testALinkShowsNothingWhilePaperlessIsAwayOrNotSetUp(): void {
+		$this->file('/jamie/files/Paperless/Invoice [P412].pdf');
+		$this->instead['documents'] = new RuntimeException('cURL error 28: Operation timed out');
+
+		self::assertNull($this->details()->ofDocument($this->user('jamie'), 412));
+		self::assertNull($this->details()->ofDocument($this->user('jamie'), 412));
+		self::assertCount(1, $this->requests);
+
+		$this->settings[AppConstants::APP_ID . '.archive_owner'] = '';
+		self::assertNull($this->details()->ofDocument($this->user('jamie'), 412));
+	}
+
+	/**
 	 * As for Find similar documents in Paperless, the last marker of a name counts.
 	 */
 	public function testAFileWithSeveralMarkersShowsTheLastDocument(): void {
@@ -349,6 +466,7 @@ final class DocumentDetailsTest extends TestCase {
 
 		self::assertSame(self::AWAY, $this->tab($file));
 		self::assertCount(1, $this->requests);
+		self::assertSame([['Paperless did not answer for the tab in the sidebar of Files or the preview of a link ({errorType})', ['app' => AppConstants::APP_ID, 'errorType' => RuntimeException::class]]], $this->warnings);
 		self::assertSame(self::AWAY, $this->tab($file));
 		self::assertSame(self::NONE, $this->tab($renamed));
 		self::assertCount(1, $this->requests);
@@ -417,6 +535,19 @@ final class DocumentDetailsTest extends TestCase {
 	}
 
 	/**
+	 * Lets a custom field of the document link the others, by their IDs.
+	 *
+	 * @param list<int> $linkedIds
+	 */
+	private function linkedFrom(int $documentId, array $linkedIds): void {
+		foreach ($this->archive as $index => $document) {
+			if ($document['id'] === $documentId) {
+				$this->archive[$index]['custom_fields'] = [['value' => 'EUR84.30', 'field' => 6], ['value' => $linkedIds, 'field' => 7]];
+			}
+		}
+	}
+
+	/**
 	 * What the tab tells the user about the file.
 	 *
 	 * @return array<string, mixed>
@@ -437,26 +568,6 @@ final class DocumentDetailsTest extends TestCase {
 		}
 
 		return $asked;
-	}
-
-	private function details(): DocumentDetails {
-		$configService = $this->configService($accounts = $this->accounts('archive', 'jamie', 'sam'));
-		$api = $this->paperlessApi($configService, $this->server());
-		$cacheFactory = $this->cacheFactory();
-
-		return new DocumentDetails(
-			$configService,
-			$api,
-			$this->locator(),
-			$this->documentOwners($api, $configService, $accounts, $cacheFactory),
-			$this->userTags($api, $configService, $cacheFactory),
-			$this->paperlessNames($api, $configService, $cacheFactory),
-			$this->paperlessObjects($api, $configService, $cacheFactory),
-			$this->documentTabs($configService),
-			new SearchRest($cacheFactory, $this->createStub(LoggerInterface::class)),
-			$this->formatter(),
-			$this->createStub(LoggerInterface::class),
-		);
 	}
 
 	/**
@@ -499,57 +610,5 @@ final class DocumentDetailsTest extends TestCase {
 		$query->method('getCursor')->willReturn(null);
 
 		return json_decode((string)json_encode($provider->search($this->user('jamie'), $query)), true, 512, JSON_THROW_ON_ERROR)['entries'];
-	}
-
-	private function locator(): NextcloudFileLocator {
-		return new NextcloudFileLocator($this->rootFolder(), $this->createStub(LoggerInterface::class), trustedMounts: new TrustedMounts($this->appConfig()));
-	}
-
-	private function cacheFactory(): ICacheFactory {
-		$factory = $this->createStub(ICacheFactory::class);
-		$factory->method('createDistributed')->willReturn($this->cache);
-
-		return $factory;
-	}
-
-	private function formatter(): IDateTimeFormatter {
-		$formatter = $this->createStub(IDateTimeFormatter::class);
-		$formatter->method('formatDate')->willReturnCallback(static fn (DateTime $date): string => $date->format('j F Y'));
-
-		return $formatter;
-	}
-
-	/**
-	 * A Paperless with $this->archive and LISTS, which sends the objects of the IDs that a
-	 * request asks for, a document with the fields that it names alone, and $this->instead of
-	 * what it would answer. The requests land in $this->requests.
-	 */
-	private function server(): IClient {
-		$client = $this->createStub(IClient::class);
-		$client->method('get')->willReturnCallback(function (string $url, array $options): IResponse {
-			$this->requests[] = [$url, $options];
-			$list = basename(rtrim($url, '/'));
-			$instead = $this->instead[$list] ?? null;
-			if ($instead instanceof RuntimeException) {
-				throw $instead;
-			}
-			if ($instead !== null) {
-				return $instead;
-			}
-
-			$query = $options['query'];
-			$ids = isset($query['id__in']) ? array_map('intval', explode(',', $query['id__in'])) : null;
-			$fields = $list === 'documents' ? array_flip(explode(',', $query['fields'])) : null;
-			$found = [];
-			foreach ($list === 'documents' ? array_column($this->archive, null, 'id') : self::LISTS[$list] as $id => $object) {
-				if ($ids === null || in_array($id, $ids, true)) {
-					$found[] = $fields === null ? ['id' => $id] + $object : array_intersect_key($object, $fields);
-				}
-			}
-
-			return $this->documents($found);
-		});
-
-		return $client;
 	}
 }

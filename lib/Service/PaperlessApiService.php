@@ -63,6 +63,12 @@ final class PaperlessApiService {
 	private const DETAILS_FIELDS = 'id,title,created,correspondent,document_type,tags,owner,archive_serial_number,custom_fields';
 
 	/**
+	 * The fields of the documents that a custom field of another document links: their titles,
+	 * and by their owners and tags whether the user may see them.
+	 */
+	private const LINKED_FIELDS = 'id,title,owner,tags';
+
+	/**
 	 * The fields of a document that the job of the notifications reads from the newest
 	 * documents, with its owner, as for a search, and the moment that Paperless added it, by
 	 * which the job notices that the IDs began anew, and the only one that it reads from the
@@ -667,6 +673,20 @@ final class PaperlessApiService {
 	}
 
 	/**
+	 * The documents with these IDs that a custom field of another document links, for the same
+	 * tab and under the same terms. One that Paperless doesn't have, or that the account of the
+	 * token may not view, is missing.
+	 *
+	 * @param non-empty-list<int> $ids
+	 * @return array<int, array<array-key, mixed>> by ID
+	 * @throws PaperlessRequestException when Paperless answers, but not with documents
+	 * @throws Throwable the error of a request without answer, or without the settings
+	 */
+	public function findLinkedDocuments(array $ids): array {
+		return $this->documentsWith($ids, self::LINKED_FIELDS, self::RECENT_TIMEOUT, false);
+	}
+
+	/**
 	 * The document of this ID with these fields, or null when Paperless lists none.
 	 *
 	 * @param int $timeout the seconds that the request may take in all
@@ -674,26 +694,40 @@ final class PaperlessApiService {
 	 * @return ?array<array-key, mixed>
 	 */
 	private function documentWith(int $id, string $fields, int $timeout, bool $retry): ?array {
+		return $this->documentsWith([$id], $fields, $timeout, $retry)[$id] ?? null;
+	}
+
+	/**
+	 * The documents of these IDs with these fields, by ID, without those that Paperless
+	 * doesn't list, in one request; the rest as documentWith().
+	 *
+	 * @param non-empty-list<int> $ids
+	 * @return array<int, array<array-key, mixed>>
+	 */
+	private function documentsWith(array $ids, string $fields, int $timeout, bool $retry): array {
 		[$data] = $this->requestDocuments(
 			$this->configService->getUrl(),
 			$this->configService->getToken(),
 			$this->configService->isLocalNetworkAllowed(),
 			[
-				'id__in' => (string)$id,
+				'id__in' => implode(',', $ids),
 				'page' => 1,
-				'page_size' => 1,
+				'page_size' => count($ids),
 				'fields' => $fields,
 			],
 			timeout: $timeout,
 			retry: $retry,
 		);
+		$documents = [];
 		foreach (self::documentsOf($data)['results'] as $document) {
-			if (($document['id'] ?? null) === $id) {
-				return $document;
+			/** @psalm-suppress MixedAssignment The ID is checked before use. */
+			$id = $document['id'] ?? null;
+			if (is_int($id) && in_array($id, $ids, true)) {
+				$documents[$id] = $document;
 			}
 		}
 
-		return null;
+		return $documents;
 	}
 
 	/**
