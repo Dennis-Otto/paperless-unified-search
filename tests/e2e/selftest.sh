@@ -19,7 +19,8 @@
 #   E2E_UPGRADE names, one that passes, fails, hangs or is skipped; and the image of each
 #   version that E2E_IMAGES names: the pin of nextcloud-images.txt, the floating tag, and
 #   the floating tag with a notice for a version without a pin; and the free space of
-#   the disk of Docker, with a warning or an error below E2E_LOW_SPACE_MB.
+#   the disk of Docker, with a warning or an error below E2E_LOW_SPACE_MB; and a version
+#   that passes near its deadline, with a warning.
 # - pin-images.sh, with a fake docker: the check names what is wrong with
 #   nextcloud-images.txt, without Docker, and the fix adds the pin of a new max-version,
 #   removes that of an old min-version and leaves every other pin alone; and, when Python
@@ -252,7 +253,10 @@ version="${version%%[.-]*}"
 echo "Image of ${version}: ${NEXTCLOUD_IMAGE}"
 echo "Database of ${version}: ${E2E_DATABASE}"
 case "${version}" in
-	33) echo "Log of 33 on port ${E2E_PORT}, project ${E2E_PROJECT_NAME}, sizes ${E2E_FLOW_SIZES}" ;;
+	33)
+		echo "Log of 33 on port ${E2E_PORT}, project ${E2E_PROJECT_NAME}, sizes ${E2E_FLOW_SIZES}"
+		sleep "${FAKE_SECONDS:-0}"
+		;;
 	34) echo "Log of 34, sizes ${E2E_FLOW_SIZES}" && exit 1 ;;
 	36) echo "Log of 36, sizes ${E2E_FLOW_SIZES}" ;;
 	*)
@@ -393,6 +397,18 @@ expect "run-all.sh with a version that isn't one" 1 "$(run_all env E2E_VERSIONS=
 expect_in "the message about a version that isn't one" "next is no major version of Nextcloud" "${WORK}/log"
 expect "the versions that broke when the tests didn't start" "" "$(cat "${WORK}/output")"
 expect "run-all.sh with a deadline that isn't one" 1 "$(run_all env E2E_VERSIONS=33 E2E_VERSION_TIMEOUT=0)"
+# A version that passes near its deadline warns. A fake of timeout stops nothing, so that the
+# version and its deadline don't race here.
+mkdir "${fake}/patient"
+cat >"${fake}/patient/timeout" <<'SCRIPT'
+#!/usr/bin/env bash
+[[ "$1" == --version ]] || "${@:3}"
+SCRIPT
+chmod +x "${fake}/patient/timeout"
+expect "run-all.sh with a version near its deadline" 0 "$(run_all env PATH="${fake}/patient:${PATH}" E2E_VERSIONS=33 FAKE_SECONDS=2)"
+expect_in "the warning about a version near its deadline" "::warning title=Nextcloud 33 is slow::The end-to-end tests against Nextcloud 33 passed, but took " "${WORK}/log"
+expect "run-all.sh with a version far from its deadline" 0 "$(run_all env E2E_VERSIONS=33 E2E_VERSION_TIMEOUT=600)"
+expect "the warnings about a version far from its deadline" 0 "$(grep --count --fixed-strings 'is slow' "${WORK}/log" || true)"
 
 # The upgrade from the last release (upgrade.sh), beside the tests of each version: with
 # every version by default, in a project and on a port of its own, in a group of its own.

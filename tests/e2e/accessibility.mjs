@@ -15,7 +15,7 @@
 // the Compose project, after npm ci of package-lock.json.
 
 import { chromium } from 'playwright-core'
-import { THEMES, seriousViolations } from './axe.mjs'
+import { THEMES, seriousViolations, showTheme } from './axe.mjs'
 import {
 	ADD_LIST,
 	ALWAYS_SEARCH,
@@ -166,8 +166,9 @@ async function expectRecordedProblems(page) {
 // The pages of the app, each with the element that holds its markup, the size of the
 // screen, and what to do before the check, such as opening a section or showing a
 // result. The results of the global search are left out: Nextcloud draws them, and the
-// app only gives the title, the line below it and the icon. A page that changes the
-// settings leaves them as it found them, as it runs once for each theme.
+// app only gives the title, the line below it and the icon. The page of each state is
+// loaded once, and axe-core checks it in one theme after the other: Nextcloud follows the
+// theme of the browser while a page is open, which axe.mjs makes sure of.
 const PAGES = [
 	{
 		// run.sh made a search fail and another one need a second try, and stored an
@@ -182,9 +183,8 @@ const PAGES = [
 		},
 	},
 	{
-		// The same on a phone, where each problem is a card. Once both themes are
-		// checked, Clear history forgets the problems, and the other pages show the empty
-		// history.
+		// The same on a phone, where each problem is a card. After the check, Clear
+		// history forgets the problems, and the other pages show the empty history.
 		name: 'administration settings with recorded problems on a phone',
 		path: SETTINGS,
 		scope: SETTINGS_SCOPE,
@@ -194,11 +194,7 @@ const PAGES = [
 			await expectHistoryCards(page)
 			await expectFormLayout(page, PHONE.name)
 		},
-		async after(page, theme) {
-			if (theme === THEMES.at(-1)) {
-				return await clearHistory(page)
-			}
-		},
+		after: clearHistory,
 	},
 	{
 		// A token that Paperless refuses: the message says so in the colour of a warning, as
@@ -326,14 +322,10 @@ async function clearHistory(page) {
 	return 'Clear history: the page and its message say that no problem is recorded.'
 }
 
-// Brings the page into its state and checks it. Returns the number of its serious and
-// critical violations.
-async function check(browser, session, target, theme) {
-	const context = await browser.newContext({
-		storageState: session,
-		colorScheme: theme,
-		...target.size.options,
-	})
+// Brings the page into its state and checks it in every theme. Returns the number of its
+// serious and critical violations.
+async function check(browser, session, target) {
+	const context = await browser.newContext({ storageState: session, ...target.size.options })
 	const expectNoErrors = watchAppScripts(context)
 	try {
 		const page = await context.newPage()
@@ -341,9 +333,13 @@ async function check(browser, session, target, theme) {
 		await page.locator(target.scope).waitFor()
 		await target.prepare(page)
 		await page.waitForLoadState('networkidle')
-		const failing = await seriousViolations(page, target.scope, theme, target.name)
+		let failing = 0
+		for (const theme of THEMES) {
+			await showTheme(page, theme)
+			failing += await seriousViolations(page, target.scope, theme, target.name)
+		}
 		// What the page does after the check, such as a line for the log.
-		const note = await target.after?.(page, theme)
+		const note = await target.after?.(page)
 		if (note) {
 			console.log(note)
 		}
@@ -359,9 +355,7 @@ let failures = 0
 try {
 	const session = await signIn(browser, USER)
 	for (const target of PAGES) {
-		for (const theme of THEMES) {
-			failures += await check(browser, session, target, theme)
-		}
+		failures += await check(browser, session, target)
 	}
 } finally {
 	await browser.close()

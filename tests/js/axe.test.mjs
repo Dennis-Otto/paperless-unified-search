@@ -9,7 +9,7 @@
 
 import assert from 'node:assert/strict'
 import { mock, test } from 'node:test'
-import { seriousViolations } from '../e2e/axe.mjs'
+import { seriousViolations, showTheme } from '../e2e/axe.mjs'
 
 const CONTRAST = { id: 'color-contrast' }
 const violation = (impact) => ({
@@ -62,6 +62,19 @@ test('fails when Nextcloud draws the other theme', async function() {
 	await assert.rejects(check(page({ background: 'rgb(23, 23, 23)' })), /not the one of the light theme/)
 	await assert.rejects(check(page({ background: '' }), 'dark'), /not the one of the dark theme/)
 	await assert.rejects(check(page({ background: '' })), /not the one of the light theme/)
+})
+
+test('shows an open page in another theme, and waits for the colours that fade', async function() {
+	const did = []
+	await showTheme({
+		async emulateMedia(media) {
+			did.push(media)
+		},
+		async evaluate(code) {
+			did.push(/getAnimations.*CSSTransition.*finished/s.test(code) ? 'waited' : code)
+		},
+	}, 'dark')
+	assert.deepEqual(did, [{ colorScheme: 'dark' }, 'waited'])
 })
 
 test('fails when axe-core had no text to judge', async function() {
