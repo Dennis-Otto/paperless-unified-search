@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ## Unreleased
 
+## [1.12.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.11.0...v1.12.0) (2026-12-23)
+
+
+### Features
+
+* **search:** find words inside longer ones, and say first why a document is a result ([#631](https://github.com/Dennis-Otto/paperless-unified-search/issues/631)) ([18a3b4a](https://github.com/Dennis-Otto/paperless-unified-search/commit/18a3b4a7833943e6cdc52bba6d6fb6fb87fe78ed))
+* **settings:** show at a glance how the search stands, and lead to what to correct ([#632](https://github.com/Dennis-Otto/paperless-unified-search/issues/632)) ([7f5cf94](https://github.com/Dennis-Otto/paperless-unified-search/commit/7f5cf9484e8a0201a984c1aee4c066d9fcfb5142))
+
 ## [1.11.0](https://github.com/Dennis-Otto/paperless-unified-search/compare/v1.10.0...v1.11.0) (2026-12-23)
 
 ### Features
