@@ -4,7 +4,7 @@ description: "Paperless Unified Search in einer Demo mit einem Befehl ausprobier
 
 # Installieren
 
-Was die App braucht, die drei Wege, sie zu installieren, und wie sie aktuell bleibt. Sobald sie installiert ist, verbindet [Einrichten](configure.de.md) sie mit Paperless-ngx. Um sie zuerst bei der Arbeit zu sehen, ohne deine eigenen Server anzufassen, probiere die Demo aus.
+Was die App braucht, die drei Wege, sie zu installieren, und wie sie aktuell bleibt. Sobald sie installiert ist, verbindet [Einrichten](configure.de.md) sie mit Paperless-ngx. Um sie zuerst bei der Arbeit zu sehen, ohne deine eigenen Server anzufassen, probiere die Demo aus. Mit Docker und noch nichts eingerichtet, oder mit einem Nextcloud und einem Paperless, die einander nicht erreichen, geht [Von nichts bis zur ersten Suche mit Docker](docker.de.md) alles der Reihe nach durch.
 
 ## In drei Minuten ausprobieren
 

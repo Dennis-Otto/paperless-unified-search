@@ -20,6 +20,20 @@ COMPOSE=("${DOCKER_BIN}" compose --project-name "${PROJECT_NAME}" --file "${SCRI
 # scripts/screenshots.sh find it.
 PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
 PLAYWRIGHT_PULL=""
+# The database of Nextcloud: sqlite, the default, or mysql for the MariaDB of compose.yaml.
+DATABASE="${E2E_DATABASE:-sqlite}"
+database_options=(--database=sqlite)
+case "${DATABASE}" in
+	sqlite) ;;
+	mysql)
+		COMPOSE+=(--profile mysql)
+		database_options=(--database=mysql --database-host=mariadb --database-name=nextcloud --database-user=nextcloud "--database-pass=${PASSWORD}")
+		;;
+	*)
+		echo "E2E_DATABASE is ${DATABASE}, but must be sqlite, or mysql for MariaDB." >&2
+		exit 1
+		;;
+esac
 # The sizes of the search dialog in flow.mjs, every one by default.
 FLOW_SIZES="${E2E_FLOW_SIZES:-laptop phone}"
 
@@ -281,9 +295,13 @@ phase "Set up Nextcloud and the app"
 # addresses of the local network: the app reaches the mock only through its own switch.
 if ! curl --silent "${BASE_URL}/status.php" | grep --fixed-strings '"installed":true' >/dev/null; then
 	occ maintenance:install \
-		--database=sqlite \
+		"${database_options[@]}" \
 		--admin-user=e2e-admin \
 		--admin-pass="${PASSWORD}" >/dev/null
+fi
+if [[ "$(occ config:system:get dbtype)" != "${DATABASE/sqlite/sqlite3}" ]]; then
+	echo "Nextcloud runs on $(occ config:system:get dbtype), not on ${DATABASE}, as E2E_DATABASE asks." >&2
+	exit 1
 fi
 # Nextcloud always trusts 127.0.0.1, where the tests reach it. The browser of the
 # accessibility check reaches it by its name in the network of the project.
