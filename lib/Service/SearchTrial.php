@@ -70,7 +70,36 @@ final class SearchTrial {
 			throw new PaperlessQueryRejected(404, refusedDocument: true);
 		}
 
-		return $this->tried($user, $response['count'], array_slice($response['results'], 0, $limit), $archiveOwner, $explain);
+		[$count, $documents] = $this->withInsideWords($term, $limit, $response);
+
+		return $this->tried($user, $count, $documents, $archiveOwner, $explain);
+	}
+
+	/**
+	 * The documents that Paperless ranks first, followed, where the words of the term find
+	 * fewer than asked for, by those that hold them inside longer words, as the search shows
+	 * them (decision 0631), and how many documents both find. Without them when Paperless
+	 * doesn't answer that second question, as in the search.
+	 *
+	 * @param array{count: int, next: ?string, results: list<array<array-key, mixed>>} $response
+	 * @return array{int, list<array<array-key, mixed>>}
+	 */
+	private function withInsideWords(string $term, int $limit, array $response): array {
+		$documents = array_slice($response['results'], 0, $limit);
+		if ($response['next'] !== null || count($documents) >= $limit || !$this->paperlessApi->searchesInsideWords($term)) {
+			return [$response['count'], $documents];
+		}
+
+		try {
+			$inside = $this->paperlessApi->searchInsideWords($term, 1, $limit);
+		} catch (Throwable) {
+			return [$response['count'], $documents];
+		}
+
+		$known = array_column($documents, 'id');
+		$more = array_values(array_filter($inside['results'], static fn (array $document): bool => !in_array($document['id'] ?? null, $known, true)));
+
+		return [max($response['count'] + count($more), $inside['count']), array_slice([...$documents, ...$more], 0, $limit)];
 	}
 
 	/**

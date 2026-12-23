@@ -26,6 +26,9 @@ use Throwable;
  * doesn't wait for it, until the settings are saved (forget()).
  */
 final class PaperlessNames {
+	/** The field of a document that names its correspondent. */
+	public const CORRESPONDENT = 'correspondent';
+
 	/** The field of a document that names its tags, with the path of their list in the API. */
 	public const TAGS = ['tags' => 'tags'];
 
@@ -34,7 +37,7 @@ final class PaperlessNames {
 	 * in the API, in the order in which a result shows their names.
 	 */
 	public const FIELDS = [
-		'correspondent' => 'correspondents',
+		self::CORRESPONDENT => 'correspondents',
 		'document_type' => 'document_types',
 		...self::TAGS,
 	];

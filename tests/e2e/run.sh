@@ -898,6 +898,16 @@ dashboard e2e-other own "${TMP_DIR}/widget-own-shared.json"
 assert_dashboard own "${TMP_DIR}/widget-own-shared.json" items 'Mobile viewer test'
 search e2e-other 'Mozilla/5.0 (Android) Nextcloud-android/20260390' "${TMP_DIR}/marker.json" '[P123]'
 assert_response marker "${TMP_DIR}/marker.json"
+# A word that is still being typed finds the document of the longer one that begins with it,
+# once Paperless has named its version 3, and nothing for a user who can't open its file.
+search e2e-other 'Mozilla/5.0 (Android) Nextcloud-android/20260390' "${TMP_DIR}/inside.json" 'mobilete'
+assert_response inside "${TMP_DIR}/inside.json"
+search e2e-admin 'Mozilla/5.0 (Android) Nextcloud-android/20260390' "${TMP_DIR}/inside-hidden.json" 'mobilete'
+assert_response no-results "${TMP_DIR}/inside-hidden.json"
+if ! mock_journal | grep --fixed-strings 'text=mobilete&' >/dev/null; then
+	echo "The search didn't look for a word inside longer ones: $(mock_journal | tail -n 20)" >&2
+	exit 1
+fi
 search e2e-other 'Mozilla/5.0 (Android) Nextcloud-android/20260390' "${TMP_DIR}/marker-hidden.json" '[P999]'
 assert_response no-results "${TMP_DIR}/marker-hidden.json"
 try_search 200 e2e-other '[P999]'

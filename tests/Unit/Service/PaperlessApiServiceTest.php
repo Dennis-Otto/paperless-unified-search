@@ -759,6 +759,105 @@ final class PaperlessApiServiceTest extends TestCase {
 	}
 
 	/**
+	 * @return array<string, array{string, ?array<string, string>, bool}>
+	 */
+	public static function wordsInsideOthers(): array {
+		return [
+			'a word' => ['Zahnarzt', self::PAPERLESS_3, true],
+			'several words' => [' Rechnung  Zahnarzt 2025 ', self::PAPERLESS_3, true],
+			'a short word beside a longer one' => ['Rechnung Dr Sommer', self::PAPERLESS_3, true],
+			'letters with a mark of their own' => ["Bu\u{308}rgschaft", self::PAPERLESS_3, true],
+			'operators in small letters' => ['man not machine', self::PAPERLESS_3, true],
+			'nothing' => [' ', self::PAPERLESS_3, false],
+			'two letters' => ['Dr', self::PAPERLESS_3, false],
+			'short words alone' => ['am 14', self::PAPERLESS_3, false],
+			'one letter beside a word' => ['Plan B', self::PAPERLESS_3, false],
+			'a field' => ['Rechnung tag:unpaid', self::PAPERLESS_3, false],
+			'a wildcard' => ['zahn*', self::PAPERLESS_3, false],
+			'a phrase' => ['"Rechnung Zahnarzt"', self::PAPERLESS_3, false],
+			'an operator' => ['invoice NOT draft', self::PAPERLESS_3, false],
+			'the marker of a file' => ['[P412]', self::PAPERLESS_3, false],
+			'a number with a mark in it' => ['E-2026-0812', self::PAPERLESS_3, false],
+			'Paperless-ngx 2, which has no such search' => ['Zahnarzt', self::PAPERLESS_2, false],
+			'before Paperless named its version' => ['Zahnarzt', null, false],
+		];
+	}
+
+	/**
+	 * Only plain words mean the same inside longer ones, and only Paperless 3 finds them there.
+	 *
+	 * @param ?array<string, string> $paperless
+	 */
+	#[DataProvider('wordsInsideOthers')]
+	public function testOnlyPlainWordsAreLookedForInsideOthers(string $term, ?array $paperless, bool $searches): void {
+		if ($paperless !== null) {
+			$this->config
+				->seed(AppConstants::APP_ID, 'paperless_version', $paperless['X-Version'])
+				->seed(AppConstants::APP_ID, 'paperless_api_version', $paperless['X-Api-Version']);
+		}
+
+		self::assertSame($searches, $this->service($this->createStub(IClient::class))->searchesInsideWords($term));
+	}
+
+	/**
+	 * The simple mode of Paperless 3 gets every word, with the page, the fields and the
+	 * filters of the search, one try and three seconds.
+	 */
+	public function testTheWordsInsideOthersGoToTheSimpleMode(): void {
+		$client = $this->createMock(IClient::class);
+		$client->expects(self::once())
+			->method('get')
+			->with('https://paperless.example.com/api/documents/', self::callback(static fn (array $options): bool => $options['timeout'] === 3 && $options['query'] === [
+				'text' => 'Rechnung Zahnarzt',
+				'page' => 2,
+				'page_size' => 25,
+				'fields' => 'id,title,created,correspondent,document_type,tags,owner,__search_hit__',
+				PaperlessApiService::CREATED_FROM => '2026-08-01',
+			]))
+			->willReturn($this->response(200, '{"count":26,"next":null,"results":[{"id":7}]}', self::PAPERLESS_3));
+
+		self::assertSame(
+			['count' => 26, 'next' => null, 'results' => [['id' => 7]]],
+			$this->service($client)->searchInsideWords(" Rechnung\tZahnarzt ", 2, 25, [PaperlessApiService::CREATED_FROM => '2026-08-01']),
+		);
+	}
+
+	public function testARequestForTheWordsInsideOthersWithoutAnswerGetsNoSecondTry(): void {
+		$client = $this->createMock(IClient::class);
+		$client->expects(self::once())->method('get')->willThrowException(new RuntimeException('cURL error 7: Failed to connect'));
+
+		try {
+			$this->service($client)->searchInsideWords('Zahnarzt', 1, 25);
+			self::fail('The request did not fail.');
+		} catch (RuntimeException $error) {
+			self::assertSame('cURL error 7: Failed to connect', $error->getMessage());
+		}
+		self::assertNull($this->history());
+	}
+
+	/**
+	 * @return array<string, array{string, string, bool}>
+	 */
+	public static function textsWithTheWords(): array {
+		return [
+			'the word' => ['invoice', 'Electricity invoice', true],
+			'in another case, inside a word' => ['ÄRZTE', 'Zahnärzte am Markt', true],
+			'one of two words' => ['invoice dentist', 'Electricity invoice', false],
+			'each in its place' => ['dentist invoice', 'Invoice 17 Dr. Summer, dentist', true],
+			'a wildcard' => ['insur*', 'Insurance', true],
+			'a word before a field' => ['dentist tag:unpaid', 'Invoice', false],
+			'only a field' => ['tag:unpaid', 'Invoice', true],
+			'only a mark' => ['?', 'Invoice', true],
+			'nothing' => ['', 'Invoice', true],
+		];
+	}
+
+	#[DataProvider('textsWithTheWords')]
+	public function testSaysWhetherATextHoldsTheWordsOfATerm(string $term, string $text, bool $holds): void {
+		self::assertSame($holds, PaperlessApiService::holdsTheWords($term, $text));
+	}
+
+	/**
 	 * A term that is nothing but a field still being typed has no words for the simple
 	 * mode, which would find nothing: the refusal of Paperless stands, which is no problem
 	 * of the search either.

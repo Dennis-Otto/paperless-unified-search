@@ -47,7 +47,11 @@ Wähle im Datumsfilter der Suche von Nextcloud einen Zeitraum, etwa **Die letzte
 
 ### Was ein Treffer zeigt
 
-Jeder Treffer zeigt die Vorschau seiner Datei, wie es die Treffer von *Dateien* tun, sonst das Symbol des Dateityps. Unter seinem Titel nennt eine Zeile das Datum des Dokuments in deiner Sprache, etwa *Aug 12, 2026* auf Englisch und *12.08.2026* auf Deutsch, seinen Korrespondenten, seinen Typ und bis zu zwei seiner Tags, etwa *Bill · unpaid · tax 2026*, und dann die Wörter um den Begriff, die Paperless gefunden hat. Zwei Rechnungen desselben Korrespondenten verraten so auf einen Blick, welche *paid* ist. Hat nur eine Notiz des Dokuments gepasst, wie bei `notes:transfer`, zeigt die Zeile *Notiz:* und die Wörter der Notiz, die Paperless-ngx 3.6.2 und neuer nur schicken, wenn das Konto des Tokens Notizen ansehen darf.
+Jeder Treffer zeigt die Vorschau seiner Datei, wie es die Treffer von *Dateien* tun, sonst das Symbol des Dateityps. Unter seinem Titel nennt eine Zeile das Datum des Dokuments in deiner Sprache, etwa *Aug 12, 2026* auf Englisch und *12.08.2026* auf Deutsch, seinen Korrespondenten, seinen Typ und bis zu zwei seiner Tags, etwa *Bill · unpaid · tax 2026*, und dann die Wörter um den Begriff, die Paperless gefunden hat. Zwei Rechnungen desselben Korrespondenten verraten so auf einen Blick, welche *paid* ist.
+
+Nextcloud zeigt von dieser Zeile nur den Anfang. Enthalten weder der Titel noch diese Namen die Wörter, nach denen du gesucht hast, etwa bei einem Scan mit dem Titel *Scan_20250314*, stehen die Wörter um den Begriff deshalb gleich nach dem Datum und dem Korrespondenten: *14.03.2025 · Dr. Sommer — … folgende Rechnung Ihres Zahnarztes … — Rechnung · offen*. Sie beginnen kurz vor der Stelle im Dokument, die die meisten deiner Wörter zeigt.
+
+Hat nur eine Notiz des Dokuments gepasst, wie bei `notes:transfer`, zeigt die Zeile *Notiz:* und die Wörter der Notiz, die Paperless-ngx 3.6.2 und neuer nur schicken, wenn das Konto des Tokens Notizen ansehen darf.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/what-a-result-shows.de.dark.svg">
@@ -179,6 +183,17 @@ Nextcloud gibt die Wörter einer Suche so an Paperless-ngx weiter, wie sie getip
 | `like:[P412]` | Dokumente, die dem mit der Kennung `[P412]` im Dateinamen ähneln |
 
 Paperless-ngx 2 kennt auch `owner:jamie`, das Konto, dem ein Dokument gehört; Paperless-ngx 3 hat dieses Feld nicht. [Die Vertragstests](https://github.com/Dennis-Otto/paperless-unified-search/blob/main/tests/e2e/README.md#against-a-real-paperless-ngx) prüfen jede Zeile dieser Tabelle gegen beide.
+
+### Wörter in längeren Wörtern
+
+`Rechnung Zahnarzt` findet auch die *Zahnarztrechnung*: Hinter den Dokumenten, die deine Wörter enthalten, kommen die, die jedes davon in einem längeren Wort haben, im Titel oder im Text, wie im Suchfeld von Paperless selbst. So findet die Suche auch etwas, während du noch tippst, etwa `zahnar`.
+
+- **Deine Wörter kommen zuerst.** Die anderen füllen nur, was auf einer Seite der Treffer übrig ist, und folgen auf den nächsten Seiten.
+- **Nur für einfache Wörter,** Buchstaben und Ziffern, eines davon mit mindestens drei Zeichen: Mit einem Feld, einem Anführungszeichen, einem Platzhalter oder einem Operator, etwa `tag:unpaid` oder `insur*`, findet Paperless genau das, was du geschrieben hast.
+- **Mit Paperless-ngx 3.** Paperless-ngx 2 findet nur ganze Wörter; `insur*` findet dort Wörter an ihrem Anfang.
+- **Nicht in den Listen, die du speicherst.** Die Suche auf deinem Dashboard und die Benachrichtigungen finden die Wörter so, wie sie sind, damit kein Dokument zufällig auftaucht.
+
+### Während du tippst
 
 Ein Feld oder ein Zitat, das noch getippt wird, etwa `tag:` allein, findet womöglich nichts; die Treffer kommen, sobald die Suche vollständig ist. Paperless 3 lehnt eine Anfrage ab, die es noch nicht verarbeiten kann, etwa `created:[2026 to`, und die Suche findet dann die Dokumente ihrer Wörter, bis die Anfrage vollständig ist.
 

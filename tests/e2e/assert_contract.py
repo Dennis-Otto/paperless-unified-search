@@ -751,8 +751,9 @@ def check_nextcloud(paperless, line, ids, version, api_version, shown, viewer, r
     entries = search_nextcloud(RARE_TERM)
     expect([entry.get("title") for entry in entries] == ["Contract invoice"], f"Nextcloud's search for {RARE_TERM!r} shows {entries!r}.")
     subline = entries[0].get("subline", "")
-    beginning = shown[:60]
-    expect(beginning in subline, f"The result shows {subline!r}, without the excerpt {beginning!r}.")
+    # From the term on, up to the first character that the app shows apart, the < of "<Lab>".
+    around = shown[shown.lower().index(RARE_TERM):].partition(" <")[0]
+    expect(around in subline, f"The result shows {subline!r}, without the text {around!r} of the excerpt.")
     expect(not MARKUP.search(subline), f"The result shows markup or an entity of HTML: {subline!r}")
     report.passed("Results in Nextcloud's search", f"{code(subline[:120])}")
 
@@ -796,6 +797,14 @@ def check_nextcloud(paperless, line, ids, version, api_version, shown, viewer, r
     expect(titles == ["Contract invoice"], f"Nextcloud's search for [P{invoice}] shows {titles}, not the document of the marker alone.")
     expect(search_nextcloud(f"[P{UNKNOWN_ID}]") == [], f"Nextcloud's search finds a document for the marker [P{UNKNOWN_ID}].")
     report.passed("The marker of a document, in Nextcloud's search", f"{code(f'[P{invoice}]')} shows that one alone")
+
+    # A word inside longer ones, and one still being typed: Paperless 3 finds them in its
+    # simple mode, behind the documents that the words find by themselves, each once.
+    titles = [entry.get("title") for entry in search_nextcloud("electri")]
+    expect(titles == ([] if line == "2" else ["Contract invoice"]), f"Nextcloud's search for a word that is still being typed shows {titles}.")
+    titles = [entry.get("title") for entry in search_nextcloud(f"{RARE_TERM} contract")]
+    expect(titles == ["Contract invoice"], f"Nextcloud's search for two words of one document shows {titles}.")
+    report.passed("Words inside longer ones, in Nextcloud's search", "none in Paperless-ngx 2" if line == "2" else f"{code('electri')} finds the document of {code(RARE_TERM)}")
 
     titles = [entry.get("title") for entry in search_nextcloud(UNFINISHED)]
     if line == "2":
@@ -1274,6 +1283,7 @@ def check_parity(paperless, ids, line, viewer, stranger, report):
         superuser=paperless.token,
         stranger=stranger,
         several=EVERY_TERM,
+        part=EVERY_TERM[1:-1],
         marked=RARE_TERM,
         paged=EVERY_TERM,
         document=invoice,

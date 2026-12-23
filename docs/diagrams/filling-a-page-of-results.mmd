@@ -6,7 +6,7 @@ config:
 ---
 flowchart TB
     accTitle: Filling a page of results
-    accDescr: The sealed cursor of a page of results names the offset of its first hit in the ranking of Paperless, 0 for the first page; a cursor that the app didn't hand out for this user and question finds nothing. The provider asks Paperless for the page of 25 hits that holds this hit and the file locator for the files of its documents, in one search. It goes through the hits in their order and makes an entry of each document with a file, until it has one result more than the page holds. When it has, the results go back without that one, with the sealed cursor of its hit. Otherwise, when no hit is left at Paperless, the results are the last page. Otherwise it asks Paperless for its next page, as long as it asked for fewer than 4 pages, or 20 while it has no result yet, and for less than 3 seconds; after that, the results are the last page as well.
+    accDescr: The sealed cursor of a page of results names the offset of its first hit in the ranking of Paperless, 0 for the first page; a cursor that the app didn't hand out for this user and question finds nothing. The provider asks Paperless for the page of 25 hits that holds this hit and the file locator for the files of its documents, in one search. It goes through the hits in their order and makes an entry of each document with a file, until it has one result more than the page holds. When it has, the results go back without that one, with the sealed cursor of its hit. Otherwise, when no hit is left at Paperless, the search goes on once among the documents that hold the words of the term inside longer ones, where Paperless 3 finds them, and leaves out those that it had already; when no hit is left there either, the results are the last page. Otherwise it asks Paperless for its next page, as long as it asked for fewer than 4 pages, or 20 while it has no result yet, and for less than 3 seconds; after that, the results are the last page as well.
 
     cursor["Sealed cursor of the page of results<br>the offset of its first hit<br>in the ranking, 0 at first"]
     ask["Paperless: the page of 25 hits<br>that holds the next hit"]
@@ -15,18 +15,22 @@ flowchart TB
     ahead{"One result more<br>than the page holds?"}
     hits{"Hits left<br>at Paperless?"}
     budget{"Fewer than 4 pages, or 20<br>without a result yet,<br>and 3 seconds?"}
+    inside{"Plain words, and not yet<br>looked for inside longer ones?"}
+    more["Paperless: the documents with<br>the words inside longer ones,<br>without those found before"]
     next(["The results without that one,<br>and the sealed cursor of its hit"])
     last(["The results,<br>the last page"])
 
     cursor --> ask --> files --> take --> ahead
     ahead -- "yes" --> next
     ahead -- "no" --> hits
-    hits -- "no" --> last
+    hits -- "no" --> inside
+    inside -- "yes" --> more --> files
+    inside -- "no" --> last
     hits -- "yes" --> budget
     budget -- "yes, the next page" --> ask
     budget -- "no" --> last
 
     classDef app fill:#526cfe2e,stroke:#526cfe,stroke-width:2px
     classDef yes fill:#16a34a2e,stroke:#16a34a,stroke-width:2px
-    class ask,files,take app
+    class ask,files,take,more app
     class next,last yes

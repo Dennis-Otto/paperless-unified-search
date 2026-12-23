@@ -103,6 +103,8 @@ class Archive:
     # character that Paperless escapes.
     several: str
     marked: str
+    # A part of the word of several, which the simple mode of Paperless 3 finds inside it.
+    part: str
     # A term that finds more than a page of one document: in the mock the documents that the
     # paging checks of run.sh read, which no other term finds.
     paged: str
@@ -125,6 +127,7 @@ MOCK = Archive(
     stranger=mock_server.TOKEN,
     several="invoice",
     marked="mobiletest",
+    part="voic",
     paged="pagetest",
     document=412,
     hidden=int(mock_server.HIDDEN_DOCUMENT_ID),
@@ -215,6 +218,12 @@ def requests_of_the_app(fields):
         # Paperless-ngx 2 ignores the simple mode and parses what it can of a query, so
         # the app never asks it for either.
         Ask("The simple mode", DOCUMENTS, {"text": "{several}", **search}, lines=("3",)),
+        # As a search looks for its words inside longer ones, behind those that they find by
+        # themselves, and asks which of these documents the words had found (decision 0631).
+        Ask("Words inside longer ones", DOCUMENTS, {"text": "{part}", **search}, lines=("3",)),
+        Ask("Words inside longer ones within dates", DOCUMENTS, {"text": "{part}", **within, **search}, lines=("3",)),
+        Ask("Words inside longer ones among the documents with a tag", DOCUMENTS, {"text": "{part}", "tags__id__in": f"{{tag}},{UNKNOWN_ID}", **search}, lines=("3",)),
+        Ask("Words that no document has inside others", DOCUMENTS, {"text": NOTHING, **search}, lines=("3",)),
         Ask("A query still being typed", DOCUMENTS, {"query": "{several} created:[2026 to", **search}, lines=("3",)),
         Ask("A search within dates", DOCUMENTS, {"query": "{several}", **within, **search}),
         # As the search of a user whom Paperless Sync lets see only the documents with a tag.

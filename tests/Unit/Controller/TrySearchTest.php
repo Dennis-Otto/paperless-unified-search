@@ -101,6 +101,33 @@ final class TrySearchTest extends TestCase {
 	}
 
 	/**
+	 * What the search of the user finds behind these, the documents that hold the words inside
+	 * longer ones, comes behind them here too, without those that are there already.
+	 */
+	public function testNamesTheDocumentsWithTheWordsInsideLongerOnesToo(): void {
+		$this->insideWords = $this->documents([self::HITS[0], self::HITS[1], ['title' => 'Without an ID']], 9);
+
+		$payload = $this->payload($this->controller($this->documents([self::HITS[0]]))->trySearch('invoice', 'jamie'));
+
+		self::assertSame([412, 389], array_column($payload['documents'], 'id'));
+		self::assertSame(9, $payload['count']);
+		self::assertSame(['invoice', null], array_map(static fn (array $request): ?string => $request[1]['query']['query'] ?? null, $this->requests));
+		self::assertSame(['text' => 'invoice', 'page' => 1, 'page_size' => 20], array_intersect_key($this->requests[1][1]['query'], ['text' => 0, 'page' => 0, 'page_size' => 0]));
+	}
+
+	/**
+	 * They only add to what the words find: without an answer to them, the others stand.
+	 */
+	public function testAFailureOfTheWordsInsideLongerOnesLeavesTheOthers(): void {
+		$this->insideWords = new RuntimeException('cURL error 28: Operation timed out');
+
+		$payload = $this->payload($this->controller($this->documents([self::HITS[0]]))->trySearch('invoice', 'jamie'));
+
+		self::assertSame([412], array_column($payload['documents'], 'id'));
+		self::assertSame(1, $payload['count']);
+	}
+
+	/**
 	 * A file of the archive account that jamie may write shows no document: Try a search
 	 * names the share with write permission as the reason.
 	 */
@@ -145,9 +172,12 @@ final class TrySearchTest extends TestCase {
 		$payload = $this->payload($this->controller($this->documents($hits), null, 'alex', $this->documents($tags))->trySearch('invoice', 'jamie'));
 
 		self::assertSame([['unpaid', 'tax 2026', 'warranty'], []], array_column($payload['documents'], 'tags'));
-		self::assertCount(2, $this->requests);
-		self::assertSame('https://paperless.example.com/api/tags/', $this->requests[1][0]);
-		self::assertSame(['id__in' => '1,4,2,6', 'page_size' => 4], $this->requests[1][1]['query']);
+		self::assertSame([
+			'https://paperless.example.com/api/documents/',
+			'https://paperless.example.com/api/documents/',
+			'https://paperless.example.com/api/tags/',
+		], array_column($this->requests, 0));
+		self::assertSame(['id__in' => '1,4,2,6', 'page_size' => 4], $this->requests[2][1]['query']);
 	}
 
 	/**
