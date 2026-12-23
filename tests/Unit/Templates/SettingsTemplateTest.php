@@ -332,7 +332,7 @@ final class SettingsTemplateTest extends TestCase {
 		foreach ((new DOMXPath($page))->query('//ul[@class="paperless-unified-search-reasons"]/li') ?: [] as $reason) {
 			$reasons[] = explode(':', $this->text($reason))[0];
 		}
-		self::assertSame(['Shared with write permission', 'Writable in a trusted folder', 'Not shared', 'Not a file of the archive account', 'Owned in Paperless by another user', 'No file', 'Not among the tags that the user may see'], $reasons);
+		self::assertSame(['Shared with write permission', 'Writable in a trusted folder', 'Not shared', 'Not a file of the archive account', 'Owned in Paperless by another user', 'No file', 'Not among the tags that the user may see', 'Paperless Sync gave the user no copy'], $reasons);
 		// A new verdict needs its reason here: every one but Shown, and Hidden, which Try a
 		// search always explains further.
 		self::assertCount(count(Verdict::cases()) - 2, $reasons);
@@ -346,7 +346,7 @@ final class SettingsTemplateTest extends TestCase {
 		$sorted = $verdicts;
 		sort($sorted);
 		self::assertSame($expected, $sorted);
-		self::assertSame(['writable', 'writable_mount', 'not_shared', 'not_owned', 'other_owner', 'no_file', 'not_tagged'], $verdicts);
+		self::assertSame(['writable', 'writable_mount', 'not_shared', 'not_owned', 'other_owner', 'no_file', 'not_tagged', 'not_given'], $verdicts);
 	}
 
 	/**

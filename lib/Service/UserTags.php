@@ -31,6 +31,11 @@ use Throwable;
  * with these names, from /api/tags/, which the cache of Nextcloud keeps for ten minutes. While
  * they are unknown, as for an account that may not view tags or a Paperless that doesn't
  * answer, a user with tags meets no document at all: never more than the lines allow.
+ *
+ * Between the names, view:3 stands for the saved view of Paperless with the ID 3, whose documents
+ * the user may see as well (decision 0743 of Paperless Sync). Such a user meets exactly the
+ * documents that Paperless Sync has put into their files, by a tag or by a view, as SyncCopies
+ * reads them (decision 0644).
  */
 final class UserTags {
 	/** The seconds that the cache keeps the tags of Paperless, and a list that it refused. */
@@ -38,6 +43,16 @@ final class UserTags {
 
 	/** The seconds that the list rests after a request without answer. */
 	private const UNANSWERED_TTL = 60;
+
+	/** What stands for a saved view between the names of a line, whatever its case, as Paperless Sync reads it. */
+	private const VIEW = '/^view:([1-9]\d{0,17})$/i';
+
+	/**
+	 * How many documents one question to Paperless names at most by their IDs: with up to nine
+	 * characters for each in the address, more would not fit into the 8 KB that a proxy such as
+	 * nginx takes, beside the term of a search.
+	 */
+	public const MOST_NAMED = 500;
 
 	private ?LookupCache $cache = null;
 
@@ -47,12 +62,13 @@ final class UserTags {
 		private PaperlessApiService $paperlessApi,
 		private ICacheFactory $cacheFactory,
 		private LoggerInterface $logger,
+		private SyncCopies $copies,
 	) {
 	}
 
 	/**
 	 * The names of the tags that each user with a line may see, by their user IDs, as
-	 * Paperless Sync stores the lines now.
+	 * Paperless Sync stores the lines now, with view:3 for a saved view.
 	 *
 	 * @return array<string, non-empty-list<string>>
 	 */
@@ -85,14 +101,66 @@ final class UserTags {
 		return $lines;
 	}
 
-	/** Whether the user may see only the documents with some tags. */
+	/** The ID of the saved view that a name of a line stands for, such as view:3, or null for a tag. */
+	public static function viewOf(string $name): ?int {
+		return preg_match(self::VIEW, $name, $match) === 1 ? (int)$match[1] : null;
+	}
+
+	/**
+	 * Whether the names of a line hold a saved view.
+	 *
+	 * @param list<string> $names
+	 */
+	public static function nameAView(array $names): bool {
+		return array_filter(array_map(self::viewOf(...), $names)) !== [];
+	}
+
+	/** Whether the user may see only the documents with some tags or of some saved views. */
 	public function restricts(string $userId): bool {
 		return isset($this->lines()[$userId]);
 	}
 
 	/**
-	 * The names of the tags that the user may see, or none for a user without a line, who
-	 * may see every document.
+	 * Whether the user may see a saved view, so that they meet the documents that Paperless Sync
+	 * has put into their files, whatever the tags of these.
+	 */
+	public function seesAView(string $userId): bool {
+		return self::nameAView($this->namesOf($userId));
+	}
+
+	/**
+	 * The filters with which Paperless lists the documents that the user may see, so that a page
+	 * of its hits fills with theirs: none for a user without a line, the tags for a user with
+	 * tags alone, and for a user with a saved view the documents that Paperless Sync has put into
+	 * their files. Null when there is none that they may see. Filters only keep the hits few:
+	 * visibleIds() decides on each document that comes back.
+	 *
+	 * Of a user with a saved view and more than MOST_NAMED documents, Paperless can't be asked
+	 * for all of them at once: then there is no filter, and hits of others lie between those of
+	 * the user, or, with $newest, the ones that Paperless added last.
+	 *
+	 * @return ?array<string, string>
+	 */
+	public function filtersFor(string $userId, bool $newest = false): ?array {
+		if (!$this->seesAView($userId)) {
+			$tagIds = $this->tagIdsOf($userId);
+
+			return $tagIds === [] ? null : ($tagIds === null ? [] : [PaperlessApiService::TAGS_ANY => implode(',', $tagIds)]);
+		}
+
+		$documentIds = $this->copies->newestOf($userId, self::MOST_NAMED + 1);
+		if ($documentIds === []) {
+			return null;
+		}
+
+		return !$newest && count($documentIds) > self::MOST_NAMED
+			? []
+			: [PaperlessApiService::IDS_ANY => implode(',', array_slice($documentIds, 0, self::MOST_NAMED))];
+	}
+
+	/**
+	 * The names of the tags that the user may see, with view:3 for a saved view, or none for a
+	 * user without a line, who may see every document.
 	 *
 	 * @return list<string>
 	 */
@@ -104,7 +172,8 @@ final class UserTags {
 	 * The IDs of the tags of Paperless that the user may see: null for a user without tags,
 	 * who may see every document, and for a user with tags the ID of every tag of Paperless
 	 * with one of their names, whatever the case, or none, so that they meet no document,
-	 * while Paperless has none of them or its tags are unknown.
+	 * while Paperless has none of them or its tags are unknown. The tags alone say nothing of
+	 * a user with a saved view, for whom visibleIds() asks SyncCopies.
 	 *
 	 * @return ?list<int>
 	 */
@@ -127,9 +196,10 @@ final class UserTags {
 
 	/**
 	 * The IDs of the documents among these that the user may see, in their order: every one
-	 * for a user without tags, and for a user with tags those of the documents whose tags in
+	 * for a user without a line, and for a user with tags those of the documents whose tags in
 	 * Paperless, their field tags, hold at least one of theirs. An ID without its document
-	 * holds none: the tags that Paperless sends decide, never a file or its name.
+	 * holds none: the tags that Paperless sends decide, never a file or its name. For a user
+	 * with a saved view, those that Paperless Sync has put into their files.
 	 *
 	 * @param list<int> $documentIds the IDs as the caller reads them from the documents
 	 * @param array<array-key, array<array-key, mixed>> $documents as Paperless sends them,
@@ -137,6 +207,9 @@ final class UserTags {
 	 * @return list<int>
 	 */
 	public function visibleIds(string $userId, array $documentIds, array $documents): array {
+		if ($this->seesAView($userId)) {
+			return $this->copies->among($userId, $documentIds);
+		}
 		$tagIds = $this->tagIdsOf($userId);
 		if ($tagIds === null) {
 			return $documentIds;
@@ -147,11 +220,12 @@ final class UserTags {
 			/** @psalm-suppress MixedAssignment The ID is checked before use. */
 			$id = $document['id'] ?? null;
 			if (is_numeric($id) && self::carries($document, $tagIds)) {
-				$tagged[] = (int)$id;
+				$tagged[] = $id;
 			}
 		}
 
-		return array_values(array_filter($documentIds, static fn (int $id): bool => in_array($id, $tagged, true)));
+		// In the order of the caller, and an ID that the document sends as text counts as well.
+		return array_values(array_intersect($documentIds, $tagged));
 	}
 
 	/**

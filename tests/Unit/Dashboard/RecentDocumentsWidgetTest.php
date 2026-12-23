@@ -494,6 +494,27 @@ final class RecentDocumentsWidgetTest extends TestCase {
 	}
 
 	/**
+	 * A user with a saved view (decision 0644) gets the newest of the documents that Paperless
+	 * Sync has put into their files, whatever others Paperless added since, and no request by an
+	 * owner; without any, Paperless isn't asked.
+	 */
+	public function testAUserWithASavedViewGetsTheNewestOfTheirCopies(): void {
+		$this->eachOwnerHasAnArchive();
+		$this->settings['paperless_sync.user_tags'] = "jamie = view:3\nsam = view:3";
+		$this->give('jamie', self::DOCUMENTS[0]['id'], ...range(10000, 10600));
+
+		$items = $this->widget($this->paperless(...$this->answers([self::DOCUMENTS[0], self::DOCUMENTS[2]])))->getItemsV2('jamie')->jsonSerialize();
+
+		self::assertSame([self::DOCUMENTS[0]['title']], array_column($items['items'], 'title'));
+		self::assertSame(implode(',', range(10600, 10101, -1)), $this->requests[0][1]['query']['id__in']);
+		self::assertSame([], array_filter(array_column(array_column(array_column($this->requests, 1), 'query'), 'owner__id__in')));
+
+		$this->requests = [];
+		self::assertSame([], $this->widget($this->paperless())->getItemsV2('sam')->jsonSerialize()['items']);
+		self::assertSame([], $this->requests);
+	}
+
+	/**
 	 * While Paperless has none of their tags, such a user gets no document, and Paperless
 	 * isn't asked for its newest documents.
 	 */

@@ -166,6 +166,23 @@ final class SettingsMessages {
 	}
 
 	/**
+	 * What a line of Paperless Sync's setting Tags that a user may see names, as people know
+	 * it: each tag by its name, and view:3 as the saved view with its name, or its ID while
+	 * Paperless Sync doesn't know the name.
+	 *
+	 * @param list<string> $names the names of the line, as UserTags reads them
+	 * @param array<int, string> $viewNames the names of the saved views by their IDs
+	 * @return list<string>
+	 */
+	public function forTagsAndViews(array $names, array $viewNames): array {
+		return array_map(function (string $name) use ($viewNames): string {
+			$view = UserTags::viewOf($name);
+
+			return $view === null ? $name : $this->l10n->t('saved view %s', [$viewNames[$view] ?? $view]);
+		}, $names);
+	}
+
+	/**
 	 * The page that explains the archives of Paperless Sync for each user and what to do,
 	 * in German for an administrator who reads German, and else in English, the languages
 	 * of the website.

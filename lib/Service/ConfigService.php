@@ -92,6 +92,11 @@ final class ConfigService {
 	 * Paperless, such as robin = Robin, Household (decision 0015).
 	 */
 	private const SYNC_USER_TAGS_KEY = 'user_tags';
+	/**
+	 * And since a line may name saved views as well, as view:3, the names of these views, as its
+	 * last run or save read them from Paperless: JSON, by the ID of each.
+	 */
+	private const SYNC_USER_VIEWS_KEY = 'known_user_views';
 	private const DEFAULT_PORTS = ['http' => 80, 'https' => 443];
 	/**
 	 * A name of a host as DNS, a hosts file or the network of Docker know it: letters and
@@ -240,10 +245,31 @@ final class ConfigService {
 	/**
 	 * The table Tags that a user may see of Paperless Sync, as it stores it: one line such as
 	 * robin = Robin, Household for each user of Nextcloud who may see only the documents with
-	 * at least one of those tags of Paperless.
+	 * at least one of those tags of Paperless, or those of a saved view of it, such as view:3.
 	 */
 	public function getSyncUserTags(): string {
 		return $this->config->getValueString(self::SYNC_APP_ID, self::SYNC_USER_TAGS_KEY, '', lazy: true);
+	}
+
+	/**
+	 * The names of the saved views of Paperless that these lines name, by their IDs, as far as
+	 * Paperless Sync knows them: for the settings, which name the view to people.
+	 *
+	 * @return array<int, string>
+	 */
+	public function getSyncViewNames(): array {
+		/** @psalm-suppress MixedAssignment Only its shape counts, which is checked below. */
+		$views = json_decode($this->config->getValueString(self::SYNC_APP_ID, self::SYNC_USER_VIEWS_KEY, '', lazy: true), true);
+		$names = [];
+		/** @psalm-suppress MixedAssignment Each view is checked before use. */
+		foreach (is_array($views) ? $views : [] as $id => $view) {
+			$name = is_array($view) ? ($view['name'] ?? null) : null;
+			if (is_int($id) && is_string($name) && trim($name) !== '') {
+				$names[$id] = trim($name);
+			}
+		}
+
+		return $names;
 	}
 
 	/**
@@ -263,7 +289,8 @@ final class ConfigService {
 	 * of each owner, the search reads no users of Paperless, so that the account may not
 	 * view them says nothing; and an account that may not view tags costs the users whom
 	 * Paperless Sync lets see only the documents with some tags every document, not just
-	 * the results their tags, so the warning says that. That it may not view custom
+	 * the results their tags, so the warning says that, but not those with a saved view, whose
+	 * documents Paperless Sync has noted. That it may not view custom
 	 * fields matters only once the tab in the sidebar of Files shows them.
 	 *
 	 * @param list<TokenWarning> $warnings
@@ -274,9 +301,10 @@ final class ConfigService {
 			...($this->hasArchivesOfEachOwner() ? [] : [TokenWarning::HidesUsers]),
 			...($this->getDocumentTab()->needsCustomFields() ? [] : [TokenWarning::HidesCustomFields]),
 		];
+		$byTags = array_filter(UserTags::parse($this->getSyncUserTags()), static fn (array $names): bool => !UserTags::nameAView($names));
 		$shown = [];
 		foreach ($warnings as $warning) {
-			if ($warning === TokenWarning::HidesTags && UserTags::parse($this->getSyncUserTags()) !== []) {
+			if ($warning === TokenWarning::HidesTags && $byTags !== []) {
 				$shown[] = TokenWarning::HidesTagsOfUsers;
 			} elseif (!in_array($warning, $needless, true)) {
 				$shown[] = $warning;

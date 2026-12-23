@@ -230,7 +230,7 @@ $stateLinks = ['connection' => 'connection-heading', 'archive' => 'archive-headi
 
 			<?php if ($_['userTags'] !== []) { ?>
 				<div id="paperless-unified-search-user-tags" class="paperless-unified-search-shares">
-					<p><?php p($l->t('Paperless Sync lets these users see only the documents with at least one of their tags of Paperless, and the search shows them no other. Change them in the setting "Tags that a user may see" of Paperless Sync.')); ?></p>
+					<p><?php p($l->t('Paperless Sync lets these users see only the documents with one of their tags or in one of their saved views of Paperless, and the search shows them no other. Change them in the setting "Tags that a user may see" of Paperless Sync.')); ?></p>
 					<ul class="paperless-unified-search-user-tags">
 						<?php foreach ($_['userTags'] as $user => $tags) { ?>
 							<li><strong><?php p((string)$user); ?></strong>: <?php p(implode(', ', $tags)); ?></li>
@@ -455,6 +455,7 @@ $stateLinks = ['connection' => 'connection-heading', 'archive' => 'archive-headi
 				<li data-verdict="other_owner"><?php p($l->t('Owned in Paperless by another user: Paperless Sync puts the documents of each user into their own files, and the user sees a file with the marker of the document that belongs to someone else than its owner in Paperless. Only the files of its owner and of the archive account stand for it.')); ?></li>
 				<li data-verdict="no_file"><?php p($l->t('No file: no file of the archive account has the marker of the document, such as [P123], in its name. The synchronization hasn\'t written it yet, or names files without it.')); ?></li>
 				<li data-verdict="not_tagged"><?php p($l->t('Not among the tags that the user may see: Paperless Sync lets the user see only the documents with some tags of Paperless, and the document has none of them. Add one of them to the document in Paperless, or change the tags of the user in the setting "Tags that a user may see" of Paperless Sync.')); ?></li>
+				<li data-verdict="not_given"><?php p($l->t('Paperless Sync gave the user no copy: the setting "Tags that a user may see" of Paperless Sync names a saved view of Paperless for the user, who then finds the documents that Paperless Sync has put into their files, and this one is not among them. Its next run may bring it; else the tags and the saved views of the user leave it out, or another setting of Paperless Sync, such as an excluded tag.')); ?></li>
 			</ul>
 		</details>
 	</section>

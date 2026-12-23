@@ -325,6 +325,17 @@ Der Benutzer liest es auch selbst: Der Abschnitt **Paperless** seiner persönlic
   <img src="images/diagrams/what-a-user-with-tags-sees.de.svg" alt="Was ein Benutzer mit Tags sieht: Paperless Sync lässt robin nur die Dokumente mit dem Tag Robin sehen. robin sucht nach Rechnung, und die Suche fragt Paperless nur nach den Dokumenten mit diesem Tag. Sie prüft die Tags jedes Dokuments, das zurückkommt: Ein Dokument ohne den Tag Robin bleibt verborgen, nicht unter ihren Tags, auch wenn eine Freigabe des Archivs robin seine Datei zeigt. Ein Dokument mit dem Tag erscheint, wenn robin seine Datei öffnen kann, ihre eigene Kopie, die Paperless Sync schreibt, oder eine Datei des Archiv-Kontos, die nur lesend mit ihr geteilt ist, und bleibt sonst ohne Datei verborgen. Ein Benutzer ohne Zeile, etwa der Administrator, sieht wie bisher jedes Dokument.">
 </picture>
 
+#### Ein Benutzer mit einer gespeicherten Ansicht
+
+Paperless Sync kann einem Benutzer auch die Dokumente einer gespeicherten Ansicht von Paperless geben, etwa einem Steuerberater die der Steuererklärung: Die Zeile nennt die Ansicht dann mit ihrer ID, neben Tags oder allein, etwa `accountant = Taxes, view:3`. Die Suche zeigt einem solchen Benutzer die Dokumente, die Paperless Sync in seine Dateien gelegt hat, und keine anderen ([Entscheidung 0644](decisions/0644-show-a-user-with-a-saved-view-the-copies-that-paperless-sync-gave-them.md)):
+
+- **Es zählt, was Paperless Sync entschieden hat,** auch für die Tags der Zeile: Was ein ausgeschlossener Tag oder der Posteingang von Paperless zurückhält, bleibt verborgen, gleich was die Ansicht zeigt, ebenso ein Dokument, nach dem nur eine Datei des Benutzers benannt ist.
+- **Ein Dokument erscheint, sobald seine Kopie da ist,** und solange sie da ist. Nach einer Änderung der Ansicht, eines Tags oder der Zeile dauert das bis zum nächsten Lauf von Paperless Sync.
+- **Hier musst du nichts einstellen.** Das Konto des API-Tokens braucht keine Berechtigung für gespeicherte Ansichten, und du musst ihm die Ansicht nicht freigeben.
+- **Mehr als 500 Dokumente** sind zu viele, um Paperless nur nach ihnen zu fragen. Die Suche geht dann die Dokumente aller durch, bis zu 500 Treffer für jede Seite von Ergebnissen, und lässt die der anderen aus. Wo die Dokumente des Benutzers noch seltener sind, findet sie ein genauerer Begriff oder der Datumsfilter.
+
+**Suche ausprobieren** nennt ein Dokument ohne eine solche Kopie *Paperless Sync hat accountant keine Kopie gegeben*, `occ paperless_unified_search:search --explain` nennt es `not given`, und `occ paperless_sync:explain` mit der ID des Dokuments sagt, warum. Solange ein solcher Benutzer Benachrichtigungen gewählt hat, können die Benachrichtigungen aller über neue Dokumente etwa zehn Minuten später kommen, da erst die Kopie sagt, ob die Ansicht ein Dokument zeigt.
+
 ## Prüfen, ob es funktioniert
 
 1. Melde dich als ein Benutzer an, mit dem das Archiv geteilt ist, oder als Archiv-Konto.

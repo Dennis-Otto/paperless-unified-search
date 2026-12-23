@@ -2186,6 +2186,117 @@ final class PaperlessSearchProviderTest extends TestCase {
 	}
 
 	/**
+	 * A Paperless that ranks these documents and lists of them only those that the filter
+	 * id__in names, as Paperless does.
+	 *
+	 * @param list<array<string, mixed>> $documents
+	 */
+	private function rankingOfTheNamed(array $documents): IClient {
+		$client = $this->createStub(IClient::class);
+		$client->method('get')->willReturnCallback(function (string $url, array $options) use ($documents): IResponse {
+			$query = $options['query'];
+			if (!str_ends_with($url, '/api/documents/')) {
+				return $this->response(['count' => 0, 'next' => null, 'results' => []]);
+			}
+			$this->requests[] = $query;
+			$named = isset($query['id__in']) ? explode(',', $query['id__in']) : null;
+			$listed = array_values(array_filter($documents, static fn (array $document): bool => $named === null || in_array((string)$document['id'], $named, true)));
+			$offset = ($query['page'] - 1) * $query['page_size'];
+
+			return $this->response(['count' => count($listed), 'next' => count($listed) > $offset + $query['page_size'] ? 'next' : null, 'results' => array_slice($listed, $offset, $query['page_size'])]);
+		});
+
+		return $client;
+	}
+
+	/**
+	 * A user with a saved view (decision 0644) finds exactly the documents that Paperless Sync
+	 * has put into their files, with their tag or without one, also behind hundreds of hits of
+	 * others, since Paperless ranks theirs alone: not one with their tag that an excluded tag keeps
+	 * back, although they gave a file of theirs its marker, nor one that the archive account
+	 * shares with them, nor one of which they deleted the file. Another user with the same view
+	 * finds what Paperless Sync gave them.
+	 */
+	public function testAUserWithASavedViewFindsTheDocumentsThatPaperlessSyncGaveThem(): void {
+		$this->config->seed('paperless_sync', 'user_tags', "dennis = Robin, view:3\nsam = view:3", true);
+		$this->give('dennis', 9001, 9002, 9004);
+		$this->give('sam', 9002);
+		$client = $this->rankingOfTheNamed([
+			...self::documentsWithIds(range(1, 600)),
+			['id' => 9001, 'title' => 'Bill of the view', 'tags' => []],
+			['id' => 9002, 'title' => 'Bill of both', 'tags' => [8]],
+			['id' => 9003, 'title' => 'Excluded', 'tags' => [8]],
+			['id' => 9004, 'title' => 'Without a file', 'tags' => []],
+			['id' => 9005, 'title' => 'Shared', 'tags' => []],
+		]);
+		$files = [
+			$this->file(9001, 'Bill [P9001].pdf', 'dennis'),
+			$this->file(9002, 'Bill [P9002].pdf', 'dennis'),
+			$this->file(9003, 'Renamed [P9003].pdf', 'dennis'),
+			$this->file(9005, 'Shared [P9005].pdf', 'sync'),
+		];
+
+		$result = $this->provider($client, $files, archiveOwner: '', syncAccount: 'sync')->search($this->user(), $this->query('bill'))->jsonSerialize();
+		self::assertSame(['Bill of the view', 'Bill of both'], self::titles($result['entries']));
+		self::assertFalse($result['isPaginated']);
+		self::assertSame(['9004,9002,9001'], array_column($this->requests, 'id__in'));
+		// The marker of a document asks for it alone, and the copies decide again.
+		self::assertSame([], $this->provider($client, $files, archiveOwner: '', syncAccount: 'sync')->search($this->user(), $this->query('[P9003]'))->jsonSerialize()['entries']);
+
+		$ofSam = $this->provider($client, [$this->file(9001, 'Bill [P9001].pdf', 'sam'), $this->file(9002, 'Bill [P9002].pdf', 'sam')], archiveOwner: '', syncAccount: 'sync');
+		self::assertSame(['Bill of both'], self::titles($ofSam->search($this->account('sam'), $this->query('bill'))->jsonSerialize()['entries']));
+	}
+
+	/**
+	 * While Paperless Sync has put nothing into the files of such a user, as before its next
+	 * run, they find nothing, and Paperless isn't searched.
+	 */
+	public function testAUserWithASavedViewAndNoCopyFindsNothing(): void {
+		$this->config->seed('paperless_sync', 'user_tags', 'dennis = view:3', true);
+		$client = $this->rankingOfTheNamed(self::documentsWithIds([7]));
+
+		$result = $this->provider($client, [7 => $this->file(7, 'Invoice [P7].pdf', 'sync')], archiveOwner: '', syncAccount: 'sync')->search($this->user(), $this->query('invoice'))->jsonSerialize();
+
+		self::assertSame([], $result['entries']);
+		self::assertSame([], $this->requests);
+		self::assertSame(self::NO_PROBLEM, $this->problems());
+	}
+
+	/**
+	 * A user with a saved view of more documents than one question names searches the ranking of
+	 * all: hits of others lie between theirs, so the search goes through up to twenty pages of
+	 * Paperless also once it has results, and the next page goes on from there. Everybody else
+	 * stops after four pages with a result.
+	 */
+	public function testAUserWithASavedViewOfManyDocumentsSearchesFurther(): void {
+		$this->config->seed('paperless_sync', 'user_tags', 'dennis = view:3', true);
+		$this->give('dennis', ...range(1, 501));
+		// One document of the user on each page of Paperless, behind 24 of others.
+		$ranked = [];
+		$files = [];
+		foreach (range(1, 12) as $page) {
+			array_push($ranked, ...self::documentsWithIds(range(1000 * $page, 1000 * $page + 23)), ...self::documentsWithIds([$page]));
+			$files[$page] = $this->file($page, "Bill [P{$page}].pdf", 'dennis');
+		}
+		$provider = $this->provider($this->rankingOfTheNamed($ranked), $files, archiveOwner: '', syncAccount: 'sync');
+
+		$first = $provider->search($this->user(), $this->query('bill', limit: 5))->jsonSerialize();
+		self::assertCount(5, $first['entries']);
+		self::assertSame(range(1, 6), array_column($this->requests, 'page'));
+		self::assertSame([], array_column($this->requests, 'id__in'));
+		$second = $provider->search($this->user(), $this->query('bill', $first['cursor'], limit: 5))->jsonSerialize();
+		self::assertCount(5, $second['entries']);
+		$last = $provider->search($this->user(), $this->query('bill', $second['cursor'], limit: 5))->jsonSerialize();
+		self::assertCount(2, $last['entries']);
+
+		$this->config->seed('paperless_sync', 'user_tags', '', true);
+		$this->requests = [];
+		$files = array_map(fn (int $id): File => $this->file($id, "Bill [P{$id}].pdf", 'sync'), range(1, 12));
+		self::assertCount(4, $this->provider($this->rankingOfTheNamed($ranked), $files, archiveOwner: '', syncAccount: 'sync')->search($this->user(), $this->query('bill', limit: 5))->jsonSerialize()['entries']);
+		self::assertCount(4, $this->requests);
+	}
+
+	/**
 	 * @return array<string, array{string, string, string}>
 	 */
 	public static function archiveAccountsInAnotherCase(): array {

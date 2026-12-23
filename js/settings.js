@@ -616,6 +616,8 @@
 				return translate('No file with {marker}', { marker: '[P' + found.id + ']' })
 			case 'not_tagged':
 				return translate('Not among the tags that {user} may see', { user })
+			case 'not_given':
+				return translate('Paperless Sync gave {user} no copy', { user })
 			default:
 				return translate('Hidden')
 			}

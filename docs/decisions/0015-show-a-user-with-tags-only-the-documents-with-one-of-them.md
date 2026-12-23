@@ -4,7 +4,7 @@ description: "Why a user whom Paperless Sync lets see only the documents with so
 
 # Show a user with tags only the documents with one of them, by the tags that Paperless sends
 
-- Status: accepted, amends [0013](0013-trust-the-files-of-each-owner.md) and [0014](0014-count-the-copies-of-the-owners-and-check-them.md)
+- Status: accepted, amends [0013](0013-trust-the-files-of-each-owner.md) and [0014](0014-count-the-copies-of-the-owners-and-check-them.md), amended by [0644](0644-show-a-user-with-a-saved-view-the-copies-that-paperless-sync-gave-them.md)
 - Date: 2026-11-10
 
 ## Context

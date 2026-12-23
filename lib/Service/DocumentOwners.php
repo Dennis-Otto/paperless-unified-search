@@ -38,9 +38,10 @@ use Throwable;
  * saved or occ paperless_unified_search:check looks again (forget()).
  *
  * A user with tags in Paperless Sync's table Tags that a user may see gets only the documents
- * with one of them (decision 0015), in their own files: so their own files stand for those
- * documents in their own search, and for nobody a document without one of their tags, which
- * Paperless Sync gives the target user instead, even when that user owns it in Paperless.
+ * with one of them (decision 0015), in their own files, and one with a saved view there those of
+ * the view as well (decision 0644): so their own files stand for those documents in their own
+ * search, and for nobody any other document, which Paperless Sync gives the target user instead,
+ * even when that user owns it in Paperless.
  */
 final class DocumentOwners {
 	/** The seconds that the cache keeps the users of Paperless, and a list that it refused. */
@@ -65,10 +66,10 @@ final class DocumentOwners {
 
 	/**
 	 * Which of these documents the user may see, and whose own files stand for each of them
-	 * in the user's search besides those of the archive account: for a user with tags the
-	 * documents with one of them and the user themselves, whose copies Paperless Sync writes
-	 * into their own files while the archive account is its target user (decision 0015); for
-	 * anyone else every document and, as of() says, the user of each owner.
+	 * in the user's search besides those of the archive account: for a user with tags or saved
+	 * views the documents that these let them see and the user themselves, whose copies
+	 * Paperless Sync writes into their own files while the archive account is its target user
+	 * (decision 0015); for anyone else every document and, as of() says, the user of each owner.
 	 *
 	 * @param list<int> $documentIds the IDs as the caller reads them from the documents
 	 * @param array<array-key, array<array-key, mixed>> $documents as Paperless sends them,
@@ -151,20 +152,15 @@ final class DocumentOwners {
 			return null;
 		}
 
+		// Paperless Sync gives a document that the tags and the saved views of its owner don't let
+		// them see to the target user instead: a file of that owner stands for nothing of it.
+		$visible = [];
+		foreach ($users as $owner => $user) {
+			$visible += array_flip($this->userTags->visibleIds($user->getUID(), array_keys($owners, $owner, true), $owned));
+		}
 		$documentUsers = [];
-		/** @var array<string, ?list<int>> $tagIds the IDs of the tags of each user so far, null for one without tags */
-		$tagIds = [];
 		foreach ($owners as $id => $owner) {
-			if (!isset($users[$owner])) {
-				continue;
-			}
-			$userId = $users[$owner]->getUID();
-			if (!array_key_exists($userId, $tagIds)) {
-				$tagIds[$userId] = $this->userTags->tagIdsOf($userId);
-			}
-			// Paperless Sync gives a document of an owner with tags without one of them to the
-			// target user instead: a file of that owner stands for nothing of it.
-			if (UserTags::carries($owned[$id], $tagIds[$userId])) {
+			if (isset($users[$owner], $visible[$id])) {
 				$documentUsers[$id] = $users[$owner];
 			}
 		}

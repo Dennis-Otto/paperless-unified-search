@@ -17,6 +17,7 @@ use OCA\PaperlessUnifiedSearch\Tests\Unit\Accounts;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\AppServices;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\MemoryAppConfig;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\MemoryCache;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\SyncTable;
 use OCP\Http\Client\IResponse;
 use OCP\ICacheFactory;
 use OCP\IConfig;
@@ -36,6 +37,7 @@ use Psr\Log\LoggerInterface;
 final class PaperlessSyncSettingsTest extends TestCase {
 	use Accounts;
 	use AppServices;
+	use SyncTable;
 
 	private const FIXTURE = __DIR__ . '/../fixtures/paperless-sync-settings.json';
 
@@ -98,7 +100,7 @@ final class PaperlessSyncSettingsTest extends TestCase {
 	public function testTheSearchLimitsEachUserToTheTagsThatPaperlessSyncSaved(string $case): void {
 		$expected = self::fixture()['cases'][$case]['search']['user_tags'];
 		$settings = $this->configService($case);
-		$tags = new UserTags($settings, $this->paperlessApi($settings, $this->paperless()), $this->cacheFactory(), $this->createStub(LoggerInterface::class));
+		$tags = new UserTags($settings, $this->paperlessApi($settings, $this->paperless()), $this->cacheFactory(), $this->createStub(LoggerInterface::class), $this->syncCopies());
 
 		self::assertSame($expected, $tags->lines());
 		foreach (self::ACCOUNTS as $user) {
@@ -137,7 +139,7 @@ final class PaperlessSyncSettingsTest extends TestCase {
 			$this->createStub(IGroupManager::class),
 			$this->cacheFactory(),
 			$logger,
-			new UserTags($settings, $paperlessApi, $this->cacheFactory(), $logger),
+			new UserTags($settings, $paperlessApi, $this->cacheFactory(), $logger, $this->syncCopies()),
 		);
 
 		self::assertSame($expected, $documentOwners->of($documents));

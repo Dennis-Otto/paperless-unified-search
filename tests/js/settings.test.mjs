@@ -186,7 +186,7 @@ function page({ url = '', tokenConfigured = false, history = true, sync } = {}) 
 		elements.set('paperless-unified-search-clear-diagnostics', new Element('clear-diagnostics'))
 	}
 	elements.get('paperless-unified-search-diagnostics').children = ['table']
-	elements.get('paperless-unified-search-try-reasons').children = ['writable', 'writable_mount', 'not_shared', 'not_owned', 'other_owner', 'no_file', 'not_tagged']
+	elements.get('paperless-unified-search-try-reasons').children = ['writable', 'writable_mount', 'not_shared', 'not_owned', 'other_owner', 'no_file', 'not_tagged', 'not_given']
 		.map((verdict) => new Element(verdict, { dataset: { verdict } }))
 	return elements
 }
@@ -828,6 +828,7 @@ const TRIED = {
 		{ id: 365, title: 'Payslip', verdict: 'other_owner' },
 		{ id: 360, title: 'Letter', verdict: 'no_file' },
 		{ id: 355, title: 'Tax return', verdict: 'not_tagged' },
+		{ id: 348, title: 'Salary', verdict: 'not_given' },
 		{ id: 7, title: 'Old', verdict: 'hidden' },
 		{ id: 378, title: 'Copy', verdict: 'writable_mount' },
 	],
@@ -864,7 +865,7 @@ test('Try a search sends the term and the user, and shows why each document show
 	}])
 	// While the server works, the form is busy and the earlier result gone.
 	assert.deepEqual(tries, [{ text: 'Searching Paperless as jamie…', kind: PENDING, busy: 'true', button: 'disabled', result: 0 }])
-	assert.equal(get('try-status').textContent, 'Shown to jamie: 1 of the first 9. Found by Paperless: 12.')
+	assert.equal(get('try-status').textContent, 'Shown to jamie: 1 of the first 10. Found by Paperless: 12.')
 	assert.equal(get('try-status').classList.toString(), SUCCESS)
 	assert.equal(get('try-form').getAttribute('aria-busy'), 'false')
 	assert.equal(get('try').disabled, false)
@@ -890,6 +891,8 @@ test('Try a search sends the term and the user, and shows why each document show
 			['ID: 360', 'Title: Letter', 'Shown or why not: No file with [P360]'],
 			// Paperless Sync lets jamie see only the documents with some tags (decision 0015).
 			['ID: 355', 'Title: Tax return', 'Shown or why not: Not among the tags that jamie may see'],
+			// And with a saved view the documents that it has put into the files (decision 0644).
+			['ID: 348', 'Title: Salary', 'Shown or why not: Paperless Sync gave jamie no copy'],
 			['ID: 7', 'Title: Old', 'Shown or why not: Hidden'],
 			// The file lies in a Team folder that the administrator trusts, where jamie may write.
 			['ID: 378', 'Title: Copy', 'Shown or why not: Writable in a trusted folder'],
@@ -1015,7 +1018,7 @@ test('the verdicts of a try go through the translation of Nextcloud', async func
 
 	await get('try-form').dispatch('submit')
 
-	assert.equal(get('try-status').textContent, 'DE:Shown to jamie: 1 of the first 9. Found by Paperless: 12.')
+	assert.equal(get('try-status').textContent, 'DE:Shown to jamie: 1 of the first 10. Found by Paperless: 12.')
 	assert.deepEqual(rowsOf(get('try-result').children[0]).rows[2], ['DE:ID: 389', 'DE:Title: Home insurance', 'DE:Shown or why not: DE:Not shared with jamie'])
 })
 
@@ -1369,7 +1372,7 @@ test('the reasons below Try a search open with those that its result names', asy
 	// Nothing is hidden: the reasons fold up, all of them, for whoever opens them.
 	await get('try-form').dispatch('submit')
 	assert.equal(get('try-reasons').open, false)
-	assert.equal(shownReasons().length, 7)
+	assert.equal(shownReasons().length, 8)
 
 	await get('try-form').dispatch('submit')
 	assert.deepEqual([get('try-reasons').open, shownReasons()], [true, ['not_shared']])

@@ -264,10 +264,23 @@ final class ConfigServiceTest extends TestCase {
 	}
 
 	/**
+	 * The names of the saved views that Paperless Sync keeps beside its lines, as it stores
+	 * them, and none for anything else, such as before its version that knows views.
+	 */
+	public function testReadsTheNamesOfTheSavedViews(): void {
+		$names = fn (string $stored): array => $this->service($this->settings([])->seed('paperless_sync', 'known_user_views', $stored, true), $this->createStub(ICredentialsManager::class))->getSyncViewNames();
+
+		self::assertSame([3 => 'Tax return', 7 => 'Contracts'], $names('{"3":{"id":3,"name":"Tax return","other":false},"7":{"id":7,"name":" Contracts ","other":true},"8":{"id":8,"name":" "},"9":{"id":9,"name":4},"10":"Bills","x":{"name":"X"}}'));
+		self::assertSame([], $names('no JSON'));
+		self::assertSame([], $this->service($this->settings([]), $this->createStub(ICredentialsManager::class))->getSyncViewNames());
+	}
+
+	/**
 	 * occ and the settings page show each warning about the account of the token in its
 	 * order; that the account may not view users matters only with the archives of each
 	 * owner, whose users the search reads, and that it may not view tags costs the users with
-	 * a line of Tags that a user may see every document, which the warning then says.
+	 * a line of Tags that a user may see every document, which the warning then says, but not
+	 * those whose line names a saved view.
 	 *
 	 * @return array<string, array{?string, string, list<TokenWarning>}>
 	 */
@@ -276,6 +289,8 @@ final class ConfigServiceTest extends TestCase {
 			'without the archives of each owner' => [null, '', [TokenWarning::Superuser, TokenWarning::HidesTags]],
 			'with the archives of each owner' => ['per-user', '', [TokenWarning::HidesUsers, TokenWarning::Superuser, TokenWarning::HidesTags]],
 			'with a user with tags' => [null, 'robin = Robin', [TokenWarning::Superuser, TokenWarning::HidesTagsOfUsers]],
+			'with a user with a saved view' => [null, 'robin = Robin, view:3', [TokenWarning::Superuser, TokenWarning::HidesTags]],
+			'with a user with tags beside one with a saved view' => [null, "robin = view:3\nsam = Taxes", [TokenWarning::Superuser, TokenWarning::HidesTagsOfUsers]],
 			'with a line without tags' => ['per-user', 'robin =', [TokenWarning::HidesUsers, TokenWarning::Superuser, TokenWarning::HidesTags]],
 		];
 	}

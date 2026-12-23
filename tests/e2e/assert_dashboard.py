@@ -42,8 +42,13 @@ if OWN:
 # The own search shows the date of the document instead, and has no sinceId: a new tag
 # brings a document of any date.
 DOCUMENTS = {
+    "Page test 610": ("Sep 1, 2026 · Robin", "") if OWN else ("Sep 2, 2026 · Robin", "2026-09-02T10:00:00.000000+02:00"),
+    "Page test 626": ("Sep 1, 2026", "") if OWN else ("Sep 2, 2026", "2026-09-02T10:00:00.000000+02:00"),
     "Mobile viewer test": ("Aug 26, 2026 · Example Mobile · Letter · paid", "") if OWN else ("Aug 27, 2026 · Example Mobile · Letter · paid", "2026-08-27T14:00:00.000000+02:00"),
 }
+# The document whose file is a text of the user, of which Nextcloud draws no preview here: the
+# widget shows the icon of its type.
+TEXT_FILE = "Page test 610"
 
 
 def fail(message):
@@ -143,5 +148,9 @@ for item in items:
     if file_id is None:
         fail(f"The document doesn't link its file: {item!r}")
     icon = absolute(item.get("iconUrl", ""))
+    if item["title"] == TEXT_FILE:
+        if icon is None or not icon.path.endswith("/filetypes/text.svg"):
+            fail(f"The document shows no icon of the type of its file: {item!r}")
+        continue
     if icon is None or not icon.path.endswith("/core/preview") or parse_qs(icon.query).get("fileId") != [file_id.group(1)]:
         fail(f"The document shows no preview of its file: {item!r}")

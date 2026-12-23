@@ -21,10 +21,12 @@ use Psr\Log\LoggerInterface;
 /**
  * The users of Nextcloud whom Paperless Sync gives the owners of documents, for the tests of
  * the services that find the files of documents, and the tags that some users may see: as
- * Nextcloud builds them, with a cache in memory of its own unless a test passes one, and
- * without groups.
+ * Nextcloud builds them, with a cache in memory of its own unless a test passes one, without
+ * groups, and with the copies that Paperless Sync noted in memory (SyncTable).
  */
 trait Owners {
+	use SyncTable;
+
 	private function documentOwners(PaperlessApiService $paperlessApi, ConfigService $configService, IUserManager $accounts, ?ICacheFactory $cacheFactory = null): DocumentOwners {
 		$cacheFactory ??= $this->memoryCacheFactory();
 
@@ -40,7 +42,7 @@ trait Owners {
 	}
 
 	private function userTags(PaperlessApiService $paperlessApi, ConfigService $configService, ?ICacheFactory $cacheFactory = null): UserTags {
-		return new UserTags($configService, $paperlessApi, $cacheFactory ?? $this->memoryCacheFactory(), $this->createStub(LoggerInterface::class));
+		return new UserTags($configService, $paperlessApi, $cacheFactory ?? $this->memoryCacheFactory(), $this->createStub(LoggerInterface::class), $this->syncCopies());
 	}
 
 	private function memoryCacheFactory(): ICacheFactory {

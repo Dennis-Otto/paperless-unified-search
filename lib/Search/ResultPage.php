@@ -47,10 +47,13 @@ final class ResultPage {
 	 * @param PaperlessPager $pager where in the ranking the search is
 	 * @param bool $insideWords whether that ranking is the one of the documents that hold the
 	 *                          words of the term inside longer ones (decision 0631)
+	 * @param int $budget the pages of Paperless that the search asks for at most once it has a
+	 *                    result
 	 */
 	public function __construct(
 		public PaperlessPager $pager,
 		public bool $insideWords,
+		public readonly int $budget,
 	) {
 	}
 

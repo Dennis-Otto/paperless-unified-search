@@ -1100,6 +1100,38 @@ def check_tags(paperless, ids, viewer, report):
     )
 
 
+def check_copies(paperless, ids, viewer, line, report):
+    """The documents that Paperless Sync has put into the files of a user with a saved view
+    (decision 0644): the app names up to 500 of them with id__in beside every search of the
+    user and for their dashboard, as UserTags::filtersFor writes them. Paperless has to read
+    that many in one address and to apply them to its full-text search, to the words inside
+    longer ones, to the documents similar to one and to a list, whichever it knows."""
+    invoice, insurance, letter = (ids[title] for title in ("Contract invoice", "Contract insurance", "Contract letter"))
+    fields = ",".join(paperless.fields)
+    # As many as UserTags::MOST_NAMED, the others with the longest IDs of a large archive.
+    many = [str(900000 + number) for number in range(498)]
+    named = ",".join([*many, str(letter), str(invoice)])
+    without = ",".join([*many, str(letter)])
+    asks = {
+        "query": {"query": TERM, "fields": fields},
+        "query, by the date": {"query": TERM, "ordering": "-created", "fields": paperless.asked["LISTED_FIELDS"]},
+        **({"text": {"text": TERM[:5], "fields": fields}} if line == "3" else {}),
+    }
+    for what, ask in asks.items():
+        for wanted, expected in ((named, [invoice]), (without, [])):
+            answer = paperless.as_account(viewer, "/api/documents/", page=1, page_size=25, id__in=wanted, **ask)
+            expect(answer.status == 200, f"{what} among {len(wanted.split(','))} documents answered HTTP {answer.status}: {answer.body[:300]!r}")
+            found = [result["id"] for result in answer.json(what)["results"]]
+            expect(found == expected, f"{what} among {len(wanted.split(','))} documents finds {found}, not {expected}.")
+    similar = [result["id"] for result in paperless.search("Similar documents among some", more_like_id=invoice, id__in=",".join([*many, str(insurance)])).json("Similar documents among some")["results"]]
+    expect(similar == [insurance], f"The documents similar to the invoice among some are {similar}, not the insurance {insurance}.")
+    similar = paperless.search("Similar documents among others", more_like_id=invoice, id__in=",".join(many)).json("Similar documents among others")["results"]
+    expect(similar == [], f"The documents similar to the invoice among others are {similar}, not none.")
+    newest = [result["id"] for result in paperless.newest("The newest of some documents", id__in=named).json("The newest of some documents")["results"]]
+    expect(sorted(newest) == sorted([invoice, letter]), f"The newest of some documents are {newest}, not {invoice} and {letter}.")
+    report.passed("The documents of a saved view that Paperless Sync has given a user", f"{code('id__in')} with 500 IDs narrows {', '.join(code(name.split(',')[0]) for name in asks)}, {code('more_like_id')} and {code('ordering=-added')}")
+
+
 def check_workflow(paperless, viewer_id, viewer, report):
     """A workflow with the trigger Document Added and an action Assignment that lets the
     account view each new document, as step 2 of docs/configure.md sets it up. It
@@ -1556,6 +1588,7 @@ def main():
         check_nextcloud(paperless, line, ids, version, api_version, shown, viewer, report)
         check_permissions(paperless, ids, viewer_id, viewer, report, version)
         check_tags(paperless, ids, viewer, report)
+        check_copies(paperless, ids, viewer, line, report)
         check_syntax(paperless, ids, line, report)
         share_with_reader(*(f"{title} [P{ids[title]}].txt" for title in ("Contract letter", "Contract insurance")))
         check_document_tab(paperless, ids, viewer_id, viewer, report)

@@ -15,6 +15,7 @@ use OCA\PaperlessUnifiedSearch\Service\UserTags;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Accounts;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\AppServices;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\MemoryCache;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\SyncTable;
 use OCP\Http\Client\IResponse;
 use OCP\ICache;
 use OCP\ICacheFactory;
@@ -35,6 +36,7 @@ use Throwable;
 final class DocumentOwnersTest extends TestCase {
 	use Accounts;
 	use AppServices;
+	use SyncTable;
 
 	private const NOW = 1794000000;
 
@@ -84,6 +86,39 @@ final class DocumentOwnersTest extends TestCase {
 			$owners->of([['id' => 1, 'owner' => 5, 'tags' => [1, 8]], ['id' => 2, 'owner' => 5, 'tags' => [1]], ['id' => 4, 'owner' => 5], ['id' => 3, 'owner' => 6, 'tags' => []]]),
 		);
 		self::assertSame('https://paperless.example.com/api/tags/', $this->requests[1][0]);
+	}
+
+	/**
+	 * An owner with a saved view gets the documents of the view and of their tags in their own
+	 * files (decision 0644), and the target user the others that they own: their files stand for
+	 * the former alone, in the order of the documents, and those of other owners as before.
+	 */
+	public function testTheFilesOfAnOwnerWithASavedViewStandOnlyForTheirCopies(): void {
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Robin, view:3';
+		$this->give('jamie', 1, 3, 4);
+		$owners = $this->owners($this->users(self::USERS));
+
+		self::assertSame(
+			[4 => 'jamie', 3 => 'sam', 1 => 'jamie'],
+			$owners->of([['id' => 4, 'owner' => 5], ['id' => 2, 'owner' => 5, 'tags' => [8]], ['id' => 3, 'owner' => 6], ['id' => 1, 'owner' => 5]]),
+		);
+		self::assertCount(1, $this->requests);
+	}
+
+	/**
+	 * A user with a saved view meets the documents that Paperless Sync has put into their files,
+	 * through these, whoever owns them; with another archive account, only through its files.
+	 */
+	public function testAUserWithASavedViewSeesTheirCopies(): void {
+		$this->settings['paperless_sync.user_tags'] = 'jamie = view:3';
+		$this->give('jamie', 1, 3);
+		$documents = [['id' => 1, 'owner' => 6], ['id' => 2, 'owner' => 5], ['id' => 3]];
+
+		self::assertSame([[3, 1], [3 => 'jamie', 1 => 'jamie']], $this->owners()->forUser($this->account('jamie'), [3, 2, 1], $documents));
+
+		$this->settings['paperless_unified_search.archive_owner'] = 'sam';
+		self::assertSame([[3, 1], []], $this->ownersWith([], configAccounts: ['archive', 'sam'])->forUser($this->account('jamie'), [3, 2, 1], $documents));
+		self::assertSame([], $this->requests);
 	}
 
 	/**
@@ -713,7 +748,7 @@ final class DocumentOwnersTest extends TestCase {
 			$groups ?? $this->createStub(IGroupManager::class),
 			$cacheFactory,
 			$logger,
-			new UserTags($configService, $paperlessApi, $cacheFactory, $logger),
+			new UserTags($configService, $paperlessApi, $cacheFactory, $logger, $this->syncCopies($logger)),
 		);
 	}
 }

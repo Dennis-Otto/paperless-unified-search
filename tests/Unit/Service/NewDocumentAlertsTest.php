@@ -405,6 +405,70 @@ final class NewDocumentAlertsTest extends TestCase {
 	}
 
 	/**
+	 * Only the copy tells whether a saved view shows a new document (decision 0644): it waits
+	 * for everyone, for about ten minutes from the moment that its file arrived. Then the user with
+	 * the view hears about it when Paperless Sync has put it into their files, and else about
+	 * nothing, whatever file they have of it.
+	 *
+	 * @return array<string, array{int, bool, list<string>}>
+	 */
+	public static function waitsForASavedView(): array {
+		return [
+			'the first run' => [0, false, []],
+			'a second before the wait is over' => [539, false, []],
+			'nine minutes without a copy, two runs later' => [540, false, ['sam']],
+			'a copy' => [0, true, ['jamie', 'sam']],
+		];
+	}
+
+	/**
+	 * @param list<string> $sent
+	 */
+	#[DataProvider('waitsForASavedView')]
+	public function testADocumentWaitsAWhileForAUserWithASavedView(int $seconds, bool $given, array $sent): void {
+		$this->tagsOfJamie();
+		$this->settings['paperless_sync.user_tags'] = 'jamie = Robin, view:3';
+		$this->wants('jamie', true);
+		$this->wants('sam', true);
+		$waiting = ['id' => 101, 'title' => 'Payslip', 'since' => self::NOW - 900, 'arrived' => self::NOW - $seconds];
+		$this->seen(101, [$waiting]);
+		$this->file('/archive/files/Payslip [P101].pdf');
+		$this->file('/jamie/files/Paperless/Payslip [P101].pdf', 'jamie');
+		$this->file('/sam/files/Archive/Payslip [P101].pdf');
+		if ($given) {
+			$this->give('jamie', 101);
+		}
+
+		// The tag alone gives jamie nothing.
+		$this->runJob($this->paperless($this->documents([]), $this->documents([['id' => 101, 'owner' => null, 'tags' => [8]]])));
+
+		self::assertSame($sent, array_column($this->sent, 'user'));
+		self::assertSame($sent === [] ? [$waiting] : [], $this->stored()['waiting']);
+	}
+
+	/**
+	 * A document that Paperless Sync has given a user with a saved view, but whose file is still
+	 * missing, waits as long as the copy of a user with tags, also when another user with a view
+	 * gets none.
+	 */
+	public function testACopyThatIsNotedWaitsForItsFile(): void {
+		$this->tagsOfJamie();
+		$this->settings['paperless_sync.user_tags'] = "jamie = view:3\nsam = view:3\ndennis = view:3";
+		foreach (['jamie', 'sam', 'dennis'] as $user) {
+			$this->wants($user, true);
+		}
+		$this->seen(101, [['id' => 101, 'title' => 'Payslip', 'since' => self::NOW - 900, 'arrived' => self::NOW - 700]]);
+		$this->file('/archive/files/Payslip [P101].pdf');
+		$this->give('sam', 101);
+		$documents = $this->documents([['id' => 101, 'owner' => null, 'tags' => []]]);
+
+		$this->runJob($this->paperless($this->documents([]), $documents), accounts: $this->enabledAccounts('archive', 'jamie', 'sam', 'dennis'));
+
+		self::assertSame([], $this->sent);
+		self::assertCount(1, $this->stored()['waiting']);
+	}
+
+	/**
 	 * Only a copy that will come is worth waiting for: that of a user with tags who may see
 	 * the document, whose account is enabled and whose files answer, while Paperless Sync
 	 * writes the archive.

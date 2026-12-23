@@ -13,6 +13,7 @@ use OCA\PaperlessUnifiedSearch\Service\UserTags;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Accounts;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\AppServices;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\MemoryCache;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\SyncTable;
 use OCP\Http\Client\IResponse;
 use OCP\ICache;
 use OCP\ICacheFactory;
@@ -31,6 +32,7 @@ use Throwable;
 final class UserTagsTest extends TestCase {
 	use Accounts;
 	use AppServices;
+	use SyncTable;
 
 	private const NOW = 1794000000;
 
@@ -77,6 +79,94 @@ final class UserTagsTest extends TestCase {
 	 */
 	public function testBytesThatAreNotUtf8KeepTheLines(): void {
 		self::assertSame(['robin' => ['Robin', 'B?ro'], 'sam' => ['Taxes']], UserTags::parse("robin = Robin, B\xFCro\nsam = Taxes"));
+	}
+
+	/**
+	 * Between the names of a line, view:3 stands for a saved view, whatever its case, as
+	 * Paperless Sync reads it; anything like it is the name of a tag.
+	 */
+	public function testANameWithTheIdOfAViewIsASavedView(): void {
+		self::assertSame([3, 41, null, null, null, null, null], array_map(UserTags::viewOf(...), ['view:3', 'VIEW:41', 'view:0', 'view:03', 'view: 3', 'my view:3', 'view:3a']));
+
+		$this->settings['paperless_sync.user_tags'] = "robin = Robin, View:3\nsam = Taxes\nalex = view:0";
+		$tags = $this->userTags();
+
+		self::assertSame(['Robin', 'View:3'], $tags->namesOf('robin'));
+		self::assertSame([true, false, false, false], array_map($tags->seesAView(...), ['robin', 'sam', 'alex', 'dennis']));
+		self::assertTrue($tags->restricts('robin'));
+	}
+
+	/**
+	 * A user with a saved view meets the documents that Paperless Sync has put into their
+	 * files, by a tag or by a view, and no other, whatever its tags: not one with their tag
+	 * that Paperless Sync keeps back, nor one of another user with the same view (decision
+	 * 0644). Paperless isn't asked for its tags.
+	 */
+	public function testAUserWithASavedViewSeesTheCopiesOfPaperlessSync(): void {
+		$this->settings['paperless_sync.user_tags'] = "robin = Robin, view:3\nsam = view:3";
+		$this->give('robin', 7, 412, 389);
+		$this->give('sam', 7, 356);
+		$this->copies['robin'][371] = '';
+		$tags = $this->userTags();
+
+		self::assertSame([412, 7], $tags->visibleIds('robin', [412, 356, 371, 7, 402], [['id' => 412, 'tags' => []], ['id' => 402, 'tags' => [8]]]));
+		self::assertSame([356, 7], $tags->visibleIds('sam', [412, 356, 371, 7, 402], []));
+		self::assertSame([], $tags->visibleIds('robin', [], []));
+		self::assertSame(['id__in' => '412,389,7'], $tags->filtersFor('robin'));
+		self::assertSame(['id__in' => '356,7'], $tags->filtersFor('sam', newest: true));
+		self::assertSame([], $this->requests);
+	}
+
+	/**
+	 * What the search asks Paperless for: every document for a user without a line, those with
+	 * one of their tags for a user with tags alone, and nothing at all while there is none.
+	 */
+	public function testTheFiltersOfAUserWithTagsOrWithoutALine(): void {
+		$this->settings['paperless_sync.user_tags'] = "robin = Robin\nsam = Missing\nalex = view:3";
+		$tags = $this->userTags($this->tags(self::TAGS));
+
+		self::assertSame([], $tags->filtersFor('dennis'));
+		self::assertSame(['tags__id__in' => '8,9'], $tags->filtersFor('robin'));
+		self::assertNull($tags->filtersFor('sam'));
+		self::assertNull($tags->filtersFor('alex'));
+	}
+
+	/**
+	 * One question names at most 500 documents. For a user with more, a search asks without a
+	 * filter, and the newest documents are those with the highest IDs; which documents a page
+	 * may show, several questions to the database tell.
+	 */
+	public function testMoreDocumentsThanOneQuestionNames(): void {
+		$this->settings['paperless_sync.user_tags'] = 'robin = view:3';
+		$this->give('robin', ...range(1, 500));
+		$tags = $this->userTags();
+
+		self::assertSame(['id__in' => implode(',', range(500, 1, -1))], $tags->filtersFor('robin'));
+
+		$this->give('robin', ...range(501, 1100));
+		self::assertSame([], $tags->filtersFor('robin'));
+		self::assertCount(501, $this->lastAnswer, 'One more than a question names says that there are more.');
+		self::assertSame(['id__in' => implode(',', range(1100, 601, -1))], $tags->filtersFor('robin', newest: true));
+
+		$this->questions = 0;
+		self::assertSame(range(2, 1100), $tags->visibleIds('robin', range(2, 1200), []));
+		self::assertSame(3, $this->questions);
+	}
+
+	/**
+	 * Without the table, as after Paperless Sync is gone, or with a database that fails, a user
+	 * with a saved view meets no document, and the log says why.
+	 */
+	public function testAFailingTableShowsNoDocument(): void {
+		$this->settings['paperless_sync.user_tags'] = 'robin = Robin, view:3';
+		$this->give('robin', 412);
+		$this->databaseError = new RuntimeException('no such table: oc_paperless_sync_export');
+		$tags = $this->userTags();
+
+		self::assertSame([], $tags->visibleIds('robin', [412], [['id' => 412, 'tags' => [8]]]));
+		self::assertNull($tags->filtersFor('robin'));
+		self::assertSame(['warning', 'The copies of Paperless Sync could not be read, so the users with a saved view meet no document ({errorType})', ['app' => 'paperless_unified_search', 'errorType' => RuntimeException::class]], $this->logged[0]);
+		self::assertCount(2, $this->logged);
 	}
 
 	/**
@@ -284,6 +374,6 @@ final class UserTagsTest extends TestCase {
 			$this->logged[] = ['warning', $message, $context];
 		});
 
-		return new UserTags($configService, $this->paperlessApi($configService, $this->paperless(...$answers)), $cacheFactory, $logger);
+		return new UserTags($configService, $this->paperlessApi($configService, $this->paperless(...$answers)), $cacheFactory, $logger, $this->syncCopies($logger));
 	}
 }

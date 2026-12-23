@@ -68,9 +68,9 @@ final class AdminSettings implements ISettings {
 			// The Team folders and external storages whose files stand for documents too,
 			// which occ changes (decision 0019).
 			'trustedMounts' => $this->messages->forTrustedMounts($this->trustedMounts->names()),
-			// The users whom Paperless Sync lets see only the documents with some tags, which
-			// its own settings change (decision 0015).
-			'userTags' => UserTags::parse($this->configService->getSyncUserTags()),
+			// The users whom Paperless Sync lets see only the documents with some tags or of some
+			// saved views, which its own settings change (decisions 0015 and 0644).
+			'userTags' => $this->userTags(),
 		]);
 	}
 
@@ -80,6 +80,18 @@ final class AdminSettings implements ISettings {
 
 	public function getPriority(): int {
 		return 50;
+	}
+
+	/**
+	 * The tags and the saved views of each user with a line in Paperless Sync, by their names.
+	 *
+	 * @return array<string, list<string>>
+	 */
+	private function userTags(): array {
+		$lines = UserTags::parse($this->configService->getSyncUserTags());
+		$viewNames = $this->configService->getSyncViewNames();
+
+		return array_map(fn (array $names): array => $this->messages->forTagsAndViews($names, $viewNames), $lines);
 	}
 
 	/**
