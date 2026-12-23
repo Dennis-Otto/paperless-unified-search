@@ -150,9 +150,11 @@
     text-align: center;
   }
 
+  /* No higher than 30rem, by the width that belongs to that height: a picture as wide as
+     its file (auto) has no place before it is there, and the text below it jumped by a
+     third of the screen then. */
   .md-typeset .pus-hero__phone img {
-    width: auto;
-    max-height: 30rem;
+    width: min(100%, calc(30rem * 780 / 1688));
     border: 0.05rem solid var(--md-default-fg-color--lightest);
     border-radius: 0.8rem;
   }

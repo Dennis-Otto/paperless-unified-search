@@ -107,3 +107,20 @@ test('a wide diagram is a picture, which the stylesheet lets scroll sideways on 
 	}
 	assert.ok(wide > 0, 'no page shows a wide diagram')
 })
+
+// The hero of the home page shows the search on a phone in the place of the animation, no
+// higher than most screens. A picture whose width is that of its file has no place on the
+// page before it is there, and on a slow phone the text below it jumped by a third of the
+// screen, so its width follows from that height and the shape of the file.
+test('the picture of a phone in the hero keeps its place while it loads', function() {
+	const css = readFileSync(new URL('docs/stylesheets/extra.css', ROOT), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+	const rule = css.match(/\.md-typeset \.pus-hero__phone img \{([^}]*)\}/)?.[1] ?? ''
+	const named = rule.match(/^\s*width: min\(100%, calc\(30rem \* (\d+) \/ (\d+)\)\);$/m)
+	assert.ok(named, 'the width of the picture follows from its height of 30rem')
+	assert.doesNotMatch(rule, /max-height/)
+	const file = size('screenshots/04-mobile-search.png')
+	assert.equal(Number(named[1]) * file.height, Number(named[2]) * file.width)
+	for (const page of HOME) {
+		assert.match(readFileSync(new URL(page, ROOT), 'utf8'), /<div class="pus-hero__phone"[^>]*>!\[[^\]]*\]\([^)]*\/04-mobile-search\.png\)/)
+	}
+})
