@@ -363,10 +363,13 @@ final class UserTags {
 
 	/**
 	 * The key of the server and the token of the settings in the cache, as for the users of
-	 * Paperless (DocumentOwners): another token may view other tags.
+	 * Paperless (DocumentOwners): another token may view other tags. The lines of Paperless Sync
+	 * go into it as well: once a tag has a new name in Paperless, its next run writes that name
+	 * into them, and with the names of before, a user with that tag would meet no document until
+	 * the cache expires.
 	 */
 	private function server(): string {
-		return hash('sha256', $this->configService->getUrl() . ' ' . $this->configService->getToken());
+		return hash('sha256', $this->configService->getUrl() . ' ' . $this->configService->getToken() . ' ' . $this->configService->getSyncUserTags());
 	}
 
 	private function getCache(): LookupCache {

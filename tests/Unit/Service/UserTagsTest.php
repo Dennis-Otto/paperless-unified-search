@@ -197,7 +197,7 @@ final class UserTagsTest extends TestCase {
 		self::assertCount(1, $this->requests);
 		self::assertSame('https://paperless.example.com/api/tags/', $this->requests[0][0]);
 		// The tags of each Paperless and token under a key of their own.
-		self::assertSame(['tags-' . hash('sha256', 'https://paperless.example.com TEST_VALUE')], array_keys($this->cache()->values()));
+		self::assertSame(['tags-' . hash('sha256', 'https://paperless.example.com TEST_VALUE ' . $this->settings['paperless_sync.user_tags'])], array_keys($this->cache()->values()));
 
 		$this->now += 599;
 		self::assertSame([8, 9, 10], $tags->tagIdsOf('robin'));
@@ -254,7 +254,7 @@ final class UserTagsTest extends TestCase {
 
 		self::assertSame([], $tags->tagIdsOf('robin'));
 		self::assertSame(['warning', 'Paperless gave no tags, so the users with tags meet no document ({error})', ['app' => 'paperless_unified_search', 'error' => 'Paperless returned HTTP 403.']], $this->logged[0]);
-		self::assertSame(['tags-resting-' . hash('sha256', 'https://paperless.example.com TEST_VALUE')], array_keys($this->cache()->values()));
+		self::assertSame(['tags-resting-' . hash('sha256', 'https://paperless.example.com TEST_VALUE ' . $this->settings['paperless_sync.user_tags'])], array_keys($this->cache()->values()));
 		$this->now += 599;
 		self::assertSame([], $tags->tagIdsOf('robin'));
 		self::assertCount(1, $this->requests);
@@ -301,6 +301,21 @@ final class UserTagsTest extends TestCase {
 		self::assertSame([], $this->userTagsWith($cache, [$this->tags(self::TAGS)])->tagIdsOf('robin'));
 		self::assertSame(['warning', 'The tags of Paperless could not be read, so the users with tags meet no document ({errorType})', ['app' => 'paperless_unified_search', 'errorType' => RuntimeException::class]], $this->logged[0]);
 		self::assertSame([], $this->requests);
+	}
+
+	/**
+	 * A tag gets a new name in Paperless, and the next run of Paperless Sync writes it into the
+	 * line of the user, who goes on meeting its documents at once: the names that the cache keeps
+	 * for ten minutes are those of before.
+	 */
+	public function testATagWithANewNameShowsItsDocumentsOnceTheLineNamesIt(): void {
+		$this->settings['paperless_sync.user_tags'] = 'robin = Taxes';
+		$userTags = $this->userTags($this->tags(self::TAGS), $this->tags([['id' => 11, 'name' => 'Taxes and fees']]));
+		self::assertSame([11], $userTags->tagIdsOf('robin'));
+
+		$this->settings['paperless_sync.user_tags'] = 'robin = Taxes and fees';
+
+		self::assertSame([11], $userTags->tagIdsOf('robin'));
 	}
 
 	/**
