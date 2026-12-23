@@ -82,6 +82,17 @@
 		return 0.2126 * red + 0.7152 * green + 0.0722 * blue > 0.179 ? '#000000' : '#ffffff'
 	}
 
+	// Links to the files of other documents, which open as those of the similar documents do.
+	function documentsOf(documents) {
+		const list = element('ul', 'documents')
+		for (const { title, file } of documents) {
+			const link = element('a', 'link', title)
+			link.href = window.OC.generateUrl('/f/' + file)
+			list.append(element('li', 'document', link))
+		}
+		return list
+	}
+
 	// The value of a custom field, by the kind that the server names.
 	function valueOf(field) {
 		switch (field.kind) {
@@ -100,6 +111,8 @@
 			link.rel = 'noopener noreferrer'
 			return link
 		}
+		case 'documents':
+			return documentsOf(field.value)
 		default:
 			return field.value
 		}

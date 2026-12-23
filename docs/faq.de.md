@@ -48,7 +48,7 @@ Ja. Die Apps zeigen Paperless-Dokumente in ihrer Suche, und ein Treffer öffnet 
 
 ## Warum öffnet sich ein Treffer in Nextcloud und nicht in Paperless?
 
-Weil dort jeder, der das Dokument findet, es öffnen kann: Die Freigaben von Nextcloud entscheiden, wer die Datei sieht, und niemand braucht ein Konto in Paperless. Wer eines hat, kommt auch dorthin, sobald ein Administrator die Adresse von Paperless für [den Tab in der Seitenleiste von Dateien](configure.de.md#der-tab-in-der-seitenleiste-von-dateien) einträgt. Die Datei öffnet sich im Viewer von Nextcloud und in den Mobil-Apps, bereit zum Teilen, Herunterladen oder Kommentieren, und der Link des Smart Pickers zeigt die Datei jedem Leser, der sie öffnen kann.
+Weil dort jeder, der das Dokument findet, es öffnen kann: Die Freigaben von Nextcloud entscheiden, wer die Datei sieht, und niemand braucht ein Konto in Paperless. Wer eines hat, kommt auch dorthin, sobald ein Administrator [die Adresse von Paperless einträgt](configure.de.md#links-zu-dokumenten-in-paperless): Der Tab in der Seitenleiste von Dateien hat dann einen Link zum Dokument, und ein Link nach Paperless, den jemand weitergibt, zeigt die Datei allen, die sie öffnen können. Die Datei öffnet sich im Viewer von Nextcloud und in den Mobil-Apps, bereit zum Teilen, Herunterladen oder Kommentieren, und der Link des Smart Pickers zeigt die Datei jedem Leser, der sie öffnen kann.
 
 ## Warum schaltet sich der Schalter Verbundene Dienste durchsuchen von selbst aus?
 
@@ -69,6 +69,15 @@ Eine Benachrichtigung geht erst raus, wenn die Datei des Dokuments im Archiv-Kon
 ## Kann ich in Dateien sehen, was Paperless über ein Dokument weiß?
 
 Ja: Öffne die Details seiner Datei und wähle den Tab **Paperless**. Er zeigt den Titel, das Datum, den Korrespondenten und den Typ des Dokuments, und dein Administrator kann ihn auch seine Tags, seine Archiv-Seriennummer und seine Zusatzfelder zeigen lassen. Sagt der Tab, dass die Datei für kein Dokument steht, das du sehen kannst, gehört sie nicht zum Archiv oder ist eine, die du auch ändern darfst: [Verwendung](usage.de.md#in-der-seitenleiste-von-dateien) erklärt es, und [Das Archiv nur lesend teilen](configure.de.md#das-archiv-nur-lesend-teilen), wie das Archiv geteilt sein sollte.
+
+## Warum zeigt ein Link nach Paperless keine Vorschau?
+
+Seine Vorschau [zeigt die Datei](usage.de.md#links-zu-dokumenten-in-paperless) nur jemandem, der sie öffnen kann. Sonst sieh dir das an, in dieser Reihenfolge:
+
+- **Die Adresse:** Die Einstellungen brauchen die **Adresse von Paperless im Browser**, und der Link muss mit ihr beginnen, mit demselben `http` oder `https`.
+- **Das Dokument:** Suche unter **Paperless-Dokumente** nach `[P412]`, mit der Nummer im Link. Findet die Suche es nicht, findet es auch die Vorschau nicht, und dein Administrator sieht mit **Suche ausprobieren**, warum.
+- **Der Ort:** Talk und Text zeigen Vorschauen von Links, die Kommentare von Dateien und Deck zeigen keine.
+- **Der Browser:** Er behält eine Stunde lang, was er über einen Link erfahren hat. Wer den Link gesehen hat, bevor die Datei geteilt wurde, sieht die Vorschau erst danach, oder sofort in einem anderen Browser.
 
 ## Kann ich die Dokumente finden, die einem ähneln?
 

@@ -70,7 +70,7 @@ UNCOMPARED = "settings."
 # a saved search finds, and the names that the account of the token may not see. By the
 # names of their constants in lib/Service/PaperlessApiService.php, from which
 # paperless-contract.sh reads them.
-FIELDS = ("SEARCH_FIELDS", "RECENT_FIELDS", "LISTED_FIELDS", "DETAILS_FIELDS", "OWNER_FIELDS", "NEW_FIELDS", "MATCH_FIELDS", "NAMES_CHECK_FIELDS")
+FIELDS = ("SEARCH_FIELDS", "RECENT_FIELDS", "LISTED_FIELDS", "DETAILS_FIELDS", "LINKED_FIELDS", "OWNER_FIELDS", "NEW_FIELDS", "MATCH_FIELDS", "NAMES_CHECK_FIELDS")
 
 # What the mock answers for the tests alone, without a Paperless behind it.
 OWN_PATHS = {"/health"}
@@ -277,6 +277,8 @@ def requests_of_the_app(fields):
         # tells only an account that may view them.
         Ask("The document of the tab", DOCUMENTS, {"id__in": "{detailed}", "page": 1, "page_size": 1, "fields": fields["LISTED_FIELDS"]}),
         Ask("Everything about the document of the tab", DOCUMENTS, {"id__in": "{detailed}", "page": 1, "page_size": 1, "fields": fields["DETAILS_FIELDS"]}),
+        # And for the documents that a custom field of it links, by whom and what they are.
+        Ask("The documents that a custom field links", DOCUMENTS, {"id__in": f"{{detailed}},{{document}},{UNKNOWN_ID}", "page": 1, "page_size": 3, "fields": fields["LINKED_FIELDS"]}),
         Ask("The custom fields", "/api/custom_fields/", {"id__in": f"{{custom_field}},{UNKNOWN_ID}", "page_size": 2}, token="superuser"),
         Ask("The custom fields that an account may not view", "/api/custom_fields/", {"id__in": "{custom_field}", "page_size": 1}),
         # As the tags of a user of Paperless Sync need them, and as the set-up of the search

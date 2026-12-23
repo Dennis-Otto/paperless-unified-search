@@ -83,6 +83,20 @@ The picker searches through the same provider as Nextcloud's search, so it lists
   <figcaption>The link that it inserts shows the file</figcaption>
 </figure>
 
+### Links to documents in Paperless
+
+People with an account in Paperless pass on the address of a document from their browser, such as `https://paperless.example.com/documents/412/details`, which nobody else can open. Once your administrator [names the address of Paperless](configure.md#links-to-documents-in-paperless), the preview of such a link shows the file in Nextcloud. Talk shows it by itself, below the message. In Text, and so in Notes, Collectives and the descriptions of Deck, click the link to see its preview, or choose **Show link preview** in the menu **⋮** there, for a link on a line of its own, and the preview stays in the text:
+
+<figure markdown="span">
+  ![A link to a document in Paperless in a note of Text, and below it its preview: the electricity invoice with its date, its correspondent and its type, and the address of its file in Nextcloud](images/link-preview.png#only-light)
+  ![A link to a document in Paperless in a note of Text, and below it its preview: the electricity invoice with its date, its correspondent and its type, and the address of its file in Nextcloud](images/link-preview-dark.png#only-dark)
+  <figcaption>The link leads into Paperless, its preview to the file in Nextcloud</figcaption>
+</figure>
+
+- **For whoever can open the file,** by the rules of the search: the preview has the title, the date, the correspondent and the type of the document, and opens its file in Nextcloud. It needs no account in Paperless.
+- **For everyone else, the link is as before,** also on a public page. Nothing says that Paperless has a document with that number, or that somebody else sees a preview.
+- **After a file is shared or its share taken back,** Nextcloud answers accordingly the next time that it is asked. A browser that has just shown the link may show it as before for up to an hour, as it keeps the preview of every link.
+
 ### In the sidebar of Files
 
 Open the details of a document's file in Files, with **Details** in its menu, and select the tab **Paperless**: it shows what Paperless knows about the document, its title, its date, its correspondent and its type, as a result of the search does. **Find similar documents** leads to [the documents most similar to it](#find-similar-documents).
@@ -93,7 +107,7 @@ Open the details of a document's file in Files, with **Details** in its menu, an
   <figcaption>The electricity invoice in Files, and what Paperless knows about it</figcaption>
 </figure>
 
-- **More, where your administrator lets it:** the tab can also show every tag of the document in its color, its archive serial number and its custom fields, such as an amount or a due date, and a link that opens the document in Paperless, for people with an account there. [The tab in the sidebar of Files](configure.md#the-tab-in-the-sidebar-of-files) says how.
+- **More, where your administrator lets it:** the tab can also show every tag of the document in its color, its archive serial number and its custom fields, such as an amount, a due date or links to other documents, of which you see those whose files you can open, and a link that opens the document in Paperless, for people with an account there. [The tab in the sidebar of Files](configure.md#the-tab-in-the-sidebar-of-files) says how.
 - **For the files of the archive:** the tab comes with every file whose name has a number such as `[P412]`, but only a file that the search counts shows its document. For any other one, such as a file that somebody only gave such a name, the tab says that it stands for no document that you can see, whether Paperless has one with that number or not.
 - **Paperless isn't asked before you open the tab.** While it can't be reached, the tab says so and offers another try.
 

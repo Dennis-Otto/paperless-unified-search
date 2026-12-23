@@ -296,6 +296,14 @@ resolve() {
 		"${BASE_URL}/ocs/v2.php/references/resolve"
 }
 
+# Checks what the user $1 sees of a link to the document $2 in Paperless that somebody pasted,
+# in the mode $3 of assert_response.py: document-link with the ID of the file that it shows, or
+# other-link for the link as it is without the app.
+assert_link() {
+	resolve "$1" "https://paperless.example.com/documents/$2/details" "${TMP_DIR}/document-link.json"
+	assert_response "$3" "${TMP_DIR}/document-link.json" "${@:4}"
+}
+
 # Asks the API of Nextcloud's dashboard as the user $1 for the widgets that it offers,
 # for $2 widgets, as the apps for phones do, or for the items of a widget of the app, for
 # $2 items of the newest documents and for $2 own of the user's own search, as its web
@@ -1132,6 +1140,10 @@ PER_USER='Paperless Sync also puts copies of the documents that each user may vi
 PER_USER_HELP='https://dennis-otto.github.io/paperless-unified-search/troubleshooting.html#paperless-sync-gives-each-user-their-own-archive'
 occ config:app:set paperless_sync target_user --value=e2e-user --lazy >/dev/null
 occ config:app:set paperless_sync ownership --value=per-user --lazy >/dev/null
+# With the address of Paperless in the browser, for the links below, and a group for the link of
+# the tab that nobody is in, so that the tab shows what it does without the address.
+occ config:app:set paperless_unified_search paperless_public_url --value=https://paperless.example.com >/dev/null
+occ config:app:set paperless_unified_search paperless_link_group --value=e2e-nobody >/dev/null
 OWN="${BASE_URL}/remote.php/dav/files/e2e-writer/Own%20%5BP999%5D.txt"
 RENAMED="${BASE_URL}/remote.php/dav/files/e2e-other/Renamed%20%5BP999%5D.txt"
 printf '%s\n' 'Document 999 in the own files of e2e-writer.' \
@@ -1168,6 +1180,13 @@ assert_tab e2e-other "$(file_id e2e-other 'Renamed%20%5BP999%5D.txt')" nothing
 printf '%s\n' 'No document at all.' \
 	| curl --fail-with-body --silent --show-error --user "e2e-other:${PASSWORD}" --upload-file - "${BASE_URL}/remote.php/dav/files/e2e-other/Unknown%20%5BP998%5D.txt" >/dev/null
 assert_tab e2e-other "$(file_id e2e-other 'Unknown%20%5BP998%5D.txt')" nothing
+# A pasted link says the same as the tab: it shows e2e-other neither the document of e2e-writer
+# nor that Paperless has it, although Paperless had to say whose document it is.
+assert_link e2e-other 999 other-link
+assert_link e2e-other 998 other-link
+assert_link e2e-other 123 document-link "${ARCHIVED_FILE}"
+occ config:app:delete paperless_unified_search paperless_public_url >/dev/null
+occ config:app:delete paperless_unified_search paperless_link_group >/dev/null
 expect_status 204 'Deleting the file of no document' --user "e2e-other:${PASSWORD}" --request DELETE "${BASE_URL}/remote.php/dav/files/e2e-other/Unknown%20%5BP998%5D.txt"
 expect_status 204 'Deleting the own file of e2e-writer' --user "e2e-writer:${PASSWORD}" --request DELETE "${OWN}"
 occ paperless_unified_search:search e2e-other mobiletest --explain --json >"${TMP_DIR}/explain-renamed.json"
@@ -1392,6 +1411,8 @@ save_tab() {
 		"${SETTINGS_URL}"
 }
 assert_tab_as_search e2e-other "${ARCHIVED_FILE}" 'Mobile viewer test'
+# Without the address of Paperless in the browser, a link to the document is as without the app.
+assert_link e2e-user 123 other-link
 save_tab 'Showing everything in the tab' --data-urlencode 'token=' --data-urlencode 'documentTabComplete=1'
 expect_text '"tokenWarnings":["hides_custom_fields"]' "${TMP_DIR}/answer.json" \
 	"The settings don't say that the account may not view custom fields: $(cat "${TMP_DIR}/answer.json")"
@@ -1406,9 +1427,41 @@ save_tab 'Showing the custom fields and the link' \
 	--data-urlencode 'linkGroup=e2e-paperless'
 expect_text '"tokenWarnings":[]' "${TMP_DIR}/answer.json" \
 	"The settings warn about an account that may view custom fields: $(cat "${TMP_DIR}/answer.json")"
-assert_tab e2e-other "${ARCHIVED_FILE}" complete '{}'
+# The custom field that links the documents 601, 610 and 624 shows each user those whose files
+# they can open: e2e-other the one of the folder Pages, the archive account its own 610 as well,
+# and neither that Paperless has 601.
+SHARED_PAGE="$(file_id e2e-user 'Pages/Page%20test%20%5BP624%5D.pdf')"
+OWN_PAGE="$(file_id e2e-user 'Documents/Page%20test%20%5BP610%5D.pdf')"
+assert_tab e2e-other "${ARCHIVED_FILE}" complete '{}' "{\"Page test 624\": ${SHARED_PAGE}}"
 assert_tab e2e-other "${FORGED_FILE}" nothing
-assert_tab e2e-user "${ARCHIVED_FILE}" complete '{"link": "https://paperless.example.com/documents/123/details"}'
+assert_tab e2e-user "${ARCHIVED_FILE}" complete '{"link": "https://paperless.example.com/documents/123/details"}' \
+	"{\"Page test 610\": ${OWN_PAGE}, \"Page test 624\": ${SHARED_PAGE}}"
+# With the address, a link to a document in Paperless that somebody pasted into a text shows its
+# file to whoever can open it, with what a result of the search shows, not with what the tab
+# shows on top, and whoever gets the link in the tab. e2e-admin, who asks right after them, sees
+# the link as without the app, and the same for a document that exists, one that no file stands
+# for and one that Paperless doesn't have, and Paperless isn't even asked; so does e2e-other for
+# 999, and everybody without a login.
+assert_link e2e-user 123 document-link "${ARCHIVED_FILE}"
+assert_link e2e-other 123 document-link "${ARCHIVED_FILE}"
+requests="$(mock_requests)"
+for document in 123 999 998; do
+	assert_link e2e-admin "${document}" other-link
+done
+assert_link e2e-other 999 other-link
+curl --fail-with-body --silent --show-error \
+	--header 'Accept: application/json' \
+	--header 'OCS-APIRequest: true' \
+	--get \
+	--data-urlencode 'reference=https://paperless.example.com/documents/123/details' \
+	--data-urlencode 'sharingToken=none' \
+	--output "${TMP_DIR}/public-link.json" \
+	"${BASE_URL}/ocs/v2.php/references/resolvePublic"
+assert_response other-link "${TMP_DIR}/public-link.json"
+if (($(mock_requests) != requests)); then
+	echo "Paperless was asked about a link to a document of which the reader can open no file." >&2
+	exit 1
+fi
 # The script of the tab comes with the page of Files while the tab is on, and the token never.
 files_page() {
 	curl --fail-with-body --silent --show-error --location --user "e2e-user:${PASSWORD}" \
@@ -1440,16 +1493,19 @@ expect_status 200 'The tab about the copy while Paperless hangs' \
 	--user "e2e-other:${PASSWORD}" "${BASE_URL}/apps/paperless_unified_search/files/${FORGED_FILE}/document"
 expect_text '{"state":"none"}' "${TMP_DIR}/answer.json" "The copy says while Paperless hangs: $(cat "${TMP_DIR}/answer.json")"
 "${COMPOSE[@]}" unpause paperless-mock
+# A pasted link rests with it: until the save below, it is as without the app, also for the
+# archive account.
+assert_link e2e-user 123 other-link
 save_tab 'Showing in the tab what the search shows' \
 	--data-urlencode 'token=e2e-only-token' \
-	--data-urlencode 'documentTabComplete=0' \
-	--data-urlencode 'publicUrl=' \
-	--data-urlencode 'linkGroup='
+	--data-urlencode 'documentTabComplete=0'
 assert_tab_as_search e2e-other "${ARCHIVED_FILE}" 'Mobile viewer test'
+assert_link e2e-other 123 document-link "${ARCHIVED_FILE}"
 
 # Access follows the share: once the archive account takes the share of the file of 123
 # back, neither the search nor the dashboard shows the document to e2e-other any more, with
-# the next request, and the archive account still finds it.
+# the next request, and the archive account still finds it. Nor does a pasted link, although
+# Nextcloud keeps the preview that e2e-other just got for an hour.
 expect_status 200 'Taking back the share of the file of 123' \
 	--user "e2e-user:${PASSWORD}" \
 	--request DELETE \
@@ -1457,6 +1513,12 @@ expect_status 200 'Taking back the share of the file of 123' \
 search e2e-other 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15' "${TMP_DIR}/unshared.json"
 assert_response no-results "${TMP_DIR}/unshared.json"
 assert_tab e2e-other "${ARCHIVED_FILE}" nothing
+assert_link e2e-other 123 other-link
+assert_link e2e-user 123 document-link "${ARCHIVED_FILE}"
+save_tab 'Taking the address of Paperless back' \
+	--data-urlencode 'token=' \
+	--data-urlencode 'publicUrl=' \
+	--data-urlencode 'linkGroup='
 dashboard e2e-other items "${TMP_DIR}/widget-taken-back.json"
 assert_dashboard empty "${TMP_DIR}/widget-taken-back.json" 'None of the newest Paperless documents has a file that you can open.'
 dashboard e2e-other own "${TMP_DIR}/widget-own-taken-back.json"
@@ -1525,7 +1587,17 @@ expect_status 200 'Turning off trusted mode' \
 	--data-urlencode 'token=' \
 	--data-urlencode 'alwaysSearch=0' \
 	--data-urlencode 'archiveOwner=e2e-user' \
+	--data-urlencode 'publicUrl=https://paperless.example.com' \
 	"${SETTINGS_URL}"
+# A note of Text with a link to document 123 in Paperless and its preview, as Text writes both,
+# for flow.mjs: the address above says that such a link is meant.
+expect_status 201 'Creating the folder Notes' --user "e2e-user:${PASSWORD}" --request MKCOL "${BASE_URL}/remote.php/dav/files/e2e-user/Notes"
+NOTE_LINK='https://paperless.example.com/documents/123/details'
+printf '# Phone contract\n\nThe letter of the phone company:\n\n[%s](%s (preview))\n' "${NOTE_LINK}" "${NOTE_LINK}" \
+	| curl --fail-with-body --silent --show-error \
+		--user "e2e-user:${PASSWORD}" \
+		--upload-file - \
+		"${BASE_URL}/remote.php/dav/files/e2e-user/Notes/Phone%20contract.md" >/dev/null
 # The administration settings meet WCAG 2.1 AA, also with the problems of the search
 # above, with the warning about an archive account that doesn't exist, with the token
 # field required for another server and with the message after saving. The browser

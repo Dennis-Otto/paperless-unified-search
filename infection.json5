@@ -150,7 +150,7 @@
         "\\$refused\\[\\$term\\] = true;",
         "\\$failed\\[\\$term\\] = true;",
         "\\$recipients\\[\\$share->kind\\]\\[\\$share->kind === ArchiveShare::KIND_LINK \\? \\$index : \\$share->recipient\\] = true;",
-        "\\$owners = \\$archiveOwner === null \\? \\[\\] : \\[\\$archiveOwner => true\\] \\+ array_fill_keys\\(\\$documentUsers, true\\);"
+        "\\$owners = \\$archiveOwner === null \\? \\[\\] : \\[\\$archiveOwner => true\\] \\+ array_fill_keys\\(\\$documentUsers \\?\\? \\[\\], true\\);"
       ]
     },
     "UnwrapArrayValues": {
@@ -162,7 +162,9 @@
         // The search for the files of a user goes through the documents in a loop, whatever
         // their keys.
         "\\$held = array_values\\(array_diff\\(array_keys\\(\\$documentUsers, \\$holder, true\\), array_keys\\(\\$files\\)\\)\\);",
-        "\\$unexplained = array_values\\(array_intersect\\(\\$this->unexplained\\(\\$explanations\\), \\$heldIds\\)\\);"
+        "\\$unexplained = array_values\\(array_intersect\\(\\$this->unexplained\\(\\$explanations\\), \\$heldIds\\)\\);",
+        // The lookup of the tags goes through their IDs in a loop, whatever their keys.
+        "PaperlessObjects::TAGS => array_values\\(PaperlessNames::idsIn\\(\\[\\$document\\], 'tags'\\)\\),"
       ]
     },
     "UnwrapLtrim": {

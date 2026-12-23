@@ -149,11 +149,11 @@ Die Einstellungen können das Paperless-Konto der Schritte 1 und 2 selbst anlege
 6. Gib unter **Archiv-Konto** das Nextcloud-Konto ein, dem die synchronisierten Dateien gehören, mit seiner ID: Das Feld schlägt die Konten vor, sobald du einen Teil ihrer ID oder ihres Namens tippst, oder lass das Feld leer, um das Konto zu verwenden, mit dem Paperless Sync das Archiv schreibt. Die Einstellungen speichern die ID so, wie Nextcloud sie schreibt, gleich in welcher Groß- und Kleinschreibung, und warnen, wenn das Konto nicht existiert und wenn Paperless Sync jedem Benutzer auch Kopien der Dokumente gibt, die er ansehen darf, die die Suche nicht zeigt.
 7. Lass **Benutzern erlauben, Paperless in alle ihre Suchen einzubeziehen** an, damit jeder Benutzer in seinen persönlichen Einstellungen Paperless in jede seiner Suchen einbeziehen und die Dokumente einer Suche auf seinem Dashboard auflisten kann, oder schalte es aus.
 8. Wähle mit **Benutzern Benachrichtigungen über neue Dokumente erlauben**, ob jeder Benutzer in seinen persönlichen Einstellungen Suchen für Benachrichtigungen über neue Dokumente speichern kann. Bis du dich entscheidest, ist das nur an, wenn Nextcloud einen Memory-Cache hat.
-9. Wähle, was [der Tab in der Seitenleiste von Dateien](#der-tab-in-der-seitenleiste-von-dateien) von einem Dokument zeigt. Anfangs zeigt er, was die Suche zeigt.
+9. Wähle, was [der Tab in der Seitenleiste von Dateien](#der-tab-in-der-seitenleiste-von-dateien) von einem Dokument zeigt. Anfangs zeigt er, was die Suche zeigt. Und trage [die Adresse von Paperless im Browser](#links-zu-dokumenten-in-paperless) ein, wenn Links nach Paperless ihre Dateien zeigen sollen.
 10. Schalte optional **Paperless immer in die globale Suche einbeziehen** ein, um den eingerichteten Paperless-Server als vertrauenswürdig zu behandeln.
 11. Wähle **Verbindung testen und speichern**. Nextcloud fragt nach deinem Passwort, wenn du es in den letzten 30 Minuten nicht bestätigt hast, wie bei seinen eigenen Einstellungen dieser Art; ebenso **Verbindung trennen**.
 
-Schlägt der Test fehl, markiert die Seite das Feld, das zu korrigieren ist, mit der Meldung darunter, und führt dich dorthin. Bei einer Adresse im lokalen Netzwerk wählt **Erlauben und noch einmal testen** den Schalter aus Schritt 5 und testet noch einmal.
+Schlägt der Test fehl, markiert die Seite das Feld, das zu korrigieren ist, mit der Meldung darunter, und führt dich dorthin. Bei einer Adresse im lokalen Netzwerk wählt **Erlauben und noch einmal testen** den Schalter aus Schritt 5 und testet noch einmal. Was du änderst, während der Test läuft, bleibt in seinem Feld, und die Seite sagt, dass es erst das nächste Speichern übernimmt.
 
 **Auf einen Blick.** Oben auf der Seite steht, wie es um die Suche steht, jedes Mal, wenn du sie öffnest, und nach jeder Änderung: ob Paperless gerade antwortet, welche Version es ist und wie viele Dokumente das Konto des Tokens ansehen darf; mit wem das Archiv-Konto seine Dateien teilt und ob eine Freigabe Dokumente verbirgt; und ob Suchen funktionieren. Jede Zeile führt zu ihrem Teil der Seite.
 
@@ -182,15 +182,23 @@ Nach einer Anfrage, die gar keine Antwort bekommt, zeigen die Suchen der nächst
 In den Details einer Datei in Dateien zeigt der Tab **Paperless**, was Paperless über ihr Dokument weiß, und zwar allen, für die diese Datei auch in der Suche für das Dokument steht. Der Teil *Tab in der Seitenleiste von Dateien* der Einstellungen entscheidet, was er zeigt:
 
 - **Den Tab Paperless in der Seitenleiste von Dateien anzeigen,** anfangs an: den Titel, das Datum, den Korrespondenten und den Typ des Dokuments, die ein Treffer der Suche derselben Person ohnehin zeigt, und den Weg zu ähnlichen Dokumenten. Ausgeschaltet hat niemand den Tab.
-- **Dort auch die Tags, die Archiv-Seriennummer und die Zusatzfelder anzeigen,** anfangs aus: Dann liest sie jeder, der die Datei öffnen kann, auch jemand, mit dem nur diese eine Datei geteilt ist. Denk an einen Tag wie *Kündigung* oder an ein Zusatzfeld mit einer Notiz von dir, bevor du es einschaltest. Der Tag des Posteingangs und Verweise auf andere Dokumente bleiben weg.
+- **Dort auch die Tags, die Archiv-Seriennummer und die Zusatzfelder anzeigen,** anfangs aus: Dann liest sie jeder, der die Datei öffnen kann, auch jemand, mit dem nur diese eine Datei geteilt ist. Denk an einen Tag wie *Kündigung* oder an ein Zusatzfeld mit einer Notiz von dir, bevor du es einschaltest. Der Tag des Posteingangs bleibt weg. Ein Zusatzfeld, das auf andere Dokumente verweist, zeigt jeder Person nur die, deren Dateien sie öffnen kann, und sagt nichts über die anderen.
 - **Die Zusatzfelder brauchen eine Berechtigung mehr:** **Anzeigen** (*View*) für **Zusatzfeld** (*CustomField*), für das Konto des API-Tokens in Paperless. Ohne sie zeigt der Tab den Rest, und die Einstellungen warnen unter dem Token. Ein Suchkonto, das du [mit einem Klick anlegst](#mit-einem-klick), während dies ausgewählt ist, bekommt sie.
-- **Adresse von Paperless im Browser,** anfangs leer: Mit ihr hat der Tab den Link **In Paperless öffnen**. Sie darf eine andere sein als die, unter der Nextcloud Paperless erreicht.
-- **Gruppe, die den Link bekommt:** die ID einer Gruppe, deren Mitglieder ein Konto in Paperless haben; alle anderen kämen nur bis zu dessen Anmeldeseite. Bleibt das Feld leer, bekommt jeder Benutzer den Link. Was Paperless wem zeigt, entscheidet wie immer Paperless.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/files-sidebar-everything-dark.png">
-  <img alt="Die Seitenleiste von Dateien für die Stromrechnung mit dem geöffneten Tab Paperless: der Titel, das Datum, der Korrespondent und der Typ, die Tags unpaid in Rot und tax 2026 in Blau, die Archiv-Seriennummer 1287, die Zusatzfelder Amount, Due date, Reference, Department und Paid und die Schaltflächen Find similar documents und Open in Paperless" src="images/files-sidebar-everything.png" width="360">
+  <img alt="Die Seitenleiste von Dateien für die Stromrechnung mit dem geöffneten Tab Paperless: der Titel, das Datum, der Korrespondent und der Typ, die Tags unpaid in Rot und tax 2026 in Blau, die Archiv-Seriennummer 1287, die Zusatzfelder Amount, Due date, Reference, Department, Paid und Related documents, mit Links zur Internetrechnung und zum Grundsteuerbescheid, und die Schaltflächen Find similar documents und Open in Paperless" src="images/files-sidebar-everything.png" width="360">
 </picture>
+
+Der Link **In Paperless öffnen** kommt mit der Adresse von Paperless, nach der der nächste Teil der Einstellungen fragt.
+
+### Links zu Dokumenten in Paperless
+
+Der Teil *Links zu Dokumenten in Paperless* der Einstellungen nennt die Adresse, unter der die Browser deiner Benutzer Paperless erreichen. Sie darf eine andere sein als die, unter der Nextcloud es erreicht. In Paperless ändert sich nichts, und es braucht dafür keine Berechtigung.
+
+- **Adresse von Paperless im Browser,** anfangs leer, etwa `https://paperless.example.com`. Mit ihr hat der Tab in der Seitenleiste von Dateien den Link **In Paperless öffnen**, und Links zu Dokumenten in Paperless zeigen deren Dateien:
+- **Die Vorschau eines Links zu einem Dokument in Paperless,** etwa in einer Unterhaltung von Talk oder einer Notiz, [zeigt die Datei des Dokuments](usage.de.md#links-zu-dokumenten-in-paperless) allen, die sie öffnen können, mit dem Titel, dem Datum, dem Korrespondenten und dem Typ, wie ein Treffer der Suche. Alle anderen sehen den Link wie bisher und erfahren nicht, ob Paperless das Dokument hat. Das geht auch, während der Tab ausgeschaltet ist.
+- **Gruppe, die den Link im Tab bekommt:** die ID einer Gruppe, deren Mitglieder ein Konto in Paperless haben; alle anderen kämen nur bis zu dessen Anmeldeseite. Bleibt das Feld leer, bekommt jeder Benutzer den Link. Was Paperless wem zeigt, entscheidet wie immer Paperless. Die Vorschauen eingefügter Links hängen nicht davon ab, da sie kein Konto in Paperless brauchen.
 
 ### Paperless in deinem lokalen Netzwerk
 

@@ -93,7 +93,7 @@ EXPECTED_WARNINGS = (
         "the search for e2e-error, which the mock answers with HTTP 500",
     ),
     Expected(
-        re.compile(r"Paperless did not answer for the tab in the sidebar of Files \("),
+        re.compile(r"Paperless did not answer for the tab in the sidebar of Files or the preview of a link \("),
         "the tab in the sidebar of Files while run.sh pauses the mock",
     ),
     Expected(

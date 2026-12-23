@@ -9,7 +9,9 @@ declare(strict_types=1);
 
 namespace OCA\PaperlessUnifiedSearch\Service;
 
+use Closure;
 use OCA\PaperlessUnifiedSearch\AppInfo\AppConstants;
+use OCA\PaperlessUnifiedSearch\Model\FoundFiles;
 use OCP\Files\File;
 use OCP\IDateTimeFormatter;
 use OCP\IUser;
@@ -17,18 +19,23 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * What Paperless knows about the document of one file, for the tab in the sidebar of Files.
+ * What Paperless knows about the document of one file, for the tab in the sidebar of Files, and
+ * about the document of a link that somebody pasted, for its preview.
  * The file decides, by the rules of the search (NextcloudFileLocator): one that the user can
  * open and that stands for the document, which its owner or its place says, never its name
  * alone. A file that stands for none gets the same answer whatever the reason, so that a name
- * with the marker of a document tells nothing about it, not even whether it exists.
+ * with the marker of a document tells nothing about it, not even whether it exists, and so
+ * does a link to a document without such a file.
  *
  * Unless the administrators let the tab show everything, it shows what a result of the search
- * shows the same user of the same document and nothing else (DocumentTab). Nothing of a
- * document stays in a cache of Nextcloud: every answer is made for the user who asks, from an
- * answer of Paperless of that moment.
+ * shows the same user of the same document and nothing else (DocumentTab). The app
+ * keeps nothing of a document in a cache: every answer is made for the user who asks, from an
+ * answer of Paperless of that moment. Nextcloud itself keeps the preview of a link, under a key
+ * that only the same answer for the same user has (PaperlessReferenceProvider).
  *
  * @psalm-import-type Field from CustomFields
+ * @psalm-import-type LinkedDocument from CustomFields
+ * @psalm-type Facts = array{id: int, title: string, created: string, correspondent: string, documentType: string}
  * @psalm-type Document = array{id: int, title: string, created: string, correspondent: string, documentType: string, link: string, archiveNumber?: ?int, tags?: list<array{name: string, color: string}>, fields?: list<Field>}
  */
 final class DocumentDetails {
@@ -71,54 +78,100 @@ final class DocumentDetails {
 	 * @throws Throwable the error of the file, when it fails to answer
 	 */
 	public function of(IUser $user, int $fileId): array {
-		$archiveOwner = $this->configService->getArchiveOwner();
-		if (!$this->configService->getDocumentTab()->shown || $archiveOwner === '' || !$this->configService->isConfigured()) {
-			return ['state' => self::NONE];
+		$tab = $this->configService->getDocumentTab();
+		$found = $tab->shown
+			? $this->find($user, fn (string $archiveOwner, ?array $documentUsers): FoundFiles => $this->fileLocator->findByFileId($user, $fileId, $archiveOwner, $documentUsers), $tab->complete)
+			: self::NONE;
+		if (is_string($found)) {
+			return ['state' => $found];
 		}
 
-		// First without Paperless, which most files with a marker that somebody gave them don't
-		// even reach. Only where the owner of the document or its tags let the files of other
-		// accounts than the archive account stand for it does Paperless have to say more.
-		$userId = $user->getUID();
-		$othersCount = $this->configService->hasArchivesOfEachOwner() || ($this->userTags->restricts($userId) && $this->configService->isSyncArchive());
-		$documentId = array_key_last($this->filesOf($user, $fileId, $archiveOwner, $othersCount ? null : []));
+		[$documentId, $document, $file] = $found;
+		$details = $this->factsOf($documentId, $document, $file);
+		$details['link'] = $this->tabs->linkFor($user, $documentId) ?? '';
+
+		return ['state' => self::DOCUMENT, 'document' => $tab->complete ? $details + $this->more($user, $document) : $details];
+	}
+
+	/**
+	 * What a result of the search shows of the document with this ID, and the file of the user
+	 * that stands for it, for the preview of a link to the document; whether the tab shows, and
+	 * whether it shows more, doesn't matter here. Null for a document without such a file,
+	 * whatever the reason, as for one that Paperless doesn't have, and while Paperless doesn't
+	 * answer.
+	 *
+	 * @return ?array{Facts, File}
+	 * @throws Throwable the error of the file, when it fails to answer
+	 */
+	public function ofDocument(IUser $user, int $documentId): ?array {
+		$found = $this->find($user, fn (string $archiveOwner, ?array $documentUsers): FoundFiles => $this->fileLocator->findAllForUser($user, [$documentId], $archiveOwner, $documentUsers), false);
+
+		return is_string($found) ? null : [$this->factsOf(...$found), $found[2]];
+	}
+
+	/**
+	 * The document of the files that a lookup finds for the user, of several documents the last
+	 * one: its ID, what Paperless sends of it, and its file, or why there is none.
+	 *
+	 * @param Closure(string, ?array<int, string>): FoundFiles $lookup the files by the archive
+	 *                                                                 account and the users of the
+	 *                                                                 documents, as
+	 *                                                                 NextcloudFileLocator takes them
+	 * @param bool $complete as PaperlessApiService::findDocument() takes it
+	 * @return array{int, array<array-key, mixed>, File}|self::NONE|self::AWAY
+	 * @throws Throwable the error of the file, when it fails to answer
+	 */
+	private function find(IUser $user, Closure $lookup, bool $complete): array|string {
+		$archiveOwner = $this->configService->getArchiveOwner();
+		if ($archiveOwner === '' || !$this->configService->isConfigured()) {
+			return self::NONE;
+		}
+
+		// First without Paperless, which most files with a marker that somebody gave them, and
+		// most links that somebody else can follow, don't even reach. Only where the owner of
+		// the document or its tags let the files of other accounts than the archive account
+		// stand for it does Paperless have to say more.
+		$othersCount = $this->configService->hasArchivesOfEachOwner() || ($this->userTags->restricts($user->getUID()) && $this->configService->isSyncArchive());
+		$files = self::filesOf($lookup($archiveOwner, $othersCount ? null : []));
+		$documentId = array_key_last($files);
 		if ($documentId === null) {
-			return ['state' => self::NONE];
+			return self::NONE;
 		}
 
 		$url = $this->configService->getUrl();
 		if ($this->rest->isResting($url)) {
-			return ['state' => self::AWAY];
+			return self::AWAY;
 		}
 		try {
-			$document = $this->paperlessApi->findDocument($documentId, $this->configService->getDocumentTab()->complete);
+			$document = $this->paperlessApi->findDocument($documentId, $complete);
 		} catch (Throwable $error) {
-			$this->logger->warning('Paperless did not answer for the tab in the sidebar of Files ({errorType})', [
+			$this->logger->warning('Paperless did not answer for the tab in the sidebar of Files or the preview of a link ({errorType})', [
 				'app' => AppConstants::APP_ID,
 				'errorType' => $error::class,
 			]);
 			$this->rest->restAfter($url, $error);
 
-			return ['state' => self::AWAY];
+			return self::AWAY;
 		}
 
 		// A document that Paperless doesn't have takes the same steps as one of somebody else, so
 		// that the time to the answer tells the two apart no more than the answer does.
 		[$visibleIds, $documentUsers] = $this->documentOwners->forUser($user, [$documentId], [$document ?? ['id' => $documentId, 'owner' => self::NOBODY, 'tags' => []]]);
-		$file = $visibleIds === [] ? null : ($this->filesOf($user, $fileId, $archiveOwner, $documentUsers)[$documentId] ?? null);
+		if ($visibleIds === []) {
+			return self::NONE;
+		}
+		$file = ($othersCount ? self::filesOf($lookup($archiveOwner, $documentUsers)) : $files)[$documentId] ?? null;
 
-		return $document === null || $file === null ? ['state' => self::NONE] : ['state' => self::DOCUMENT, 'document' => $this->describe($user, $documentId, $document, $file)];
+		return $document === null || $file === null ? self::NONE : [$documentId, $document, $file];
 	}
 
 	/**
-	 * The file by the ID of each document that it stands for.
+	 * The files of a lookup by the ID of the document that each stands for.
 	 *
-	 * @param ?array<int, string> $documentUsers as NextcloudFileLocator::findByFileId() takes them
 	 * @return array<int, File>
-	 * @throws Throwable the error of the file, when it fails to answer
+	 * @throws Throwable the error of the first file that failed to answer, when no other one was found
 	 */
-	private function filesOf(IUser $user, int $fileId, string $archiveOwner, ?array $documentUsers): array {
-		$found = $this->fileLocator->findByFileId($user, $fileId, $archiveOwner, $documentUsers);
+	private static function filesOf(FoundFiles $found): array {
 		if ($found->files === [] && $found->error !== null) {
 			throw $found->error;
 		}
@@ -127,25 +180,32 @@ final class DocumentDetails {
 	}
 
 	/**
-	 * What the tab shows of the document: what a result of the search shows, and with the
-	 * choice of the administrators the rest.
+	 * What a result of the search shows of the document.
 	 *
 	 * @param array<array-key, mixed> $document
-	 * @return Document
+	 * @return Facts
 	 */
-	private function describe(IUser $user, int $documentId, array $document, File $file): array {
+	private function factsOf(int $documentId, array $document, File $file): array {
 		$names = $this->names->of([$document], array_diff_key(PaperlessNames::FIELDS, PaperlessNames::TAGS));
-		$title = isset($document['title']) && is_string($document['title']) ? trim($document['title']) : '';
-		$details = [
+
+		return [
 			'id' => $documentId,
-			'title' => $title === '' ? $file->getName() : $title,
+			'title' => self::titleOf($document, $file),
 			'created' => CreatedDate::of($document, $this->dateTimeFormatter),
 			'correspondent' => PaperlessNames::namesOf($document, PaperlessNames::CORRESPONDENT, $names)[0] ?? '',
 			'documentType' => PaperlessNames::namesOf($document, PaperlessNames::DOCUMENT_TYPE, $names)[0] ?? '',
-			'link' => $this->tabs->linkFor($user, $documentId) ?? '',
 		];
+	}
 
-		return $this->configService->getDocumentTab()->complete ? $details + $this->more($document) : $details;
+	/**
+	 * The title of the document, or the name of its file for one without a title.
+	 *
+	 * @param array<array-key, mixed> $document
+	 */
+	private static function titleOf(array $document, File $file): string {
+		$title = isset($document['title']) && is_string($document['title']) ? trim($document['title']) : '';
+
+		return $title === '' ? $file->getName() : $title;
 	}
 
 	/**
@@ -156,7 +216,7 @@ final class DocumentDetails {
 	 * @param array<array-key, mixed> $document
 	 * @return array{archiveNumber: ?int, tags: list<array{name: string, color: string}>, fields: list<Field>}
 	 */
-	private function more(array $document): array {
+	private function more(IUser $user, array $document): array {
 		$objects = $this->objects->of([
 			PaperlessObjects::TAGS => array_values(PaperlessNames::idsIn([$document], 'tags')),
 			PaperlessObjects::CUSTOM_FIELDS => CustomFields::idsOf($document),
@@ -172,11 +232,43 @@ final class DocumentDetails {
 		}
 		/** @psalm-suppress MixedAssignment The number is checked before use. */
 		$number = $document['archive_serial_number'] ?? null;
+		$definitions = $objects[PaperlessObjects::CUSTOM_FIELDS] ?? [];
 
 		return [
 			'archiveNumber' => is_int($number) ? $number : null,
 			'tags' => $tags,
-			'fields' => CustomFields::of($document, $objects[PaperlessObjects::CUSTOM_FIELDS] ?? [], $this->dateTimeFormatter),
+			'fields' => CustomFields::of($document, $definitions, $this->dateTimeFormatter, $this->linked($user, CustomFields::linkedIdsOf($document, $definitions))),
 		];
+	}
+
+	/**
+	 * Those of the documents that custom fields link of which the user can open a file, by the
+	 * rule of the search, each with its title and the ID of the file. Whether Paperless has
+	 * another one takes the same request and says the same, nothing. The links only add to the
+	 * document: a lookup that fails leaves them out.
+	 *
+	 * @param list<int> $documentIds
+	 * @return array<int, LinkedDocument> by the ID of the document
+	 */
+	private function linked(IUser $user, array $documentIds): array {
+		if ($documentIds === []) {
+			return [];
+		}
+
+		$linked = [];
+		try {
+			$documents = $this->paperlessApi->findLinkedDocuments($documentIds);
+			[$visibleIds, $documentUsers] = $this->documentOwners->forUser($user, array_keys($documents), $documents);
+			foreach ($this->fileLocator->findAllForUser($user, $visibleIds, $this->configService->getArchiveOwner(), $documentUsers)->files as $documentId => $file) {
+				$linked[$documentId] = ['title' => self::titleOf($documents[$documentId], $file), 'file' => $file->getId()];
+			}
+		} catch (Throwable $error) {
+			$this->logger->warning('The documents that a document of Paperless links could not be looked up ({errorType})', [
+				'app' => AppConstants::APP_ID,
+				'errorType' => $error::class,
+			]);
+		}
+
+		return $linked;
 	}
 }

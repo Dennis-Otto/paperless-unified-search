@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\PaperlessUnifiedSearch\Tests\Unit\Service;
 
+use OCA\PaperlessUnifiedSearch\AppInfo\AppConstants;
 use OCA\PaperlessUnifiedSearch\Service\PaperlessObjects;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Accounts;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\AppServices;
@@ -18,6 +19,7 @@ use OCP\Http\Client\IResponse;
 use OCP\ICache;
 use OCP\ICacheFactory;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Throwable;
 
@@ -36,6 +38,11 @@ final class PaperlessObjectsTest extends TestCase {
 	private int $time = 1791500000;
 
 	private ICache $cache;
+
+	private int $openedCaches = 0;
+
+	/** @var list<array{string, array<string, mixed>}> what the log got so far, whatever the level */
+	private array $logged = [];
 
 	protected function setUp(): void {
 		$this->connected();
@@ -59,6 +66,22 @@ final class PaperlessObjectsTest extends TestCase {
 		$this->time += 600;
 		self::assertSame($expected, $objects->of(['tags' => [4, 9, 2]]));
 		self::assertCount(2, $this->requests);
+		self::assertSame(1, $this->openedCaches);
+	}
+
+	/**
+	 * Paperless is asked for the objects alone that the cache doesn't hold, by a key that no
+	 * other list, server or token has.
+	 */
+	public function testTheCacheHoldsEachObjectByItself(): void {
+		self::assertInstanceOf(MemoryCache::class, $this->cache);
+		$objects = $this->objects($this->answer(200, '{"results":[{"id":4,"name":"paid"}]}'), $this->answer(200, '{"results":[{"id":2,"name":"unpaid"}]}'), $this->answer(403, '{}'));
+
+		$objects->of(['tags' => [4]]);
+		self::assertSame(['tags' => [4 => ['name' => 'paid'], 2 => ['name' => 'unpaid']], 'custom_fields' => []], $objects->of(['tags' => [4, 2], 'custom_fields' => [2]]));
+		self::assertSame('2', $this->requests[1][1]['query']['id__in']);
+		$server = hash('sha256', 'https://paperless.example.com TEST_VALUE');
+		self::assertEqualsCanonicalizing(['object-tags-' . $server . '-4', 'object-tags-' . $server . '-2', 'objects-resting-custom_fields-' . $server], array_keys($this->cache->values()));
 	}
 
 	public function testNoIdsCostNoRequest(): void {
@@ -75,6 +98,7 @@ final class PaperlessObjectsTest extends TestCase {
 		$objects = $this->objects($refused, $refused, $this->answer(200, '{"results":[{"id":6,"name":"Amount","data_type":"monetary","extra_data":null,"document_count":4}]}'));
 
 		self::assertSame(['custom_fields' => []], $objects->of(['custom_fields' => [6]]));
+		self::assertSame([['Paperless gave no {list} for a document ({error})', ['app' => AppConstants::APP_ID, 'list' => 'custom_fields', 'error' => 'Paperless returned HTTP 403.']]], $this->logged);
 		$this->time += 599;
 		self::assertSame(['custom_fields' => []], $objects->of(['custom_fields' => [6]]));
 		self::assertCount(1, $this->requests);
@@ -94,6 +118,7 @@ final class PaperlessObjectsTest extends TestCase {
 		$objects = $this->objects(new RuntimeException('cURL error 28'), $this->answer(200, self::TAGS), $this->answer(200, '{"results":[]}'));
 
 		self::assertSame(['tags' => [], 'custom_fields' => []], $objects->of(['tags' => [2], 'custom_fields' => [6]]));
+		self::assertSame([['Paperless gave no {list} for a document ({error})', ['app' => AppConstants::APP_ID, 'list' => 'tags', 'error' => RuntimeException::class]]], $this->logged);
 		$this->time += 59;
 		self::assertSame(['tags' => []], $objects->of(['tags' => [2]]));
 		self::assertCount(1, $this->requests);
@@ -142,13 +167,27 @@ final class PaperlessObjectsTest extends TestCase {
 		self::assertSame(['tags' => []], $this->objects()->of(['tags' => [2]]));
 		$this->objects()->forget();
 		self::assertSame([], $this->requests);
+		self::assertSame([
+			['The {list} of a document of Paperless could not be looked up ({errorType})', ['app' => AppConstants::APP_ID, 'list' => 'tags', 'errorType' => RuntimeException::class]],
+			['The lists of the tags and custom fields that Paperless refused could not be removed from the cache, so a refusal may count for up to ten minutes more ({errorType})', ['app' => AppConstants::APP_ID, 'errorType' => RuntimeException::class]],
+		], $this->logged);
 	}
 
 	private function objects(IResponse|Throwable ...$answers): PaperlessObjects {
 		$factory = $this->createStub(ICacheFactory::class);
-		$factory->method('createDistributed')->willReturn($this->cache);
+		$factory->method('createDistributed')->willReturnCallback(function (): ICache {
+			$this->openedCaches++;
+
+			return $this->cache;
+		});
+		$logger = $this->createStub(LoggerInterface::class);
+		foreach (['info', 'warning'] as $level) {
+			$logger->method($level)->willReturnCallback(function (string $message, array $context): void {
+				$this->logged[] = [$message, $context];
+			});
+		}
 		$configService = $this->configService($this->accounts('archive'));
 
-		return $this->paperlessObjects($this->paperlessApi($configService, $this->paperless(...$answers)), $configService, $factory);
+		return $this->paperlessObjects($this->paperlessApi($configService, $this->paperless(...$answers)), $configService, $factory, $logger);
 	}
 }

@@ -17,10 +17,17 @@ use OCP\IUser;
 
 /**
  * The choices for the tab Paperless in the sidebar of Files: checks what an administrator
- * enters, for the settings and occ alike, and gives the link to a document in Paperless to
- * the users whom the choices name.
+ * enters, for the settings and occ alike, gives the link to a document in Paperless to the
+ * users whom the choices name, and knows such a link again that somebody pasted.
  */
 final class DocumentTabs {
+	/**
+	 * The path of a document in Paperless behind the address of the settings: the page of the
+	 * document with any of its tabs, such as /documents/412/details, or its file, as the
+	 * browser shows it in a tab of its own, such as /api/documents/412/preview/.
+	 */
+	private const DOCUMENT_PATH = '~^(?:/api)?/documents/([1-9]\d*)(?:/|$)~';
+
 	/** @psalm-suppress PossiblyUnusedMethod */
 	public function __construct(
 		private ConfigService $configService,
@@ -60,6 +67,25 @@ final class DocumentTabs {
 		}
 
 		return $tab->publicUrl . '/documents/' . $documentId . '/details';
+	}
+
+	/**
+	 * The ID of the document that a link into Paperless leads to, or null for any other link,
+	 * and for every link without an address in the settings, which says which links are meant.
+	 */
+	public function documentIdIn(string $link): ?int {
+		$publicUrl = $this->configService->getDocumentTab()->publicUrl;
+		if ($publicUrl === '' || $this->configService->originOf($link) !== $this->configService->originOf($publicUrl)) {
+			return null;
+		}
+
+		$folder = (string)parse_url($publicUrl, PHP_URL_PATH);
+		$path = (string)parse_url($link, PHP_URL_PATH);
+		if (!str_starts_with($path, $folder) || preg_match(self::DOCUMENT_PATH, substr($path, strlen($folder)), $match) !== 1) {
+			return null;
+		}
+
+		return PaperlessApiService::documentIdOf($match[1]);
 	}
 
 	/**

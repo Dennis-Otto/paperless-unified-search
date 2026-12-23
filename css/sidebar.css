@@ -80,6 +80,18 @@ paperless-unified-search-document {
 	text-decoration: underline;
 }
 
+/* A line for each document that a custom field links, high enough for a finger. */
+.paperless-unified-search-document__documents {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.paperless-unified-search-document__document .paperless-unified-search-document__link {
+	display: inline-block;
+	padding: 3px 0;
+}
+
 .paperless-unified-search-document__tags {
 	display: flex;
 	flex-wrap: wrap;

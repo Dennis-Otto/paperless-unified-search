@@ -316,6 +316,26 @@
 			resetButton.disabled = root.dataset.tokenConfigured !== 'true' && urlInput.defaultValue === ''
 		}
 
+		// What each field held as the page last sent the settings, or disconnected. One that
+		// holds something else when the answer comes was changed by the administrator while the
+		// server worked, such as while it tested the connection, so the answer leaves it alone.
+		const sent = new Map()
+		const valueIn = (input) => (input.type === 'checkbox' ? input.checked : input.value)
+
+		function rememberFields() {
+			for (const input of form.querySelectorAll('input')) {
+				sent.set(input, valueIn(input))
+			}
+		}
+
+		function fill(input, value) {
+			if (valueIn(input) !== sent.get(input)) {
+				return
+			}
+			input[input.type === 'checkbox' ? 'checked' : 'value'] = value
+			sent.set(input, valueIn(input))
+		}
+
 		function setBusy(busy) {
 			form.setAttribute('aria-busy', busy ? 'true' : 'false')
 			saveButton.disabled = busy
@@ -347,10 +367,10 @@
 		// The settings as the server stored them, such as the URL in its normalized form,
 		// with the warnings that they call for.
 		function showConfig(config) {
-			urlInput.value = config.url || ''
-			urlInput.defaultValue = urlInput.value
-			allowLocalInput.checked = Boolean(config.allowLocal)
-			tokenInput.value = ''
+			fill(urlInput, config.url || '')
+			urlInput.defaultValue = config.url || ''
+			fill(allowLocalInput, Boolean(config.allowLocal))
+			fill(tokenInput, '')
 			root.dataset.tokenConfigured = config.tokenConfigured ? 'true' : 'false'
 			updateToken()
 			tokenUnreadable.textContent = config.tokenUnreadable
@@ -364,14 +384,14 @@
 		// whose test of the connection failed stores them alone, and the fields of the
 		// connection keep what the administrator typed, for the correction.
 		function showOptions(config) {
-			alwaysSearchInput.checked = Boolean(config.alwaysSearch)
-			personalAlwaysSearchInput.checked = Boolean(config.personalAlwaysSearch)
-			newDocumentAlertsInput.checked = Boolean(config.newDocumentAlerts)
-			archiveOwnerInput.value = config.archiveOwner || ''
-			documentTabInput.checked = Boolean(config.documentTab)
-			documentTabCompleteInput.checked = Boolean(config.documentTabComplete)
-			publicUrlInput.value = config.publicUrl || ''
-			linkGroupInput.value = config.linkGroup || ''
+			fill(alwaysSearchInput, Boolean(config.alwaysSearch))
+			fill(personalAlwaysSearchInput, Boolean(config.personalAlwaysSearch))
+			fill(newDocumentAlertsInput, Boolean(config.newDocumentAlerts))
+			fill(archiveOwnerInput, config.archiveOwner || '')
+			fill(documentTabInput, Boolean(config.documentTab))
+			fill(documentTabCompleteInput, Boolean(config.documentTabComplete))
+			fill(publicUrlInput, config.publicUrl || '')
+			fill(linkGroupInput, config.linkGroup || '')
 			archiveOwnerMissing.textContent = config.archiveOwnerMissing
 				? translate('The archive account {account} does not exist.', { account: config.archiveOwner || config.syncAccount })
 				: ''
@@ -398,6 +418,13 @@
 
 		function showStatus(message, kind) {
 			showStatusIn(status, message, kind)
+		}
+
+		// How a save went, also that it doesn't hold what the administrator changed meanwhile, so
+		// that nobody takes that for stored.
+		function showSaved(message, kind) {
+			const changed = [...sent].some(([input, value]) => valueIn(input) !== value)
+			showStatus(changed ? message + ' ' + translate('What you changed in the meantime is not saved yet.') : message, changed ? 'warning' : kind)
 		}
 
 		// An empty form starts with the Paperless of Paperless Sync, which the page names only
@@ -441,16 +468,17 @@
 			try {
 				await confirmPassword()
 				showStatus(translate('Testing the Paperless connection…'), 'pending')
+				rememberFields()
 				const answer = await request(root.dataset.saveUrl, 'POST', { ...settingsOfTheForm(), token: tokenInput.value })
 				// While a connection is stored, a failed test still saves the options that
 				// don't depend on Paperless, and the server says what failed.
 				if (typeof answer.connectionFailure?.message === 'string') {
 					showOptions(answer)
-					showStatus(answer.connectionFailure.message, 'warning')
+					showSaved(answer.connectionFailure.message, 'warning')
 					markField(answer.connectionFailure, false)
 				} else {
 					showConfig(answer)
-					showStatus(translate('Connection successful. Settings saved.'), 'success')
+					showSaved(translate('Connection successful. Settings saved.'), 'success')
 				}
 				refreshState()
 			} catch (error) {
@@ -470,6 +498,7 @@
 			try {
 				await confirmPassword()
 				showStatus(translate('Creating the search account in Paperless…'), 'pending')
+				rememberFields()
 				const answer = await request(root.dataset.accountUrl, 'POST', {
 					...settingsOfTheForm(),
 					superuserToken: superuserTokenInput.value,
@@ -481,8 +510,8 @@
 					throw new Error(translate('Nextcloud gave an unexpected answer. Reload the page and try again.'))
 				}
 				showConfig(answer)
-				superuserTokenInput.value = ''
-				showStatus(translate('Created the account {account} in Paperless and saved the settings with its token.', { account }), 'success')
+				fill(superuserTokenInput, '')
+				showSaved(translate('Created the account {account} in Paperless and saved the settings with its token.', { account }), 'success')
 				refreshState()
 			} catch (error) {
 				showStatus(messageOf(error), 'error')
@@ -511,6 +540,7 @@
 			try {
 				await confirmPassword()
 				showStatus(translate('Disconnecting Paperless…'), 'pending')
+				rememberFields()
 				showConfig(await request(root.dataset.resetUrl, 'DELETE'))
 				unmarkFields()
 				clearDiagnostics()

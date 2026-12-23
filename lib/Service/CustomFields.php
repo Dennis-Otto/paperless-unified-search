@@ -18,11 +18,18 @@ use OCP\IDateTimeFormatter;
  * the ID of the field and a raw value with the document, and what both mean with the
  * definition of the field, the same in Paperless-ngx 2 and 3.
  *
- * @psalm-type Field = array{name: string, kind: 'text'|'link'|'flag'|'number'|'money', value: string|int|float|bool, currency?: string}
+ * @psalm-type LinkedDocument = array{title: string, file: int}
+ * @psalm-type Field = array{name: string, kind: 'text'|'link'|'flag'|'number'|'money'|'documents', value: string|int|float|bool|non-empty-list<LinkedDocument>, currency?: string}
  */
 final class CustomFields {
 	/** The most characters of a text that the tab shows; a field of the type Long text has no end. */
 	private const LONGEST_TEXT = 2000;
+
+	/** The most documents that the tab looks up for the links of a document, all its fields together. */
+	private const MOST_LINKED = 100;
+
+	/** The type of a field that links other documents, by their IDs. */
+	private const DOCUMENT_LINK = 'documentlink';
 
 	/**
 	 * An amount of money as Paperless stores it: with the code of its currency in front, such
@@ -42,21 +49,42 @@ final class CustomFields {
 	}
 
 	/**
-	 * The custom fields of a document with their names and values, without those that
-	 * Paperless doesn't name, and without the links to other documents: which of those the
-	 * user may know, only their files tell.
+	 * The IDs of the other documents that the custom fields of a document link, each once.
 	 *
 	 * @param array<array-key, mixed> $document with its field custom_fields
 	 * @param array<int, array<array-key, mixed>> $definitions as Paperless sends them, by the ID of the field
+	 * @return list<int>
+	 */
+	public static function linkedIdsOf(array $document, array $definitions): array {
+		$linkedIds = [];
+		/** @psalm-suppress MixedAssignment linkedIdsIn() checks the value. */
+		foreach (self::valuesOf($document) as $id => $value) {
+			if (($definitions[$id]['data_type'] ?? null) === self::DOCUMENT_LINK) {
+				$linkedIds += self::linkedIdsIn($value);
+			}
+		}
+
+		return array_slice($linkedIds, 0, self::MOST_LINKED);
+	}
+
+	/**
+	 * The custom fields of a document with their names and values, without those that
+	 * Paperless doesn't name. Of the documents that a field links, it shows only those that
+	 * the user may see, which only their files tell (DocumentDetails), and says nothing about
+	 * the others: a field that links no other shows as little as an empty one.
+	 *
+	 * @param array<array-key, mixed> $document with its field custom_fields
+	 * @param array<int, array<array-key, mixed>> $definitions as Paperless sends them, by the ID of the field
+	 * @param array<int, LinkedDocument> $linked the linked documents that the user may see, by ID
 	 * @return list<Field>
 	 */
-	public static function of(array $document, array $definitions, IDateTimeFormatter $formatter): array {
+	public static function of(array $document, array $definitions, IDateTimeFormatter $formatter, array $linked = []): array {
 		$fields = [];
 		/** @psalm-suppress MixedAssignment Each value is checked by its type. */
 		foreach (self::valuesOf($document) as $id => $value) {
 			$definition = $definitions[$id] ?? [];
 			$name = PlainText::oneLine(self::textOf($definition['name'] ?? null));
-			$shown = $name === '' ? null : self::shown($value, $definition, $formatter);
+			$shown = $name === '' ? null : self::shown($value, $definition, $formatter, $linked);
 			if ($shown !== null) {
 				$fields[] = ['name' => $name] + $shown;
 			}
@@ -88,14 +116,26 @@ final class CustomFields {
 	}
 
 	/**
+	 * The IDs of the documents in the value of a field that links documents.
+	 *
+	 * @return array<int, int> the IDs, each by itself
+	 */
+	private static function linkedIdsIn(mixed $value): array {
+		$ids = array_filter(is_array($value) ? $value : [], is_int(...));
+
+		return array_combine($ids, $ids);
+	}
+
+	/**
 	 * A value as the tab shows it, by the type of its field, or null for one that it leaves
-	 * out: a link to other documents, a type that this version doesn't know, and a value
-	 * that isn't one of its type.
+	 * out: links to documents that the user may not see alone, a type that this version
+	 * doesn't know, and a value that isn't one of its type.
 	 *
 	 * @param array<array-key, mixed> $definition
-	 * @return ?array{kind: 'text'|'link'|'flag'|'number'|'money', value: string|int|float|bool, currency?: string}
+	 * @param array<int, LinkedDocument> $linked
+	 * @return ?array{kind: 'text'|'link'|'flag'|'number'|'money'|'documents', value: string|int|float|bool|non-empty-list<LinkedDocument>, currency?: string}
 	 */
-	private static function shown(mixed $value, array $definition, IDateTimeFormatter $formatter): ?array {
+	private static function shown(mixed $value, array $definition, IDateTimeFormatter $formatter, array $linked): ?array {
 		/** @psalm-suppress MixedAssignment The definition is checked before use. */
 		$extra = $definition['extra_data'] ?? null;
 		$extra = is_array($extra) ? $extra : [];
@@ -109,8 +149,27 @@ final class CustomFields {
 			'select' => self::text(self::optionOf($text, $extra)),
 			'url' => preg_match('/^https?:\/\//i', $text) === 1 ? ['kind' => 'link', 'value' => $text] : self::text($text),
 			'string', 'longtext' => self::text($text),
+			self::DOCUMENT_LINK => self::documents(self::linkedIdsIn($value), $linked),
 			default => null,
 		};
+	}
+
+	/**
+	 * Those of the linked documents that the user may see, in the order of the field.
+	 *
+	 * @param array<int, int> $ids
+	 * @param array<int, LinkedDocument> $linked
+	 * @return ?array{kind: 'documents', value: non-empty-list<LinkedDocument>}
+	 */
+	private static function documents(array $ids, array $linked): ?array {
+		$documents = [];
+		foreach ($ids as $id) {
+			if (isset($linked[$id])) {
+				$documents[] = $linked[$id];
+			}
+		}
+
+		return $documents === [] ? null : ['kind' => 'documents', 'value' => $documents];
 	}
 
 	/**

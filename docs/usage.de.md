@@ -83,6 +83,20 @@ Der Picker sucht über denselben Anbieter wie die Suche von Nextcloud, also list
   <figcaption>Der eingefügte Link zeigt die Datei</figcaption>
 </figure>
 
+### Links zu Dokumenten in Paperless
+
+Wer ein Konto in Paperless hat, gibt die Adresse eines Dokuments aus dem Browser weiter, etwa `https://paperless.example.com/documents/412/details`, die sonst niemand öffnen kann. Sobald dein Administrator [die Adresse von Paperless einträgt](configure.de.md#links-zu-dokumenten-in-paperless), zeigt die Vorschau so eines Links die Datei in Nextcloud. Talk zeigt sie von selbst, unter der Nachricht. In Text, und so auch in Notes, Collectives und den Beschreibungen von Deck, klickst du auf den Link, um seine Vorschau zu sehen, oder wählst dort im Menü **⋮** für einen Link in einer eigenen Zeile **Link-Vorschau anzeigen**, und die Vorschau bleibt im Text:
+
+<figure markdown="span">
+  ![Ein Link zu einem Dokument in Paperless in einer Notiz von Text und darunter seine Vorschau: die Stromrechnung mit ihrem Datum, ihrem Korrespondenten und ihrem Typ und der Adresse ihrer Datei in Nextcloud](images/link-preview.png#only-light)
+  ![Ein Link zu einem Dokument in Paperless in einer Notiz von Text und darunter seine Vorschau: die Stromrechnung mit ihrem Datum, ihrem Korrespondenten und ihrem Typ und der Adresse ihrer Datei in Nextcloud](images/link-preview-dark.png#only-dark)
+  <figcaption>Der Link führt nach Paperless, seine Vorschau zur Datei in Nextcloud</figcaption>
+</figure>
+
+- **Für alle, die die Datei öffnen können,** nach den Regeln der Suche: Die Vorschau hat den Titel, das Datum, den Korrespondenten und den Typ des Dokuments und öffnet seine Datei in Nextcloud. Ein Konto in Paperless braucht es dafür nicht.
+- **Für alle anderen ist der Link wie bisher,** auch auf einer öffentlichen Seite. Nichts sagt, dass Paperless ein Dokument mit dieser Nummer hat oder dass jemand anderes eine Vorschau sieht.
+- **Nachdem eine Datei geteilt oder ihre Freigabe zurückgenommen wurde,** antwortet Nextcloud entsprechend, sobald es das nächste Mal gefragt wird. Ein Browser, der den Link gerade gezeigt hat, zeigt ihn vielleicht noch bis zu einer Stunde wie zuvor, da er die Vorschau jedes Links behält.
+
 ### In der Seitenleiste von Dateien
 
 Öffne in Dateien die Details der Datei eines Dokuments, mit **Details** in ihrem Menü, und wähle den Tab **Paperless**: Er zeigt, was Paperless über das Dokument weiß, seinen Titel, sein Datum, seinen Korrespondenten und seinen Typ, wie ein Treffer der Suche. **Ähnliche Dokumente finden** führt zu [den Dokumenten, die ihm am ähnlichsten sind](#ähnliche-dokumente-finden).
@@ -93,7 +107,7 @@ Der Picker sucht über denselben Anbieter wie die Suche von Nextcloud, also list
   <figcaption>Die Stromrechnung in Dateien, und was Paperless über sie weiß</figcaption>
 </figure>
 
-- **Mehr, wenn dein Administrator es zulässt:** Der Tab kann auch jeden Tag des Dokuments in seiner Farbe, seine Archiv-Seriennummer und seine Zusatzfelder zeigen, etwa einen Betrag oder ein Fälligkeitsdatum, und einen Link, der das Dokument in Paperless öffnet, für alle, die dort ein Konto haben. [Der Tab in der Seitenleiste von Dateien](configure.de.md#der-tab-in-der-seitenleiste-von-dateien) sagt, wie.
+- **Mehr, wenn dein Administrator es zulässt:** Der Tab kann auch jeden Tag des Dokuments in seiner Farbe, seine Archiv-Seriennummer und seine Zusatzfelder zeigen, etwa einen Betrag, ein Fälligkeitsdatum oder Verweise auf andere Dokumente, von denen du die siehst, deren Dateien du öffnen kannst, und einen Link, der das Dokument in Paperless öffnet, für alle, die dort ein Konto haben. [Der Tab in der Seitenleiste von Dateien](configure.de.md#der-tab-in-der-seitenleiste-von-dateien) sagt, wie.
 - **Für die Dateien des Archivs:** Der Tab kommt mit jeder Datei, deren Name eine Nummer wie `[P412]` hat, aber nur eine Datei, die für die Suche zählt, zeigt ihr Dokument. Bei jeder anderen, etwa einer, der jemand nur so einen Namen gegeben hat, sagt der Tab, dass sie für kein Dokument steht, das du sehen kannst, ob Paperless eines mit dieser Nummer hat oder nicht.
 - **Paperless wird erst gefragt, wenn du den Tab öffnest.** Solange es nicht erreichbar ist, sagt der Tab das und bietet einen neuen Versuch an.
 
