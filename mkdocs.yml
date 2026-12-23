@@ -56,6 +56,7 @@ plugins:
           Home: Start
           Get started: Erste Schritte
           Install: Installieren
+          With Docker: Mit Docker
           Configure: Einrichten
           Use: Verwenden
           Search: Suchen
@@ -77,6 +78,7 @@ nav:
   - Home: index.md
   - Get started:
       - Install: install.md
+      - With Docker: docker.md
       - Configure: configure.md
   - Use:
       - Search: usage.md

@@ -33,7 +33,9 @@ Eine Nextcloud-App, die die OCR- und Volltextsuche von Paperless-ngx in die glob
 
 --8<-- "README.de.md:two-apps"
 
-Paperless Sync ist der Begleiter, keine Pflicht: [Jede Synchronisierung](configure.de.md#funktioniert-mit-jeder-synchronisierung), die die Dateien mit ihrer Kennung in das Archiv-Konto schreibt, funktioniert ebenso, auch die eigenen Dateinamen von Paperless-ngx. [Was sie braucht](install.de.md#was-sie-braucht) nennt die Versionen von Nextcloud und Paperless-ngx.
+Paperless Sync ist der Begleiter, keine Pflicht: [Jede Synchronisierung](configure.de.md#funktioniert-mit-jeder-synchronisierung), die die Dateien mit ihrer Kennung in das Archiv-Konto schreibt, funktioniert ebenso, auch die eigenen Dateinamen von Paperless-ngx.
+
+Nextcloud 33 bis 35 mit Paperless-ngx 2.16 oder neuer, 3.x eingeschlossen: [Was sie braucht](install.de.md#was-sie-braucht) sagt den Rest.
 
 ## Was sie kann
 
@@ -168,7 +170,7 @@ Jedes Bild folgt dem hellen oder dunklen Design dieser Website. Wähle eines, um
 
 --8<-- "README.de.md:quick-start"
 
-Um sie zuerst bei der Arbeit zu sehen, startet [die Demo](install.de.md#in-drei-minuten-ausprobieren) mit einem Befehl ein echtes Paperless-ngx und ein echtes Nextcloud mit der App in Docker auf deinem Rechner. [Installieren](install.de.md) und [Einrichten](configure.de.md) beschreiben jeden Schritt im Detail, die [Fehlerbehebung](troubleshooting.de.md) hilft, wenn keine Paperless-Dokumente erscheinen, und die [FAQ](faq.de.md) beantwortet die häufigen Fragen.
+Um sie zuerst bei der Arbeit zu sehen, startet [die Demo](install.de.md#in-drei-minuten-ausprobieren) mit einem Befehl ein echtes Paperless-ngx und ein echtes Nextcloud mit der App in Docker auf deinem Rechner. [Von nichts bis zur ersten Suche mit Docker](docker.de.md) richtet auch Nextcloud und Paperless ein, [Installieren](install.de.md) und [Einrichten](configure.de.md) beschreiben jeden Schritt im Detail, die [Fehlerbehebung](troubleshooting.de.md) hilft, wenn keine Paperless-Dokumente erscheinen, und die [FAQ](faq.de.md) beantwortet die häufigen Fragen.
 
 ## Mehr erfahren
 
