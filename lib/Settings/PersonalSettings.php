@@ -14,8 +14,10 @@ use OCA\PaperlessUnifiedSearch\Model\AlertChoice;
 use OCA\PaperlessUnifiedSearch\Model\DashboardSearch;
 use OCA\PaperlessUnifiedSearch\Service\AlwaysSearch;
 use OCA\PaperlessUnifiedSearch\Service\ConfigService;
+use OCA\PaperlessUnifiedSearch\Service\ConnectedServices;
 use OCA\PaperlessUnifiedSearch\Service\DashboardSearches;
 use OCA\PaperlessUnifiedSearch\Service\SavedSearches;
+use OCA\PaperlessUnifiedSearch\Service\SettingsMessages;
 use OCA\PaperlessUnifiedSearch\Service\UserTags;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IURLGenerator;
@@ -37,6 +39,8 @@ final class PersonalSettings implements ISettings {
 		private AlwaysSearch $alwaysSearch,
 		private SavedSearches $savedSearches,
 		private DashboardSearches $dashboardSearches,
+		private ConnectedServices $connectedServices,
+		private SettingsMessages $messages,
 		private IUserSession $userSession,
 		private IURLGenerator $urlGenerator,
 	) {
@@ -49,6 +53,9 @@ final class PersonalSettings implements ISettings {
 		$tags = $userId !== null ? $this->tagsOf($userId) : [];
 
 		return new TemplateResponse(AppConstants::APP_ID, 'personal', [
+			// What the user selects in the search of this Nextcloud to find Paperless documents.
+			'connectedServices' => $this->connectedServices->label(),
+			'syntaxHelp' => $this->messages->searchSyntaxHelp(),
 			'alwaysSearchAllowed' => $this->configService->isPersonalAlwaysSearchAllowed(),
 			'alwaysSearch' => $userId !== null && $this->alwaysSearch->isChosenBy($userId),
 			'trusted' => $this->configService->isAlwaysSearchEnabled(),

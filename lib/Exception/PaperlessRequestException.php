@@ -28,6 +28,12 @@ class PaperlessRequestException extends RuntimeException {
 	private const HANDSHAKE_ERRORS = [35, 58, 59];
 	private const UNKNOWN_HOST_ERROR = 6;
 	private const TIMEOUT_ERROR = 28;
+	/**
+	 * How cURL begins the message of a timeout while it still looked for the address of the
+	 * host, as for the mistyped name of a Docker service that the name server of the network
+	 * takes seconds to deny: Paperless had no part in it.
+	 */
+	private const NO_ADDRESS_IN_TIME = 'Resolving timed out';
 	/** How the DNS pinning of Nextcloud begins the message for a name that doesn't resolve. */
 	private const NO_DNS_RECORD = 'No DNS record found for ';
 	/**
@@ -154,7 +160,9 @@ class PaperlessRequestException extends RuntimeException {
 			}
 
 			if (preg_match('/\bcURL error (\d+)\b/', $cause->getMessage(), $match) === 1) {
-				return self::reasonOfCurlError((int)$match[1]);
+				return str_contains($cause->getMessage(), self::NO_ADDRESS_IN_TIME)
+					? RequestFailure::UnknownHost
+					: self::reasonOfCurlError((int)$match[1]);
 			}
 		}
 

@@ -15,17 +15,23 @@ use OCA\PaperlessUnifiedSearch\Model\DiagnosticsHistory;
 use OCA\PaperlessUnifiedSearch\Model\PublicConfig;
 use OCA\PaperlessUnifiedSearch\Model\SearchEvent;
 use OCA\PaperlessUnifiedSearch\Service\ConfigService;
+use OCA\PaperlessUnifiedSearch\Service\PaperlessApiService;
 use OCA\PaperlessUnifiedSearch\Service\SearchDiagnostics;
+use OCA\PaperlessUnifiedSearch\Service\SearchRest;
 use OCA\PaperlessUnifiedSearch\Service\SettingsMessages;
+use OCA\PaperlessUnifiedSearch\Service\SettingsState;
 use OCA\PaperlessUnifiedSearch\Service\TrustedMounts;
 use OCA\PaperlessUnifiedSearch\Settings\AdminSection;
 use OCA\PaperlessUnifiedSearch\Settings\AdminSettings;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Accounts;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\MemoryAppConfig;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\NextcloudVersion;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Shares;
+use OCP\App\IAppManager;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Constants;
+use OCP\Http\Client\IClientService;
 use OCP\IAppConfig;
 use OCP\ICacheFactory;
 use OCP\IConfig;
@@ -41,6 +47,7 @@ use RuntimeException;
 
 final class AdminSettingsTest extends TestCase {
 	use Accounts;
+	use NextcloudVersion;
 	use Shares;
 
 	public function testTheFormShowsThePublicConfigAndTheRoutesOfTheSettings(): void {
@@ -56,7 +63,7 @@ final class AdminSettingsTest extends TestCase {
 		$credentials->method('retrieve')->willReturn('TEST_VALUE');
 
 		$urlGenerator = $this->createMock(IURLGenerator::class);
-		$urlGenerator->expects(self::exactly(5))
+		$urlGenerator->expects(self::exactly(7))
 			->method('linkToRoute')
 			->willReturnCallback(static fn (string $routeName): string => match ($routeName) {
 				AppConstants::APP_ID . '.settings.save' => '/apps/paperless_unified_search/settings#save',
@@ -64,6 +71,8 @@ final class AdminSettingsTest extends TestCase {
 				AppConstants::APP_ID . '.settings.clearDiagnostics' => '/apps/paperless_unified_search/settings/diagnostics',
 				AppConstants::APP_ID . '.settings.trySearch' => '/apps/paperless_unified_search/settings/try',
 				AppConstants::APP_ID . '.settings.createAccount' => '/apps/paperless_unified_search/settings/account',
+				AppConstants::APP_ID . '.settings.state' => '/apps/paperless_unified_search/settings/state',
+				AppConstants::APP_ID . '.settings.users' => '/apps/paperless_unified_search/settings/users',
 			});
 
 		$form = $this->settings($config, $credentials, $urlGenerator)->getForm();
@@ -78,6 +87,11 @@ final class AdminSettingsTest extends TestCase {
 		self::assertSame('/apps/paperless_unified_search/settings/diagnostics', $params['clearDiagnosticsUrl']);
 		self::assertSame('/apps/paperless_unified_search/settings/try', $params['tryUrl']);
 		self::assertSame('/apps/paperless_unified_search/settings/account', $params['accountUrl']);
+		self::assertSame('/apps/paperless_unified_search/settings/state', $params['stateUrl']);
+		self::assertSame('/apps/paperless_unified_search/settings/users', $params['usersUrl']);
+		self::assertSame('core: More from connected services', $params['connectedServices']);
+		// The page asks Paperless itself, once it has loaded.
+		self::assertSame(['pending', 'warning', 'ok'], array_column($params['state'], 'level'));
 		// A form with a URL keeps it, whatever Paperless Sync names.
 		self::assertSame('', $params['syncUrl']);
 		self::assertFalse($params['syncAllowLocal']);
@@ -361,12 +375,20 @@ final class AdminSettingsTest extends TestCase {
 			return 'at ' . $timestamp;
 		});
 
+		$configService = new ConfigService($config, $credentials, $this->accounts('sync'), $this->createStub(LoggerInterface::class), $this->createStub(IConfig::class));
+		$diagnostics = new SearchDiagnostics($config, $this->createStub(ITimeFactory::class), $this->createStub(ICacheFactory::class));
+		$cacheFactory = $this->createStub(ICacheFactory::class);
+		$paperlessApi = new PaperlessApiService($configService, $this->createStub(IClientService::class), $diagnostics, $this->createStub(ITimeFactory::class), $this->createStub(IAppManager::class), new SearchRest($cacheFactory, $this->createStub(LoggerInterface::class)));
+		$stateTime = $this->createStub(IDateTimeFormatter::class);
+		$stateTime->method('formatDateTime')->willReturn('then');
+
 		return new AdminSettings(
-			new ConfigService($config, $credentials, $this->accounts('sync'), $this->createStub(LoggerInterface::class), $this->createStub(IConfig::class)),
+			$configService,
 			$urlGenerator,
-			new SearchDiagnostics($config, $this->createStub(ITimeFactory::class), $this->createStub(ICacheFactory::class)),
+			$diagnostics,
 			$formatter,
-			$this->archiveShares(),
+			new SettingsState($configService, $paperlessApi, $diagnostics, $this->archiveShares(), new SettingsMessages($l10n), $stateTime, $l10n),
+			$this->connectedServices(),
 			new SettingsMessages($l10n),
 			new TrustedMounts($config),
 		);

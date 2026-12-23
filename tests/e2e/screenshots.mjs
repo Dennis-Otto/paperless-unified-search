@@ -46,7 +46,6 @@ import {
 	PERSONAL,
 	PERSONAL_SCOPE,
 	SETTINGS,
-	SAVED_SEARCHES_STATUS,
 	SETTINGS_SCOPE,
 	STATUS,
 	chooseAlwaysSearch,
@@ -62,6 +61,7 @@ import {
 	searchConnectedServices,
 	searchField,
 	signIn,
+	stateAtAGlance,
 } from './ui.mjs'
 
 const { GIFEncoder, quantize } = gifenc
@@ -658,8 +658,8 @@ async function personalSettings(browser, session, theme) {
 	await page.locator(PERSONAL_SCOPE).waitFor()
 	await chooseAlwaysSearch(page, true)
 	await saveSearches(page, 'correspondent:"tax office"\ntag:unpaid')
-	// From the tags at the top of the section down to the message of the last save.
-	await growDownTo(page, page.locator(SAVED_SEARCHES_STATUS))
+	// From the tags at the top of the section down to the list on the dashboard.
+	await growDownTo(page, page.locator('#paperless-unified-search-personal-dashboard-save'))
 	// Away from the checkbox, which lights up under the pointer.
 	await page.mouse.move(0, 0)
 	await save(page, `13-personal-settings${suffix}.png`)
@@ -842,6 +842,11 @@ async function settings(browser, session, theme) {
 		input.defaultValue = 'http://paperless:8000'
 		input.value = input.defaultValue
 	})
+	// The state at the top names the address as well.
+	await stateAtAGlance(page)
+	await page.locator('#paperless-unified-search-state-connection-text').evaluate((text) => {
+		text.textContent = text.textContent.replace(/at http:\S+\. /, 'at http://paperless:8000. ')
+	})
 	await growDownTo(page, page.locator(STATUS), 16)
 	// The navigation of the settings, #app-navigation-vue in Nextcloud 35.0.3.
 	await page.locator(':is(#app-navigation, #app-navigation-vue) a[href$="/settings/admin/paperless_unified_search"]')
@@ -891,11 +896,10 @@ async function phoneSettings(browser, session) {
 	await page.locator(SETTINGS_SCOPE).waitFor()
 	await page.locator('.paperless-unified-search-diagnostics h3').evaluate((heading) => {
 		heading.scrollIntoView({ block: 'start' })
-		// Back up to the end of the text of the box above, so that the button of the
-		// navigation, which stays in the top left corner of a phone, covers nothing.
-		const note = document.querySelector('.paperless-unified-search-note')
-		const gap = heading.getBoundingClientRect().top - note.getBoundingClientRect().bottom
-			+ parseFloat(getComputedStyle(note).paddingBottom)
+		// Back until the last line of the part above ends below the header, so that the button
+		// of the navigation, which stays in the top left corner of a phone, covers nothing.
+		const above = document.querySelector('#paperless-unified-search-try-reasons')
+		const gap = document.querySelector('#header').getBoundingClientRect().bottom - above.getBoundingClientRect().bottom
 		let box = heading.parentElement
 		while (box !== document.scrollingElement && !['auto', 'scroll'].includes(getComputedStyle(box).overflowY)) {
 			box = box.parentElement

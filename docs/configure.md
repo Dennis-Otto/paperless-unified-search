@@ -145,11 +145,15 @@ The settings can create the Paperless account of steps 1 and 2 themselves: below
 3. In Nextcloud, open **Administration settings → Paperless Unified Search**.
 4. Enter the Paperless base URL and API token.
 5. When Nextcloud reaches Paperless at an address of your local network or by the name of its Docker service, such as `http://192.168.1.20:8000` or `http://paperless:8000`, select **Paperless runs in my local network** ([below](#paperless-in-your-local-network)).
-6. Under **Archive account**, enter the Nextcloud account that owns the synchronized files, or leave it blank to use the account that Paperless Sync writes the archive with. The settings store the ID as Nextcloud spells it, whatever its case, and warn when the account doesn't exist, and when Paperless Sync also gives each user copies of the documents that they may view, which the search doesn't show.
-7. Optionally enable **Always include Paperless in global search** to treat the configured Paperless server as trusted.
-8. Leave **Let users include Paperless in all their searches** on to let each user include Paperless in every search of their own, and list the documents of a search on their dashboard, in their personal settings, or turn it off.
-9. Choose with **Let users ask for notifications about new documents** whether each user can save searches for notifications about new documents in their personal settings. Until you choose, it is on only where Nextcloud has a memory cache.
+6. Under **Archive account**, enter the Nextcloud account that owns the synchronized files, by its ID: the field suggests the accounts as you type a part of their ID or name, or leave it blank to use the account that Paperless Sync writes the archive with. The settings store the ID as Nextcloud spells it, whatever its case, and warn when the account doesn't exist, and when Paperless Sync also gives each user copies of the documents that they may view, which the search doesn't show.
+7. Leave **Let users include Paperless in all their searches** on to let each user include Paperless in every search of their own, and list the documents of a search on their dashboard, in their personal settings, or turn it off.
+8. Choose with **Let users ask for notifications about new documents** whether each user can save searches for notifications about new documents in their personal settings. Until you choose, it is on only where Nextcloud has a memory cache.
+9. Optionally enable **Always include Paperless in global search** to treat the configured Paperless server as trusted.
 10. Select **Test connection and save**. Nextcloud asks for your password when you haven't confirmed it in the last 30 minutes, as for its own settings of this kind; so does **Disconnect**.
+
+When the test fails, the page marks the field to correct, with the message below it, and leads you there. At an address of the local network, **Allow it and test again** selects the switch of step 5 and tests once more.
+
+**At a glance.** The top of the page says how the search stands, each time you open it and after each change: whether Paperless answers now, which version it is and how many documents the account of the token may view; with whom the archive account shares its files, and whether a share hides documents; and whether searches work. Each line leads to the part of the page about it.
 
 **The stored token.** Leave the token blank to keep the stored one. It goes only to the Paperless server it was saved for: when the URL names another scheme, host or port, the settings ask for the token again; another path on the same server keeps it. When Nextcloud can no longer decrypt the stored token, as after a move or a restore with another `secret` in `config.php`, the settings ask for it again too, and until then the search shows no Paperless documents.
 
@@ -165,7 +169,7 @@ Paperless says this only to an account that may view its UI settings; for any ot
 **When documents are missing,** the end of the settings helps, also where the hoster keeps the log of Nextcloud from administrators:
 
 - **Search problems** counts the failed searches and lists the latest 20 problems, each with its time, its step, its error and what to do. The users see no error: a search that fails shows them no Paperless documents. [Troubleshooting](troubleshooting.md#search-problems) explains each line.
-- **Try a search** says why a user doesn't see a document. Enter a term and the user ID, and it lists the first 20 documents that Paperless ranks for the term, with their titles and tags alone, and for each whether it shows to that user, or why not, such as *Not shared with jamie*. To ask about one document alone, enter the marker of its file instead of a term, such as `[P412]`. [`occ paperless_unified_search:search --explain`](reference.md#explain-a-hidden-document) answers the same on the command line.
+- **Try a search** says why a user doesn't see a document. Enter a term and the user, by the ID that the field suggests for a name, and it lists the first 20 documents that Paperless ranks for the term, with their titles and tags alone, and for each whether it shows to that user, or why not, such as *Not shared with jamie*, with what to do about it below the list. To ask about one document alone, enter the marker of its file instead of a term, such as `[P412]`. [`occ paperless_unified_search:search --explain`](reference.md#explain-a-hidden-document) answers the same on the command line.
 
 After a request that gets no answer at all, the searches of the next 30 seconds show no Paperless documents without asking Paperless, so that one that is down doesn't slow down all of Nextcloud. A test of the connection that Paperless answers ends that at once.
 

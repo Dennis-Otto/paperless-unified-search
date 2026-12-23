@@ -6,7 +6,7 @@ declare(strict_types=1);
  * SPDX-FileCopyrightText: 2026 Dennis Otto
  * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * @var array{config: \OCA\PaperlessUnifiedSearch\Model\PublicConfig, tokenWarnings: list<string>, perUserArchives: string, perUserArchivesHelp: string, saveUrl: string, resetUrl: string, clearDiagnosticsUrl: string, tryUrl: string, accountUrl: string, syncUrl: string, syncAllowLocal: bool, history: ?array{since: string, failed: int, retried: int, lastFailure: string, recovery: string, events: list<array{time: string, kind: string, step: string, error: string, advice: string, durationMs: int}>}, shares: ?array{summary: string, warnings: list<string>}, trustedMounts: ?string, userTags: array<string, list<string>>} $_
+ * @var array{state: array{connection: array{level: string, text: string}, archive: array{level: string, text: string}, searches: ?array{level: string, text: string}}, stateUrl: string, usersUrl: string, connectedServices: string, config: \OCA\PaperlessUnifiedSearch\Model\PublicConfig, tokenWarnings: list<string>, perUserArchives: string, perUserArchivesHelp: string, saveUrl: string, resetUrl: string, clearDiagnosticsUrl: string, tryUrl: string, accountUrl: string, syncUrl: string, syncAllowLocal: bool, history: ?array{since: string, failed: int, retried: int, lastFailure: string, recovery: string, events: list<array{time: string, kind: string, step: string, error: string, advice: string, durationMs: int}>}, shares: ?array{summary: string, warnings: list<string>}, trustedMounts: ?string, userTags: array<string, list<string>>} $_
  */
 
 script('paperless_unified_search', 'settings');
@@ -22,6 +22,8 @@ $archiveAccount = $config->archiveOwner !== '' ? $config->archiveOwner : $config
 $perUserArchives = static function () use ($_, $l): void {
 	?><span><?php p($_['perUserArchives']); ?> <a href="<?php p($_['perUserArchivesHelp']); ?>" target="_blank" rel="noreferrer noopener"><?php p($l->t('What you can do')); ?><span aria-hidden="true"> ↗</span></a></span><?php
 };
+// The parts of the state at a glance, each with a link to where the page has more of it.
+$stateLinks = ['connection' => 'connection-heading', 'archive' => 'archive-heading', 'searches' => 'diagnostics-heading'];
 ?>
 
 <div
@@ -31,6 +33,8 @@ $perUserArchives = static function () use ($_, $l): void {
 	data-reset-url="<?php p($_['resetUrl']); ?>"
 	data-clear-diagnostics-url="<?php p($_['clearDiagnosticsUrl']); ?>"
 	data-try-url="<?php p($_['tryUrl']); ?>"
+	data-state-url="<?php p($_['stateUrl']); ?>"
+	data-users-url="<?php p($_['usersUrl']); ?>"
 	data-account-url="<?php p($_['accountUrl']); ?>"
 	data-sync-url="<?php p($_['syncUrl']); ?>"
 	data-sync-allow-local="<?php p($_['syncAllowLocal'] ? 'true' : 'false'); ?>"
@@ -41,210 +45,258 @@ $perUserArchives = static function () use ($_, $l): void {
 		<?php p($l->t('Use Paperless-ngx OCR and full-text search from Nextcloud. Results open the matching synchronized file in Nextcloud.')); ?>
 	</p>
 
+	<section aria-labelledby="paperless-unified-search-state-heading" class="paperless-unified-search-state">
+		<h3 id="paperless-unified-search-state-heading"><?php p($l->t('At a glance')); ?></h3>
+		<ul>
+			<?php foreach ($_['state'] as $name => $part) { ?>
+				<li id="paperless-unified-search-state-<?php p($name); ?>" class="paperless-unified-search-state__part paperless-unified-search-state__part--<?php p($part['level'] ?? 'pending'); ?>"<?php if ($part === null) {
+					print_unescaped(' hidden');
+				} ?>>
+					<a href="#paperless-unified-search-<?php p($stateLinks[$name]); ?>"><?php p(match ($name) {
+						'connection' => $l->t('Paperless'),
+						'archive' => $l->t('Archive'),
+						'searches' => $l->t('Searches'),
+					}); ?></a>
+					<span id="paperless-unified-search-state-<?php p($name); ?>-text" <?php if ($name === 'connection') {
+						print_unescaped('role="status"');
+					} ?>><?php p($part['text'] ?? ''); ?></span>
+				</li>
+			<?php } ?>
+		</ul>
+	</section>
+
 	<form id="paperless-unified-search-form">
-		<p>
-			<label for="paperless-unified-search-url"><?php p($l->t('Paperless URL')); ?></label>
-			<input
-				id="paperless-unified-search-url"
-				name="url"
-				type="url"
-				value="<?php p($config->url); ?>"
-				placeholder="https://paperless.example.com"
-				required>
-		</p>
-
-		<div class="paperless-unified-search-option">
-			<input
-				id="paperless-unified-search-allow-local"
-				name="allowLocal"
-				type="checkbox"
-				aria-describedby="paperless-unified-search-allow-local-hint"
-				<?php if ($config->allowLocal) {
-					print_unescaped('checked');
-				} ?>>
-			<label for="paperless-unified-search-allow-local">
-				<?php p($l->t('Paperless runs in my local network')); ?>
-			</label>
-			<p id="paperless-unified-search-allow-local-hint" class="settings-hint">
-				<?php p($l->t('Select this when Nextcloud reaches Paperless at an address of your local network or by the name of its Docker service, such as http://192.168.1.20:8000 or http://paperless:8000. Nextcloud refuses such addresses unless they are allowed. This allows only the Paperless URL above, without redirects, and every other app keeps Nextcloud\'s protection.')); ?>
-			</p>
-		</div>
-
-		<p>
-			<label for="paperless-unified-search-token"><?php p($l->t('Paperless API token')); ?></label>
-			<input
-				id="paperless-unified-search-token"
-				name="token"
-				type="password"
-				autocomplete="new-password"
-				aria-describedby="paperless-unified-search-token-unreadable paperless-unified-search-token-warnings paperless-unified-search-token-hint"
-				placeholder="<?php p($config->tokenConfigured ? $l->t('Configured — leave blank to keep it') : $l->t('Required')); ?>"
-				<?php if (!$config->tokenConfigured) {
-					print_unescaped('required');
-				} ?>>
-		</p>
-
-		<p id="paperless-unified-search-token-unreadable" class="paperless-unified-search-warning"><?php if ($config->tokenUnreadable) {
-			p($l->t('The stored API token can\'t be decrypted, for example because the secret in config.php changed. Enter it again.'));
-		} ?></p>
-
-		<p id="paperless-unified-search-token-warnings" class="paperless-unified-search-warning"><?php p(implode(' ', $_['tokenWarnings'])); ?></p>
-
-		<p id="paperless-unified-search-token-hint" class="settings-hint">
-			<?php p($l->t('Use a dedicated, read-only Paperless account. The token is encrypted by Nextcloud and is never returned to the browser. It is only sent to the server it was saved for, so another server needs it entered again.')); ?>
-		</p>
-
-		<?php /* With the token of a superuser, which serves these requests alone (decision 0012). */ ?>
-		<details id="paperless-unified-search-account" class="paperless-unified-search-account">
-			<summary><?php p($l->t('No token yet? Create the search account in Paperless')); ?></summary>
-			<p id="paperless-unified-search-account-hint" class="settings-hint">
-				<?php p($l->t('Creates the user %s in Paperless, which is neither Superuser nor Admin and may only view documents, correspondents, document types, tags, notes, users and its UI settings, and saves the settings with its token. The token of a superuser that you enter here only sets up the account: it is neither stored nor logged.', [\OCA\PaperlessUnifiedSearch\Service\SearchAccountSetup::USERNAME])); ?>
-			</p>
+		<section aria-labelledby="paperless-unified-search-connection-heading" class="paperless-unified-search-group">
+			<h3 id="paperless-unified-search-connection-heading" tabindex="-1"><?php p($l->t('Connection to Paperless')); ?></h3>
 			<p>
-				<label for="paperless-unified-search-superuser-token"><?php p($l->t('API token of a superuser of Paperless')); ?></label>
+				<label for="paperless-unified-search-url"><?php p($l->t('Paperless URL')); ?></label>
 				<input
-					id="paperless-unified-search-superuser-token"
-					type="password"
-					autocomplete="off"
-					aria-describedby="paperless-unified-search-account-hint">
+					id="paperless-unified-search-url"
+					name="url"
+					type="url"
+					value="<?php p($config->url); ?>"
+					placeholder="https://paperless.example.com"
+					aria-describedby="paperless-unified-search-url-error"
+					required>
 			</p>
+			<p id="paperless-unified-search-url-error" class="paperless-unified-search-warning paperless-unified-search-field-error"></p>
+
 			<div class="paperless-unified-search-option">
 				<input
-					id="paperless-unified-search-view-new"
+					id="paperless-unified-search-allow-local"
+					name="allowLocal"
 					type="checkbox"
-					aria-describedby="paperless-unified-search-view-new-hint"
-					checked>
-				<label for="paperless-unified-search-view-new">
-					<?php p($l->t('Let it view each new document')); ?>
+					aria-describedby="paperless-unified-search-allow-local-error paperless-unified-search-allow-local-hint"
+					<?php if ($config->allowLocal) {
+						print_unescaped('checked');
+					} ?>>
+				<label for="paperless-unified-search-allow-local">
+					<?php p($l->t('Paperless runs in my local network')); ?>
 				</label>
-				<p id="paperless-unified-search-view-new-hint" class="settings-hint">
-					<?php p($l->t('Adds the workflow “%s” to Paperless: when Paperless adds a document, it assigns the account the permission to view it.', [\OCA\PaperlessUnifiedSearch\Service\SearchAccountSetup::WORKFLOW])); ?>
+				<p id="paperless-unified-search-allow-local-hint" class="settings-hint">
+					<?php p($l->t('Select this when Nextcloud reaches Paperless at an address of your local network or by the name of its Docker service, such as http://192.168.1.20:8000 or http://paperless:8000. It allows this one address, without redirects; every other app keeps Nextcloud\'s protection.')); ?>
 				</p>
 			</div>
-			<div class="paperless-unified-search-option">
+			<p id="paperless-unified-search-allow-local-error" class="paperless-unified-search-warning paperless-unified-search-field-error"></p>
+
+			<p>
+				<label for="paperless-unified-search-token"><?php p($l->t('Paperless API token')); ?></label>
 				<input
-					id="paperless-unified-search-view-existing"
-					type="checkbox"
-					aria-describedby="paperless-unified-search-view-existing-hint"
-					checked>
-				<label for="paperless-unified-search-view-existing">
-					<?php p($l->t('Let it view what Paperless has')); ?>
-				</label>
-				<p id="paperless-unified-search-view-existing-hint" class="settings-hint">
-					<?php p($l->t('Adds the account to the permission to view of every document, correspondent, document type and tag that Paperless has. Everyone who may view or change them keeps it.')); ?>
+					id="paperless-unified-search-token"
+					name="token"
+					type="password"
+					autocomplete="new-password"
+					aria-describedby="paperless-unified-search-token-error paperless-unified-search-token-unreadable paperless-unified-search-token-warnings paperless-unified-search-token-hint"
+					placeholder="<?php p($config->tokenConfigured ? $l->t('Configured — leave blank to keep it') : $l->t('Required')); ?>"
+					<?php if (!$config->tokenConfigured) {
+						print_unescaped('required');
+					} ?>>
+			</p>
+
+			<p id="paperless-unified-search-token-error" class="paperless-unified-search-warning paperless-unified-search-field-error"></p>
+
+			<p id="paperless-unified-search-token-unreadable" class="paperless-unified-search-warning"><?php if ($config->tokenUnreadable) {
+				p($l->t('The stored API token can\'t be decrypted, for example because the secret in config.php changed. Enter it again.'));
+			} ?></p>
+
+			<p id="paperless-unified-search-token-warnings" class="paperless-unified-search-warning"><?php p(implode(' ', $_['tokenWarnings'])); ?></p>
+
+			<p id="paperless-unified-search-token-hint" class="settings-hint">
+				<?php p($l->t('Use a dedicated, read-only Paperless account. The token is encrypted by Nextcloud and is never returned to the browser. It is only sent to the server it was saved for, so another server needs it entered again.')); ?>
+			</p>
+
+			<?php /* With the token of a superuser, which serves these requests alone (decision 0012). */ ?>
+			<details id="paperless-unified-search-account" class="paperless-unified-search-account">
+				<summary><?php p($l->t('No token yet? Create the search account in Paperless')); ?></summary>
+				<p id="paperless-unified-search-account-hint" class="settings-hint">
+					<?php p($l->t('Creates the user %s in Paperless, which is neither Superuser nor Admin and may only view documents, correspondents, document types, tags, notes, users and its UI settings, and saves the settings with its token. The token of a superuser that you enter here only sets up the account: it is neither stored nor logged.', [\OCA\PaperlessUnifiedSearch\Service\SearchAccountSetup::USERNAME])); ?>
 				</p>
-			</div>
-			<div class="paperless-unified-search-actions">
-				<button id="paperless-unified-search-create-account" type="button">
-					<?php p($l->t('Create the search account and save')); ?>
-				</button>
-			</div>
-		</details>
+				<p>
+					<label for="paperless-unified-search-superuser-token"><?php p($l->t('API token of a superuser of Paperless')); ?></label>
+					<input
+						id="paperless-unified-search-superuser-token"
+						type="password"
+						autocomplete="off"
+						aria-describedby="paperless-unified-search-superuser-token-error paperless-unified-search-account-hint">
+				</p>
+				<p id="paperless-unified-search-superuser-token-error" class="paperless-unified-search-warning paperless-unified-search-field-error"></p>
+				<div class="paperless-unified-search-option">
+					<input
+						id="paperless-unified-search-view-new"
+						type="checkbox"
+						aria-describedby="paperless-unified-search-view-new-hint"
+						checked>
+					<label for="paperless-unified-search-view-new">
+						<?php p($l->t('Let it view each new document')); ?>
+					</label>
+					<p id="paperless-unified-search-view-new-hint" class="settings-hint">
+						<?php p($l->t('Adds the workflow “%s” to Paperless: when Paperless adds a document, it assigns the account the permission to view it.', [\OCA\PaperlessUnifiedSearch\Service\SearchAccountSetup::WORKFLOW])); ?>
+					</p>
+				</div>
+				<div class="paperless-unified-search-option">
+					<input
+						id="paperless-unified-search-view-existing"
+						type="checkbox"
+						aria-describedby="paperless-unified-search-view-existing-hint"
+						checked>
+					<label for="paperless-unified-search-view-existing">
+						<?php p($l->t('Let it view what Paperless has')); ?>
+					</label>
+					<p id="paperless-unified-search-view-existing-hint" class="settings-hint">
+						<?php p($l->t('Adds the account to the permission to view of every document, correspondent, document type and tag that Paperless has. Everyone who may view or change them keeps it.')); ?>
+					</p>
+				</div>
+				<div class="paperless-unified-search-actions">
+					<button id="paperless-unified-search-create-account" type="button">
+						<?php p($l->t('Create the search account and save')); ?>
+					</button>
+				</div>
+			</details>
+		</section>
 
-		<p>
-			<label for="paperless-unified-search-archive-owner"><?php p($l->t('Archive account')); ?></label>
-			<input
-				id="paperless-unified-search-archive-owner"
-				name="archiveOwner"
-				type="text"
-				autocomplete="off"
-				value="<?php p($config->archiveOwner); ?>"
-				aria-describedby="paperless-unified-search-archive-owner-missing paperless-unified-search-per-user-archives paperless-unified-search-archive-owner-hint"
-				placeholder="<?php p($config->syncAccount !== '' ? $l->t('Paperless Sync: %s — leave blank to use it', [$config->syncAccount]) : $l->t('User ID of the account that owns the synchronized files')); ?>">
-		</p>
+		<section aria-labelledby="paperless-unified-search-archive-heading" class="paperless-unified-search-group">
+			<h3 id="paperless-unified-search-archive-heading" tabindex="-1"><?php p($l->t('Archive in Nextcloud')); ?></h3>
+			<p>
+				<label for="paperless-unified-search-archive-owner"><?php p($l->t('Archive account')); ?></label>
+				<input
+					id="paperless-unified-search-archive-owner"
+					name="archiveOwner"
+					type="text"
+					list="paperless-unified-search-archive-owner-users"
+					autocomplete="off"
+					value="<?php p($config->archiveOwner); ?>"
+					aria-describedby="paperless-unified-search-archive-owner-error paperless-unified-search-archive-owner-missing paperless-unified-search-per-user-archives paperless-unified-search-archive-owner-hint"
+					placeholder="<?php p($config->syncAccount !== '' ? $l->t('Paperless Sync: %s — leave blank to use it', [$config->syncAccount]) : $l->t('User ID of the account that owns the synchronized files')); ?>">
+			</p>
+			<datalist id="paperless-unified-search-archive-owner-users"></datalist>
 
-		<p id="paperless-unified-search-archive-owner-missing" class="paperless-unified-search-warning"><?php if ($config->archiveOwnerMissing) {
-			p($l->t('The archive account %s does not exist.', [$archiveAccount]));
-		} ?></p>
+			<p id="paperless-unified-search-archive-owner-error" class="paperless-unified-search-warning paperless-unified-search-field-error"></p>
 
-		<p id="paperless-unified-search-per-user-archives" class="paperless-unified-search-warning"><?php if ($config->perUserArchives) {
-			$perUserArchives();
-		} ?></p>
-		<template id="paperless-unified-search-per-user-archives-text"><?php $perUserArchives(); ?></template>
+			<p id="paperless-unified-search-archive-owner-missing" class="paperless-unified-search-warning"><?php if ($config->archiveOwnerMissing) {
+				p($l->t('The archive account %s does not exist.', [$archiveAccount]));
+			} ?></p>
 
-		<p id="paperless-unified-search-archive-owner-hint" class="settings-hint">
-			<?php p($l->t('Only the files of this account stand for Paperless documents, and, when Paperless Sync puts the documents of each user into their own files, those of each document\'s owner: a user sees a document when its file is their own or one of these accounts shares it with them. Share the archive read-only. Without an archive account, the search shows no Paperless documents.')); ?>
-		</p>
+			<p id="paperless-unified-search-per-user-archives" class="paperless-unified-search-warning"><?php if ($config->perUserArchives) {
+				$perUserArchives();
+			} ?></p>
+			<template id="paperless-unified-search-per-user-archives-text"><?php $perUserArchives(); ?></template>
 
-		<?php if ($shares !== null) { ?>
-			<div id="paperless-unified-search-shares" class="paperless-unified-search-shares">
-				<p id="paperless-unified-search-shares-summary"><?php p($shares['summary']); ?></p>
-				<?php if ($shares['warnings'] !== []) { ?>
-					<ul id="paperless-unified-search-shares-warnings" class="paperless-unified-search-shares-warnings">
-						<?php foreach ($shares['warnings'] as $warning) { ?>
-							<li class="paperless-unified-search-warning"><?php p($warning); ?></li>
-						<?php } ?>
-					</ul>
-				<?php } ?>
-			</div>
-		<?php } ?>
+			<p id="paperless-unified-search-archive-owner-hint" class="settings-hint">
+				<?php p($l->t('The Nextcloud account that owns the files of the Paperless documents. Users find the documents whose files it shares with them: share them read-only. Without an archive account, the search shows no Paperless documents.')); ?>
+			</p>
 
-		<?php if ($_['trustedMounts'] !== null) { ?>
-			<p id="paperless-unified-search-trusted-mounts" class="paperless-unified-search-shares"><?php p($_['trustedMounts']); ?></p>
-		<?php } ?>
+			<details class="paperless-unified-search-more">
+				<summary><?php p($l->t('How a file stands for a document')); ?></summary>
+				<p class="settings-hint">
+					<?php p($l->t('A Paperless document is shown only when the user can open a file whose name contains its unique marker, for example [P123], and that belongs to the archive account or, when Paperless Sync puts the documents of each user into their own files, to the document\'s owner.')); ?>
+				</p>
+			</details>
 
-		<?php if ($_['userTags'] !== []) { ?>
-			<div id="paperless-unified-search-user-tags" class="paperless-unified-search-shares">
-				<p><?php p($l->t('Paperless Sync lets these users see only the documents with at least one of their tags of Paperless, and the search shows them no other. Change them in the setting "Tags that a user may see" of Paperless Sync.')); ?></p>
-				<ul class="paperless-unified-search-user-tags">
-					<?php foreach ($_['userTags'] as $user => $tags) { ?>
-						<li><strong><?php p((string)$user); ?></strong>: <?php p(implode(', ', $tags)); ?></li>
+			<div id="paperless-unified-search-shares" class="paperless-unified-search-shares"<?php if ($shares === null) {
+				print_unescaped(' hidden');
+			} ?>>
+				<p id="paperless-unified-search-shares-summary"><?php p($shares['summary'] ?? ''); ?></p>
+				<ul id="paperless-unified-search-shares-warnings" class="paperless-unified-search-shares-warnings">
+					<?php foreach ($shares['warnings'] ?? [] as $warning) { ?>
+						<li class="paperless-unified-search-warning"><?php p($warning); ?></li>
 					<?php } ?>
 				</ul>
 			</div>
-		<?php } ?>
 
-		<div class="paperless-unified-search-option">
-			<input
-				id="paperless-unified-search-always-search"
-				name="alwaysSearch"
-				type="checkbox"
-				aria-describedby="paperless-unified-search-always-search-hint"
-				<?php if ($config->alwaysSearch) {
-					print_unescaped('checked');
-				} ?>>
-			<label for="paperless-unified-search-always-search">
-				<?php p($l->t('Always include Paperless in global search')); ?>
-			</label>
-			<p id="paperless-unified-search-always-search-hint" class="settings-hint">
-				<?php p($l->t('Treat this Paperless server as a trusted service. When enabled, every global search term from every Nextcloud user is sent to Paperless automatically. The “Search connected services” switch no longer controls this provider. Reload Nextcloud after changing this setting.')); ?>
-			</p>
-		</div>
+			<?php if ($_['trustedMounts'] !== null) { ?>
+				<p id="paperless-unified-search-trusted-mounts" class="paperless-unified-search-shares"><?php p($_['trustedMounts']); ?></p>
+			<?php } ?>
 
-		<div class="paperless-unified-search-option">
-			<input
-				id="paperless-unified-search-users-always-search"
-				name="personalAlwaysSearch"
-				type="checkbox"
-				aria-describedby="paperless-unified-search-users-always-search-hint"
-				<?php if ($config->personalAlwaysSearch) {
-					print_unescaped('checked');
-				} ?>>
-			<label for="paperless-unified-search-users-always-search">
-				<?php p($l->t('Let users include Paperless in all their searches')); ?>
-			</label>
-			<p id="paperless-unified-search-users-always-search-hint" class="settings-hint">
-				<?php p($l->t('Each user can then choose in their personal settings, in the section Paperless, that every search of their own includes Paperless without the switch. Turned off, the personal settings don’t offer it and the search ignores what users chose.')); ?>
-				<?php p($l->t('The same goes for a search of their own whose documents their dashboard lists.')); ?>
-			</p>
-		</div>
+			<?php if ($_['userTags'] !== []) { ?>
+				<div id="paperless-unified-search-user-tags" class="paperless-unified-search-shares">
+					<p><?php p($l->t('Paperless Sync lets these users see only the documents with at least one of their tags of Paperless, and the search shows them no other. Change them in the setting "Tags that a user may see" of Paperless Sync.')); ?></p>
+					<ul class="paperless-unified-search-user-tags">
+						<?php foreach ($_['userTags'] as $user => $tags) { ?>
+							<li><strong><?php p((string)$user); ?></strong>: <?php p(implode(', ', $tags)); ?></li>
+						<?php } ?>
+					</ul>
+				</div>
+			<?php } ?>
+		</section>
 
-		<div class="paperless-unified-search-option">
-			<input
-				id="paperless-unified-search-new-document-alerts"
-				name="newDocumentAlerts"
-				type="checkbox"
-				aria-describedby="paperless-unified-search-new-document-alerts-hint"
-				<?php if ($config->newDocumentAlerts) {
-					print_unescaped('checked');
-				} ?>>
-			<label for="paperless-unified-search-new-document-alerts">
-				<?php p($l->t('Let users ask for notifications about new documents')); ?>
-			</label>
-			<p id="paperless-unified-search-new-document-alerts-hint" class="settings-hint">
-				<?php p($l->t('Each user can then save searches in their personal settings, in the section Paperless, and be notified about the new documents that they find and that the user can open. A background job asks Paperless for new documents every five minutes, and looks through the files of those users while documents wait for their files. Until you choose, this is on only where Nextcloud has a memory cache.')); ?>
+		<section aria-labelledby="paperless-unified-search-users-heading" class="paperless-unified-search-group">
+			<h3 id="paperless-unified-search-users-heading" tabindex="-1"><?php p($l->t('What users can do')); ?></h3>
+			<p class="settings-hint">
+				<?php p($l->t('By default, the search of Nextcloud asks Paperless only once a user selects “%s” in it, on every page anew: someone who doesn\'t know that finds no Paperless documents.', [$_['connectedServices']])); ?>
 			</p>
-		</div>
+
+			<div class="paperless-unified-search-option">
+				<input
+					id="paperless-unified-search-users-always-search"
+					name="personalAlwaysSearch"
+					type="checkbox"
+					aria-describedby="paperless-unified-search-users-always-search-hint"
+					<?php if ($config->personalAlwaysSearch) {
+						print_unescaped('checked');
+					} ?>>
+				<label for="paperless-unified-search-users-always-search">
+					<?php p($l->t('Let users include Paperless in all their searches')); ?>
+				</label>
+				<p id="paperless-unified-search-users-always-search-hint" class="settings-hint">
+					<?php p($l->t('Each user can then choose in their personal settings, in the section Paperless, that every search of their own includes Paperless by itself. Turned off, the personal settings don’t offer it and the search ignores what users chose.')); ?>
+					<?php p($l->t('The same goes for a search of their own whose documents their dashboard lists.')); ?>
+				</p>
+			</div>
+
+			<div class="paperless-unified-search-option">
+				<input
+					id="paperless-unified-search-new-document-alerts"
+					name="newDocumentAlerts"
+					type="checkbox"
+					aria-describedby="paperless-unified-search-new-document-alerts-hint"
+					<?php if ($config->newDocumentAlerts) {
+						print_unescaped('checked');
+					} ?>>
+				<label for="paperless-unified-search-new-document-alerts">
+					<?php p($l->t('Let users ask for notifications about new documents')); ?>
+				</label>
+				<p id="paperless-unified-search-new-document-alerts-hint" class="settings-hint">
+					<?php p($l->t('Each user can then save searches in their personal settings, in the section Paperless, and be notified about the new documents that they find and that the user can open. A background job asks Paperless for new documents every five minutes, and looks through the files of those users while documents wait for their files. Until you choose, this is on only where Nextcloud has a memory cache.')); ?>
+				</p>
+			</div>
+
+			<div class="paperless-unified-search-option">
+				<input
+					id="paperless-unified-search-always-search"
+					name="alwaysSearch"
+					type="checkbox"
+					aria-describedby="paperless-unified-search-always-search-hint"
+					<?php if ($config->alwaysSearch) {
+						print_unescaped('checked');
+					} ?>>
+				<label for="paperless-unified-search-always-search">
+					<?php p($l->t('Always include Paperless in global search')); ?>
+				</label>
+				<p id="paperless-unified-search-always-search-hint" class="settings-hint">
+					<?php p($l->t('Every search term of every user then goes to Paperless by itself, without “%s”, also when they look for a file or a contact. Turn it on for a Paperless server that you trust. Users reload Nextcloud once after a change.', [$_['connectedServices']])); ?>
+				</p>
+			</div>
+		</section>
 
 		<div class="paperless-unified-search-actions">
 			<button id="paperless-unified-search-save" type="submit" class="primary">
@@ -260,13 +312,59 @@ $perUserArchives = static function () use ($_, $l): void {
 
 	<p id="paperless-unified-search-status" class="paperless-unified-search-status" role="status" aria-live="polite"></p>
 
-	<div class="paperless-unified-search-note">
-		<strong><?php p($l->t('File matching')); ?></strong>
-		<p><?php p($l->t('A Paperless document is shown only when the user can open a file whose name contains its unique marker, for example [P123], and that belongs to the archive account or, when Paperless Sync puts the documents of each user into their own files, to the document\'s owner.')); ?></p>
-	</div>
+	<section aria-labelledby="paperless-unified-search-try-heading" class="paperless-unified-search-try">
+		<h3 id="paperless-unified-search-try-heading" tabindex="-1"><?php p($l->t('Try a search')); ?></h3>
+		<p id="paperless-unified-search-try-hint" class="settings-hint">
+			<?php p($l->t('See which Paperless documents a user finds for a term, and why the others don\'t show to them. The answer lists the first %s documents that Paperless ranks for the term, by their titles and tags, without their content. The audit log of Nextcloud records who tried a search as whom.', [(string)\OCA\PaperlessUnifiedSearch\Controller\SettingsController::TRY_LIMIT])); ?>
+			<?php p($l->t('To ask about one document alone, enter the marker in the name of its file, such as [P123].')); ?>
+		</p>
+		<form id="paperless-unified-search-try-form">
+			<p>
+				<label for="paperless-unified-search-try-term"><?php p($l->t('Search term')); ?></label>
+				<input
+					id="paperless-unified-search-try-term"
+					name="term"
+					type="search"
+					autocomplete="off"
+					aria-describedby="paperless-unified-search-try-hint"
+					required>
+			</p>
+			<p>
+				<label for="paperless-unified-search-try-user"><?php p($l->t('Search as the user')); ?></label>
+				<input
+					id="paperless-unified-search-try-user"
+					name="user"
+					type="text"
+					list="paperless-unified-search-try-user-users"
+					autocomplete="off"
+					placeholder="<?php p($l->t('User ID')); ?>"
+					required>
+			</p>
+			<datalist id="paperless-unified-search-try-user-users"></datalist>
+			<div class="paperless-unified-search-actions">
+				<button id="paperless-unified-search-try" type="submit">
+					<?php p($l->t('Try a search')); ?>
+				</button>
+			</div>
+		</form>
+		<p id="paperless-unified-search-try-status" class="paperless-unified-search-status" role="status" aria-live="polite"></p>
+		<div id="paperless-unified-search-try-result"></div>
+		<details id="paperless-unified-search-try-reasons" class="paperless-unified-search-more">
+			<summary><?php p($l->t('Why a document doesn\'t show')); ?></summary>
+			<ul class="paperless-unified-search-reasons">
+				<li data-verdict="writable"><?php p($l->t('Shared with write permission: the user may change the file of the archive account, or add files to its folder, so its name proves nothing. Share it read-only with the user.')); ?></li>
+				<li data-verdict="writable_mount"><?php p($l->t('Writable in a trusted folder: the file lies in a Team folder or an external storage that the administrator trusts with the archive, but the user may change it there, or add files to its folder, so its name proves nothing. Let the user only read the folder.')); ?></li>
+				<li data-verdict="not_shared"><?php p($l->t('Not shared: the archive account has the file of the document, but hasn\'t shared it with the user. Share the file, or a folder that holds it, read-only with the user.')); ?></li>
+				<li data-verdict="not_owned"><?php p($l->t('Not a file of the archive account: the user sees a file with the marker of the document, but only the files of the archive account stand for documents, and, when Paperless Sync puts the documents of each user into their own files, those of each document\'s owner.')); ?></li>
+				<li data-verdict="other_owner"><?php p($l->t('Owned in Paperless by another user: Paperless Sync puts the documents of each user into their own files, and the user sees a file with the marker of the document that belongs to someone else than its owner in Paperless. Only the files of its owner and of the archive account stand for it.')); ?></li>
+				<li data-verdict="no_file"><?php p($l->t('No file: no file of the archive account has the marker of the document, such as [P123], in its name. The synchronization hasn\'t written it yet, or names files without it.')); ?></li>
+				<li data-verdict="not_tagged"><?php p($l->t('Not among the tags that the user may see: Paperless Sync lets the user see only the documents with some tags of Paperless, and the document has none of them. Add one of them to the document in Paperless, or change the tags of the user in the setting "Tags that a user may see" of Paperless Sync.')); ?></li>
+			</ul>
+		</details>
+	</section>
 
-	<div class="paperless-unified-search-diagnostics">
-		<h3><?php p($l->t('Search problems')); ?></h3>
+	<section aria-labelledby="paperless-unified-search-diagnostics-heading" class="paperless-unified-search-diagnostics">
+		<h3 id="paperless-unified-search-diagnostics-heading" tabindex="-1"><?php p($l->t('Search problems')); ?></h3>
 		<div id="paperless-unified-search-diagnostics">
 			<?php if ($history === null) { ?>
 				<p><?php p($l->t('No problem recorded.')); ?></p>
@@ -348,54 +446,5 @@ $perUserArchives = static function () use ($_, $l): void {
 		<p class="settings-hint">
 			<?php p($l->t('A failed search shows the users no Paperless documents and no error. When a request to Paperless gets no answer, the app sends it a second time. The history keeps the latest %s problems without the API token and the search term; Disconnect and Clear history forget it.', [(string)\OCA\PaperlessUnifiedSearch\Model\DiagnosticsHistory::SIZE])); ?>
 		</p>
-	</div>
-
-	<div class="paperless-unified-search-try">
-		<h3><?php p($l->t('Try a search')); ?></h3>
-		<p id="paperless-unified-search-try-hint" class="settings-hint">
-			<?php p($l->t('See which Paperless documents a user finds for a term, and why the others don\'t show to them. The answer lists the first %s documents that Paperless ranks for the term, by their titles and tags, without their content. The audit log of Nextcloud records who tried a search as whom.', [(string)\OCA\PaperlessUnifiedSearch\Controller\SettingsController::TRY_LIMIT])); ?>
-			<?php p($l->t('To ask about one document alone, enter the marker in the name of its file, such as [P123].')); ?>
-		</p>
-		<form id="paperless-unified-search-try-form">
-			<p>
-				<label for="paperless-unified-search-try-term"><?php p($l->t('Search term')); ?></label>
-				<input
-					id="paperless-unified-search-try-term"
-					name="term"
-					type="search"
-					autocomplete="off"
-					aria-describedby="paperless-unified-search-try-hint"
-					required>
-			</p>
-			<p>
-				<label for="paperless-unified-search-try-user"><?php p($l->t('Search as the user')); ?></label>
-				<input
-					id="paperless-unified-search-try-user"
-					name="user"
-					type="text"
-					autocomplete="off"
-					placeholder="<?php p($l->t('User ID')); ?>"
-					required>
-			</p>
-			<div class="paperless-unified-search-actions">
-				<button id="paperless-unified-search-try" type="submit">
-					<?php p($l->t('Try a search')); ?>
-				</button>
-			</div>
-		</form>
-		<p id="paperless-unified-search-try-status" class="paperless-unified-search-status" role="status" aria-live="polite"></p>
-		<div id="paperless-unified-search-try-result"></div>
-		<div class="paperless-unified-search-note">
-			<strong><?php p($l->t('Why a document doesn\'t show')); ?></strong>
-			<ul class="paperless-unified-search-reasons">
-				<li><?php p($l->t('Shared with write permission: the user may change the file of the archive account, or add files to its folder, so its name proves nothing. Share it read-only with the user.')); ?></li>
-				<li><?php p($l->t('Writable in a trusted folder: the file lies in a Team folder or an external storage that the administrator trusts with the archive, but the user may change it there, or add files to its folder, so its name proves nothing. Let the user only read the folder.')); ?></li>
-				<li><?php p($l->t('Not shared: the archive account has the file of the document, but hasn\'t shared it with the user. Share the file, or a folder that holds it, read-only with the user.')); ?></li>
-				<li><?php p($l->t('Not a file of the archive account: the user sees a file with the marker of the document, but only the files of the archive account stand for documents, and, when Paperless Sync puts the documents of each user into their own files, those of each document\'s owner.')); ?></li>
-				<li><?php p($l->t('Owned in Paperless by another user: Paperless Sync puts the documents of each user into their own files, and the user sees a file with the marker of the document that belongs to someone else than its owner in Paperless. Only the files of its owner and of the archive account stand for it.')); ?></li>
-				<li><?php p($l->t('No file: no file of the archive account has the marker of the document, such as [P123], in its name. The synchronization hasn\'t written it yet, or names files without it.')); ?></li>
-				<li><?php p($l->t('Not among the tags that the user may see: Paperless Sync lets the user see only the documents with some tags of Paperless, and the document has none of them. Add one of them to the document in Paperless, or change the tags of the user in the setting "Tags that a user may see" of Paperless Sync.')); ?></li>
-			</ul>
-		</div>
-	</div>
+	</section>
 </div>

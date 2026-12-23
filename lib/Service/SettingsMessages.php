@@ -32,6 +32,10 @@ final class SettingsMessages {
 	private const PER_USER_ARCHIVES_HELP = 'https://dennis-otto.github.io/paperless-unified-search/troubleshooting.html#paperless-sync-gives-each-user-their-own-archive';
 	private const PER_USER_ARCHIVES_HELP_DE = 'https://dennis-otto.github.io/paperless-unified-search/de/troubleshooting.html#paperless-sync-gibt-jedem-benutzer-ein-eigenes-archiv';
 
+	/** What a user can search for in Paperless, on the English and on the German website. */
+	private const SEARCH_SYNTAX_HELP = 'https://dennis-otto.github.io/paperless-unified-search/usage.html#search-like-in-paperless';
+	private const SEARCH_SYNTAX_HELP_DE = 'https://dennis-otto.github.io/paperless-unified-search/de/usage.html#suchen-wie-in-paperless';
+
 	/** @psalm-suppress PossiblyUnusedMethod */
 	public function __construct(
 		private IL10N $l10n,
@@ -55,6 +59,13 @@ final class SettingsMessages {
 			SettingProblem::SearchAccountExists => $this->l10n->t('The user %s exists in Paperless already, and stays as it is. Save the settings with its API token, or delete the user in Paperless and try again.', [SearchAccountSetup::USERNAME]),
 			SettingProblem::SearchWorkflowExists => $this->l10n->t('The workflow “%s” exists in Paperless already, and stays as it is. Delete it in Paperless and try again, or turn off “Let it view each new document”.', [SearchAccountSetup::WORKFLOW]),
 		};
+	}
+
+	/**
+	 * What to do about a stored token that Nextcloud can no longer read.
+	 */
+	public function forUnreadableToken(): string {
+		return $this->l10n->t('The stored API token can\'t be decrypted, for example because the secret in config.php changed. Enter it again.');
 	}
 
 	/**
@@ -157,6 +168,18 @@ final class SettingsMessages {
 	 * of the website.
 	 */
 	public function perUserArchivesHelp(): string {
-		return str_starts_with($this->l10n->getLanguageCode(), 'de') ? self::PER_USER_ARCHIVES_HELP_DE : self::PER_USER_ARCHIVES_HELP;
+		return $this->readsGerman() ? self::PER_USER_ARCHIVES_HELP_DE : self::PER_USER_ARCHIVES_HELP;
+	}
+
+	/**
+	 * The page that explains what a search in Paperless can hold, for the searches that a user
+	 * saves, in the language of the website that fits the user.
+	 */
+	public function searchSyntaxHelp(): string {
+		return $this->readsGerman() ? self::SEARCH_SYNTAX_HELP_DE : self::SEARCH_SYNTAX_HELP;
+	}
+
+	private function readsGerman(): bool {
+		return str_starts_with($this->l10n->getLanguageCode(), 'de');
 	}
 }

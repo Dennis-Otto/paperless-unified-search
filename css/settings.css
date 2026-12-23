@@ -14,6 +14,89 @@
 	max-width: 720px;
 }
 
+/*
+ * The headings of the parts, below the one of the section: Nextcloud gives a heading of the
+ * third level no size of its own, so that it came out larger than the one above it.
+ */
+.paperless-unified-search-settings h3 {
+	font-size: 17px;
+	font-weight: 600;
+	line-height: 1.4;
+	margin: 0 0 12px;
+}
+
+/* A part of the page that a link of the state leads to keeps clear of the header. */
+.paperless-unified-search-settings h3[tabindex] {
+	scroll-margin-top: calc(var(--header-height, 50px) + 16px);
+}
+
+.paperless-unified-search-settings .paperless-unified-search-status + h3,
+.paperless-unified-search-settings p + h3,
+.paperless-unified-search-group,
+.paperless-unified-search-diagnostics,
+.paperless-unified-search-try {
+	margin-top: 32px;
+}
+
+/* The state at a glance: a box at the top with a line for each part, its icon in front. */
+.paperless-unified-search-state {
+	background: var(--color-background-hover, #f5f5f5);
+	border-radius: var(--border-radius-container, 12px);
+	margin-top: 16px;
+	padding: 16px;
+}
+
+.paperless-unified-search-settings .paperless-unified-search-state ul {
+	display: grid;
+	gap: 10px;
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.paperless-unified-search-state__part {
+	display: grid;
+	gap: 0 10px;
+	grid-template-columns: 20px minmax(5.5em, max-content) minmax(0, 1fr);
+}
+
+.paperless-unified-search-state__part[hidden] {
+	display: none;
+}
+
+.paperless-unified-search-state__part a {
+	font-weight: 600;
+}
+
+.paperless-unified-search-state__part a:hover,
+.paperless-unified-search-state__part a:focus-visible {
+	text-decoration: underline;
+}
+
+.paperless-unified-search-state__part--ok::before {
+	color: var(--color-success-text, #1b5e20);
+}
+
+.paperless-unified-search-state__part--warning::before {
+	color: var(--color-warning-text, #7a4d00);
+}
+
+.paperless-unified-search-state__part--error::before,
+.paperless-unified-search-state__part--error > span {
+	color: var(--color-error-text, #b00020);
+}
+
+/* A step that is still to be done: an empty ring. */
+.paperless-unified-search-state__part--todo::before {
+	border: 2px solid var(--color-text-maxcontrast, #6b6b6b);
+	border-radius: 50%;
+	box-sizing: border-box;
+	content: '';
+	height: 16px;
+	margin-top: 0.2em;
+	width: 16px;
+}
+
 .paperless-unified-search-settings label {
 	display: block;
 	font-weight: 600;
@@ -107,6 +190,29 @@
 	display: none;
 }
 
+/* What is wrong with a field, right below it, and the frame of the field in its colour. */
+.paperless-unified-search-settings .paperless-unified-search-field-error {
+	display: grid;
+	gap: 8px 6px;
+	grid-template-columns: 16px minmax(0, 1fr);
+	margin: -4px 0 12px;
+	max-width: 520px;
+}
+
+.paperless-unified-search-field-error button {
+	grid-column: 2;
+	justify-self: start;
+}
+
+.paperless-unified-search-settings input[aria-invalid='true'] {
+	border-color: var(--color-error-text, #b00020);
+}
+
+.paperless-unified-search-settings input[type='checkbox'][aria-invalid='true'] {
+	outline: 2px solid var(--color-error-text, #b00020);
+	outline-offset: 2px;
+}
+
 /* A link in a warning, such as to what to do about it, underlined as a link in a text. */
 .paperless-unified-search-settings .paperless-unified-search-warning a {
 	color: inherit;
@@ -175,6 +281,9 @@
 	color: var(--color-error-text, #b00020);
 }
 
+.paperless-unified-search-state__part--ok::before,
+.paperless-unified-search-state__part--warning::before,
+.paperless-unified-search-state__part--error::before,
 .paperless-unified-search-settings .paperless-unified-search-status--success::before,
 .paperless-unified-search-settings .paperless-unified-search-status--warning::before,
 .paperless-unified-search-settings .paperless-unified-search-status--error::before,
@@ -188,11 +297,13 @@
 	width: 16px;
 }
 
+.paperless-unified-search-state__part--ok::before,
 .paperless-unified-search-settings .paperless-unified-search-status--success::before {
 	mask-image: var(--paperless-unified-search-icon-success);
 }
 
 /* A ring that turns while the server works, and stands still for reduced motion. */
+.paperless-unified-search-state__part--pending::before,
 .paperless-unified-search-settings .paperless-unified-search-status--pending::before {
 	animation: paperless-unified-search-turn 0.9s linear infinite;
 	border: 2px solid currentColor;
@@ -213,20 +324,28 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+	.paperless-unified-search-state__part--pending::before,
 	.paperless-unified-search-settings .paperless-unified-search-status--pending::before {
 		animation: none;
 	}
 }
 
-.paperless-unified-search-note {
-	background: var(--color-background-dark, #f5f5f5);
-	border-radius: var(--border-radius-large, 10px);
-	margin-top: 20px;
-	padding: 16px;
+/* A link in a text or on a line of its own, underlined as a link in a text. */
+.paperless-unified-search-settings .paperless-unified-search-link {
+	text-decoration: underline;
 }
 
-.paperless-unified-search-note p {
-	margin: 4px 0 0;
+/* More about a part of the page, folded up below a line that looks like a link. */
+.paperless-unified-search-more {
+	margin-block: 8px 16px;
+}
+
+.paperless-unified-search-more summary {
+	color: var(--color-primary-element, #00679e);
+	cursor: pointer;
+	font-weight: 600;
+	min-height: 34px;
+	padding-block: 8px;
 }
 
 /* The reasons why a document doesn't show, which Nextcloud would list without bullets. */
@@ -243,19 +362,15 @@
 /* The history lays out its table by its own width, which is narrow on a phone. */
 .paperless-unified-search-diagnostics {
 	container: paperless-unified-search-history / inline-size;
-	margin-top: 20px;
 }
 
-.paperless-unified-search-diagnostics h3,
-.paperless-unified-search-try h3 {
-	font-weight: 600;
-	margin: 0 0 8px;
+.paperless-unified-search-settings .paperless-unified-search-diagnostics > .settings-hint {
+	margin-top: 12px;
 }
 
 /* Try a search lays out its result by its own width, as the history does. */
 .paperless-unified-search-try {
 	container: paperless-unified-search-try / inline-size;
-	margin-top: 28px;
 }
 
 .paperless-unified-search-summary {

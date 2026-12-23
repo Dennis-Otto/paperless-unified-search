@@ -80,7 +80,10 @@
 
 		const payload = await readJson(response)
 		if (!response.ok || payload === null) {
-			throw new Error(failureMessage(response, payload))
+			const error = new Error(failureMessage(response, payload))
+			// What failed, such as unknown_host, by which the page finds the field to correct.
+			error.code = payload?.code
+			throw error
 		}
 
 		return payload
@@ -143,6 +146,19 @@
 			.join(' ')
 	}
 
+	// The field that corrects a failure, by the code that the server names. Any other
+	// failure, such as a Paperless that is too slow or answers with an error, has none.
+	const FIELDS = {
+		url: ['invalid_url', 'unsupported_scheme', 'url_extras', 'host_not_ascii', 'unknown_host', 'unreachable', 'not_found', 'not_paperless', 'redirect', 'tls', 'tls_handshake', 'disallowed_host'],
+		'allow-local': ['local_address'],
+		token: ['unauthorized', 'token_required', 'token_for_other_server'],
+		'superuser-token': ['superuser_token_required', 'not_superuser'],
+		'archive-owner': ['unknown_archive_account'],
+	}
+
+	// How long the page waits after a key before it asks for the accounts with that name.
+	const SUGGEST_AFTER = 250
+
 	document.addEventListener('DOMContentLoaded', function() {
 		const root = document.getElementById('paperless-unified-search-settings')
 		if (!root) {
@@ -172,6 +188,120 @@
 		const viewNewInput = document.getElementById('paperless-unified-search-view-new')
 		const viewExistingInput = document.getElementById('paperless-unified-search-view-existing')
 		const accountButton = document.getElementById('paperless-unified-search-create-account')
+
+		const field = (name) => document.getElementById('paperless-unified-search-' + name)
+		const errorOf = (name) => document.getElementById('paperless-unified-search-' + name + '-error')
+
+		// Marks the field that corrects a failure, with the message below it, and moves there,
+		// unless the administrator has gone on to something else while the server worked. A
+		// token that Paperless refuses is the one of the superuser while that one was sent.
+		function markField(error, withSuperuser) {
+			const named = Object.keys(FIELDS).find((name) => FIELDS[name].includes(error.code))
+			const name = named === 'token' && withSuperuser ? 'superuser-token' : named
+			if (name === undefined) {
+				return
+			}
+			field(name).setAttribute('aria-invalid', 'true')
+			errorOf(name).textContent = error.message
+			if (name === 'allow-local' && !allowLocalInput.checked) {
+				// One click for what the message asks for, and the test once more.
+				const allow = document.createElement('button')
+				allow.type = 'button'
+				allow.textContent = translate('Allow it and test again')
+				allow.addEventListener('click', function() {
+					allowLocalInput.checked = true
+					return withSuperuser ? accountButton.click() : form.requestSubmit()
+				})
+				errorOf(name).append(allow)
+			}
+			if ([null, document.body, saveButton, accountButton].includes(document.activeElement)) {
+				field(name).focus()
+			}
+		}
+
+		function unmarkFields() {
+			for (const name of Object.keys(FIELDS)) {
+				field(name).setAttribute('aria-invalid', 'false')
+				errorOf(name).textContent = ''
+			}
+		}
+
+		// The state at a glance: the text of each part, in the colour and with the icon of its
+		// level, and below the archive account how it shares its files now.
+		function showState(state) {
+			for (const [name, part] of Object.entries(state)) {
+				const item = field('state-' + name)
+				// Before Paperless is connected, no search has anything to say.
+				item.hidden = part === null
+				if (part === null) {
+					continue
+				}
+				for (const level of ['ok', 'warning', 'error', 'todo', 'pending']) {
+					item.classList.toggle('paperless-unified-search-state__part--' + level, level === part.level)
+				}
+				field('state-' + name + '-text').textContent = part.text
+			}
+		}
+
+		function showShares(shares) {
+			field('shares').hidden = !shares
+			field('shares-summary').textContent = shares ? shares.summary : ''
+			field('shares-warnings').replaceChildren(...(shares ? shares.warnings : []).map(function(text) {
+				const warning = document.createElement('li')
+				warning.classList.add('paperless-unified-search-warning')
+				warning.textContent = text
+				return warning
+			}))
+		}
+
+		// Asks how the search stands now, which asks Paperless: once the page has loaded, as it
+		// loads as fast while Paperless is down, and after each change of the settings. Only the
+		// answer to the last question counts.
+		let questions = 0
+		async function refreshState() {
+			const question = ++questions
+			if (root.dataset.tokenConfigured === 'true') {
+				showState({ connection: { level: 'pending', text: translate('Asking Paperless whether it answers…') } })
+			}
+			let answer
+			try {
+				answer = await request(root.dataset.stateUrl, 'GET')
+			} catch (error) {
+				answer = { state: { connection: { level: 'warning', text: messageOf(error) } } }
+			}
+			if (question === questions) {
+				showState(answer.state)
+				if ('shares' in answer) {
+					showShares(answer.shares)
+				}
+			}
+		}
+
+		// Suggests the accounts whose ID or name holds what the administrator types, in the list
+		// of the field: a browser shows the name beside the ID that it fills in.
+		function suggestAccounts(input, list) {
+			let timer
+			input.addEventListener('input', function() {
+				window.clearTimeout(timer)
+				timer = window.setTimeout(async function() {
+					const search = input.value.trim()
+					let users = []
+					try {
+						users = search === '' ? [] : (await request(root.dataset.usersUrl + '?search=' + encodeURIComponent(search), 'GET')).users
+					} catch (error) {
+						// The field takes an ID without suggestions as well.
+					}
+					if (input.value.trim() === search) {
+						list.replaceChildren(...users.map(function(user) {
+							const option = document.createElement('option')
+							option.value = user.id
+							option.label = user.name
+							return option
+						}))
+					}
+				}, SUGGEST_AFTER)
+			})
+		}
 
 		// Disconnect has something to forget only while a token or a URL is stored: the
 		// default value of the URL field, not what the administrator typed.
@@ -269,6 +399,11 @@
 		urlInput.addEventListener('input', updateToken)
 		updateToken()
 		updateResetButton()
+		suggestAccounts(archiveOwnerInput, field('archive-owner-users'))
+		suggestAccounts(field('try-user'), field('try-user-users'))
+		if (root.dataset.tokenConfigured === 'true') {
+			refreshState()
+		}
 
 		// The settings of the form, which both buttons save.
 		function settingsOfTheForm() {
@@ -285,6 +420,7 @@
 		form.addEventListener('submit', async function(event) {
 			event.preventDefault()
 			setBusy(true)
+			unmarkFields()
 
 			try {
 				await confirmPassword()
@@ -295,12 +431,15 @@
 				if (typeof answer.connectionFailure?.message === 'string') {
 					showOptions(answer)
 					showStatus(answer.connectionFailure.message, 'warning')
+					markField(answer.connectionFailure, false)
 				} else {
 					showConfig(answer)
 					showStatus(translate('Connection successful. Settings saved.'), 'success')
 				}
+				refreshState()
 			} catch (error) {
 				showStatus(messageOf(error), 'error')
+				markField(error, false)
 			} finally {
 				setBusy(false)
 			}
@@ -311,6 +450,7 @@
 		// account. The field forgets the token of the superuser once it has served.
 		accountButton.addEventListener('click', async function() {
 			setBusy(true)
+			unmarkFields()
 			try {
 				await confirmPassword()
 				showStatus(translate('Creating the search account in Paperless…'), 'pending')
@@ -327,8 +467,10 @@
 				showConfig(answer)
 				superuserTokenInput.value = ''
 				showStatus(translate('Created the account {account} in Paperless and saved the settings with its token.', { account }), 'success')
+				refreshState()
 			} catch (error) {
 				showStatus(messageOf(error), 'error')
+				markField(error, true)
 			} finally {
 				setBusy(false)
 			}
@@ -354,8 +496,10 @@
 				await confirmPassword()
 				showStatus(translate('Disconnecting Paperless…'), 'pending')
 				showConfig(await request(root.dataset.resetUrl, 'DELETE'))
+				unmarkFields()
 				clearDiagnostics()
 				showStatus(translate('Paperless disconnected.'), 'success')
+				refreshState()
 			} catch (error) {
 				showStatus(messageOf(error), 'error')
 			} finally {
@@ -372,6 +516,7 @@
 					await request(root.dataset.clearDiagnosticsUrl, 'DELETE')
 					clearDiagnostics()
 					showStatus(translate('History cleared.'), 'success')
+					refreshState()
 				} catch (error) {
 					clearDiagnosticsButton.disabled = false
 					showStatus(messageOf(error), 'error')
@@ -390,6 +535,18 @@
 		const tryButton = document.getElementById('paperless-unified-search-try')
 		const tryStatus = document.getElementById('paperless-unified-search-try-status')
 		const tryResult = document.getElementById('paperless-unified-search-try-result')
+		const tryReasons = document.getElementById('paperless-unified-search-try-reasons')
+
+		// The reasons below the result: open and only those that it names, or folded up with
+		// all of them when it hides nothing.
+		function showReasons(verdicts) {
+			const reasons = [...tryReasons.querySelectorAll('[data-verdict]')]
+			const named = reasons.filter((reason) => verdicts.includes(reason.dataset.verdict))
+			for (const reason of reasons) {
+				reason.hidden = named.length > 0 && !named.includes(reason)
+			}
+			tryReasons.open = named.length > 0
+		}
 
 		// The verdict on a document, in the words of the reasons below the result.
 		function verdictOf(found, user) {
@@ -495,6 +652,7 @@
 					verdict: verdictOf(source, answer.user),
 				}), 'success')
 				tryResult.replaceChildren(...warningsOf(answer))
+				showReasons([source.verdict])
 				return
 			}
 
@@ -507,8 +665,9 @@
 					shown,
 					listed: documents.length,
 					count: answer.count,
-				}), 'success')
+				}), documents.length > 0 && shown === 0 ? 'warning' : 'success')
 			tryResult.replaceChildren(...warningsOf(answer), ...(documents.length > 0 ? [documentsTable(documents, answer.user)] : []))
+			showReasons(documents.map((found) => found.verdict))
 		}
 
 		tryForm.addEventListener('submit', async function(event) {

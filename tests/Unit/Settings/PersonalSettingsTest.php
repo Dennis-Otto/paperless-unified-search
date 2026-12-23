@@ -15,10 +15,12 @@ use OCA\PaperlessUnifiedSearch\Service\AlwaysSearch;
 use OCA\PaperlessUnifiedSearch\Service\ConfigService;
 use OCA\PaperlessUnifiedSearch\Service\DashboardSearches;
 use OCA\PaperlessUnifiedSearch\Service\SavedSearches;
+use OCA\PaperlessUnifiedSearch\Service\SettingsMessages;
 use OCA\PaperlessUnifiedSearch\Settings\PersonalSection;
 use OCA\PaperlessUnifiedSearch\Settings\PersonalSettings;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Accounts;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\AppSettings;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\NextcloudVersion;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\UserPreferences;
 use OCP\IConfig;
 use OCP\IL10N;
@@ -35,6 +37,7 @@ use ReflectionClass;
 final class PersonalSettingsTest extends TestCase {
 	use Accounts;
 	use AppSettings;
+	use NextcloudVersion;
 	use UserPreferences;
 
 	protected function setUp(): void {
@@ -77,6 +80,8 @@ final class PersonalSettingsTest extends TestCase {
 		self::assertSame(AppConstants::APP_ID, $form->getApp());
 		self::assertSame('personal', $form->getTemplateName());
 		self::assertSame([
+			'connectedServices' => 'core: More from connected services',
+			'syntaxHelp' => 'https://dennis-otto.github.io/paperless-unified-search/usage.html#search-like-in-paperless',
 			'alwaysSearchAllowed' => !$trusted,
 			'alwaysSearch' => $chosen,
 			'trusted' => $trusted,
@@ -215,6 +220,19 @@ final class PersonalSettingsTest extends TestCase {
 		self::assertSame($shown ? AppConstants::APP_ID : null, $this->settings($userId)->getSection());
 	}
 
+	/**
+	 * What a search can hold stands in the documentation, in the language that the user reads.
+	 */
+	public function testTheFormLinksHowToSearchAndNamesTheSwitchOfTheSearch(): void {
+		$params = $this->settings('dennis')->getForm()->getParams();
+		self::assertSame('https://dennis-otto.github.io/paperless-unified-search/usage.html#search-like-in-paperless', $params['syntaxHelp']);
+		self::assertSame('core: More from connected services', $params['connectedServices']);
+
+		foreach (['de', 'de_DE'] as $language) {
+			self::assertSame('https://dennis-otto.github.io/paperless-unified-search/de/usage.html#suchen-wie-in-paperless', $this->settings('dennis', language: $language)->getForm()->getParams()['syntaxHelp']);
+		}
+	}
+
 	public function testTheSettingComesFirstInTheSection(): void {
 		self::assertSame(50, $this->settings('dennis')->getPriority());
 	}
@@ -236,14 +254,19 @@ final class PersonalSettingsTest extends TestCase {
 		self::assertSame('/apps/paperless_unified_search/img/app-dark.svg', $section->getIcon());
 	}
 
-	private function settings(?string $userId, ?IURLGenerator $urlGenerator = null): PersonalSettings {
+	private function settings(?string $userId, ?IURLGenerator $urlGenerator = null, string $language = 'en'): PersonalSettings {
 		$configService = new ConfigService($this->appConfig(), $this->credentialsManager(), $this->accounts('archive'), $this->createStub(LoggerInterface::class), $this->createStub(IConfig::class));
+
+		$l10n = $this->createStub(IL10N::class);
+		$l10n->method('getLanguageCode')->willReturn($language);
 
 		return new PersonalSettings(
 			$configService,
 			new AlwaysSearch($configService, $this->userConfig()),
 			new SavedSearches($this->userConfig()),
 			new DashboardSearches($configService, $this->userConfig()),
+			$this->connectedServices(),
+			new SettingsMessages($l10n),
 			$this->session($userId),
 			$urlGenerator ?? $this->createStub(IURLGenerator::class),
 		);

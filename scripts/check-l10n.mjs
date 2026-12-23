@@ -15,7 +15,7 @@
 // does, and Traditional Chinese the words of Taiwan, as the catalogs of Nextcloud for
 // Taiwan have them. The texts come from the calls ->t('…') and ->n('…', '…') in lib/ and
 // templates/, and translate('…') in js/, which must therefore name their texts
-// literally.
+// literally. $core->t('…') names a text of Nextcloud, which its own catalogs translate.
 //
 //   node scripts/check-l10n.mjs              checks
 //   node scripts/check-l10n.mjs --write      writes each l10n/*.js anew from its .json
@@ -43,7 +43,7 @@ const sources = [
 		extension: '.php',
 		language: 'php',
 		calls: [
-			{ pattern: new RegExp(String.raw`->t\(\s*${literal}`, 'g'), plural: false },
+			{ pattern: new RegExp(String.raw`(?<!\$core)->t\(\s*${literal}`, 'g'), plural: false },
 			{ pattern: new RegExp(String.raw`->n\(\s*${literalPair}`, 'g'), plural: true },
 		],
 		nonLiteral: /->[tn]\((?!\s*['"])/g,

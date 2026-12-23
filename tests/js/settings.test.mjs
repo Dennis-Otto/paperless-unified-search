@@ -21,6 +21,8 @@ const SAVE_URL = '/apps/paperless_unified_search/settings'
 const CLEAR_URL = '/apps/paperless_unified_search/settings/diagnostics'
 const TRY_URL = '/apps/paperless_unified_search/settings/try'
 const ACCOUNT_URL = '/apps/paperless_unified_search/settings/account'
+const STATE_URL = '/apps/paperless_unified_search/settings/state'
+const USERS_URL = '/apps/paperless_unified_search/settings/users'
 const STORED = 'https://paperless.example.com'
 const SUCCESS = 'paperless-unified-search-status--success'
 const WARNING = 'paperless-unified-search-status--warning'
@@ -67,6 +69,8 @@ class Element {
 		this.disabled = false
 		this.required = false
 		this.placeholder = ''
+		this.hidden = false
+		this.open = false
 		Object.assign(this, properties)
 	}
 
@@ -94,6 +98,20 @@ class Element {
 		this.children.push(...children)
 	}
 
+	querySelectorAll(selector) {
+		assert.equal(selector, '[data-verdict]')
+		return this.children
+	}
+
+	focus() {
+		this.document.activeElement = this
+	}
+
+	// The submit button of the form, pressed by a script.
+	requestSubmit() {
+		return this.dispatch('submit')
+	}
+
 	// Runs the listeners of the event and waits for them, as the page would until the
 	// server has answered.
 	async dispatch(type, properties = {}) {
@@ -116,7 +134,10 @@ function page({ url = '', tokenConfigured = false, history = true, sync } = {}) 
 		'form', 'url', 'allow-local', 'token', 'token-unreadable', 'token-warnings', 'always-search', 'users-always-search', 'new-document-alerts', 'archive-owner',
 		'archive-owner-missing', 'per-user-archives', 'save', 'reset', 'status', 'diagnostics',
 		'superuser-token', 'view-new', 'view-existing', 'create-account',
-		'try-form', 'try-term', 'try-user', 'try', 'try-status', 'try-result',
+		'try-form', 'try-term', 'try-user', 'try', 'try-status', 'try-result', 'try-reasons',
+		'url-error', 'allow-local-error', 'token-error', 'superuser-token-error', 'archive-owner-error',
+		'state-connection', 'state-connection-text', 'state-archive', 'state-archive-text', 'state-searches', 'state-searches-text',
+		'shares', 'shares-summary', 'shares-warnings', 'archive-owner-users', 'try-user-users',
 	]
 	const elements = new Map(ids.map((id) => [`paperless-unified-search-${id}`, new Element(id)]))
 	const root = new Element('settings')
@@ -126,6 +147,8 @@ function page({ url = '', tokenConfigured = false, history = true, sync } = {}) 
 		clearDiagnosticsUrl: CLEAR_URL,
 		tryUrl: TRY_URL,
 		accountUrl: ACCOUNT_URL,
+		stateUrl: STATE_URL,
+		usersUrl: USERS_URL,
 		syncUrl: sync?.url ?? '',
 		syncAllowLocal: sync?.allowLocal ? 'true' : 'false',
 		tokenConfigured: tokenConfigured ? 'true' : 'false',
@@ -154,6 +177,8 @@ function page({ url = '', tokenConfigured = false, history = true, sync } = {}) 
 		elements.set('paperless-unified-search-clear-diagnostics', new Element('clear-diagnostics'))
 	}
 	elements.get('paperless-unified-search-diagnostics').children = ['table']
+	elements.get('paperless-unified-search-try-reasons').children = ['writable', 'writable_mount', 'not_shared', 'not_owned', 'other_owner', 'no_file', 'not_tagged']
+		.map((verdict) => new Element(verdict, { dataset: { verdict } }))
 	return elements
 }
 
@@ -187,11 +212,25 @@ const CONFIG = {
 }
 const EMPTY = { ...CONFIG, url: '', tokenConfigured: false, syncAccount: '' }
 
+// What the route of the state at a glance answers while all is well.
+const WELL = {
+	state: {
+		connection: { level: 'ok', text: 'Paperless-ngx 3.6.3 answers.' },
+		archive: { level: 'ok', text: 'Shared read-only: 1 user.' },
+		searches: { level: 'ok', text: 'No search has failed.' },
+	},
+	shares: { summary: 'Shared read-only: 1 user.', warnings: [] },
+}
+
 // Loads the script into a page of `elements`. `answers` are what fetch answers in turn,
-// a Response, or an error that it throws; `t` stands for the translation of Nextcloud,
+// a Response, or an error that it throws, but for the questions of the page of its own
+// accord: `states` are the answers to the one for the state at a glance, WELL by default,
+// and `users` those to the one for the accounts of a name; `t` stands for the translation of Nextcloud,
 // `confirm` for the answer of the browser's dialog, `password` for OC.PasswordConfirmation.
-function load(elements, { answers = [], t, confirm = true, password } = {}) {
+function load(elements, { answers = [], states = [], users = [], t, confirm = true, password } = {}) {
 	const requests = []
+	const questions = []
+	const timers = new Map()
 	const statuses = []
 	const tries = []
 	const listeners = []
@@ -202,7 +241,24 @@ function load(elements, { answers = [], t, confirm = true, password } = {}) {
 			window.confirmed = message
 			return confirm
 		},
+		setTimeout(callback, milliseconds) {
+			timers.set(timers.size + 1, { callback, milliseconds })
+			return timers.size
+		},
+		clearTimeout(timer) {
+			timers.delete(timer)
+		},
 		async fetch(target, options) {
+			const own = target === STATE_URL ? states : target.startsWith(USERS_URL) ? users : null
+			if (own !== null) {
+				questions.push(target)
+				assert.equal(options.method, 'GET')
+				const answer = await (own.shift() ?? json(WELL))
+				if (answer instanceof Error) {
+					throw answer
+				}
+				return answer
+			}
 			const status = elements.get('paperless-unified-search-status')
 			// What the page shows while it waits for the answer.
 			statuses.push({ text: status.textContent, kind: status.classList.toString() })
@@ -227,14 +283,24 @@ function load(elements, { answers = [], t, confirm = true, password } = {}) {
 		getElementById: (id) => elements.get(id) ?? null,
 		addEventListener: (type, listener) => listeners.push(listener),
 		createElement: (tag) => new Element(tag, { tagName: tag.toUpperCase() }),
+		body: new Element('body'),
+	}
+	document.activeElement = document.body
+	for (const element of elements.values()) {
+		element.document = document
 	}
 	script.runInContext(createContext({ window, document, URL }))
 	for (const listener of listeners) {
 		listener()
 	}
 	const get = (id) => elements.get(`paperless-unified-search-${id}`)
-	return { window, requests, statuses, tries, get }
+	// Runs the timers that are still set, as after a pause in typing.
+	const pause = () => Promise.all([...timers.values()].map(({ callback }) => callback()))
+	return { window, document, requests, questions, timers, pause, statuses, tries, get }
 }
+
+// Lets what the page asks of its own accord come back.
+const settled = () => new Promise((resolve) => setImmediate(resolve))
 
 function state(get) {
 	return {
@@ -1000,6 +1066,218 @@ test('an answer without the search account is unexpected, and shows nothing as s
 
 	assert.equal(get('status').textContent, 'Nextcloud gave an unexpected answer. Reload the page and try again.')
 	assert.equal(get('url').defaultValue, '')
+})
+
+// The state at a glance: each part with its level as a class and its text.
+function stateOf(get) {
+	return ['connection', 'archive', 'searches'].map((name) => `${get('state-' + name).hidden ? 'hidden' : get('state-' + name).classList.toString().replaceAll('paperless-unified-search-state__part--', '')}: ${get('state-' + name + '-text').textContent}`)
+}
+
+test('a page of a connected app asks how the search stands once it has loaded', async function() {
+	const { get, questions } = load(page({ url: STORED, tokenConfigured: true }), {
+		states: [json({ ...WELL, shares: { summary: 'Shared: 1 user.', warnings: ['/Paperless is shared with write permission.'] } })],
+	})
+	assert.equal(get('state-connection-text').textContent, 'Asking Paperless whether it answers…')
+	assert.equal(get('state-connection').classList.toString(), 'paperless-unified-search-state__part--pending')
+
+	await settled()
+
+	assert.deepEqual(questions, [STATE_URL])
+	assert.deepEqual(stateOf(get), ['ok: Paperless-ngx 3.6.3 answers.', 'ok: Shared read-only: 1 user.', 'ok: No search has failed.'])
+	assert.equal(get('shares').hidden, false)
+	assert.equal(get('shares-summary').textContent, 'Shared: 1 user.')
+	assert.deepEqual(get('shares-warnings').children.map((warning) => [warning.tagName, warning.classList.toString(), warning.textContent]), [['LI', 'paperless-unified-search-warning', '/Paperless is shared with write permission.']])
+})
+
+test('a page before the set-up asks nothing by itself', async function() {
+	const { questions } = load(page())
+	await settled()
+	assert.deepEqual(questions, [])
+})
+
+test('a state that Nextcloud does not tell says so, and leaves the other parts as they were', async function() {
+	const { get } = load(page({ url: STORED, tokenConfigured: true }), { states: [json({ message: 'no' }, 401)] })
+	get('state-archive-text').textContent = 'As the page loaded.'
+
+	await settled()
+
+	assert.deepEqual(stateOf(get), ['warning: Your session has expired. Reload the page and try again.', ': As the page loaded.', ': '])
+})
+
+test('the state follows each change of the settings, and only its last answer counts', async function() {
+	let release
+	const slow = new Promise((resolve) => {
+		release = resolve
+	})
+	const empty = { state: { connection: { level: 'todo', text: 'Not connected yet.' }, archive: { level: 'todo', text: 'No archive account yet.' }, searches: null }, shares: null }
+	const { get, questions } = load(page({ url: STORED, tokenConfigured: true }), { answers: [json(EMPTY), json([])], states: [slow, json(empty), json(WELL)] })
+
+	await get('reset').click()
+	await settled()
+	assert.deepEqual(stateOf(get), ['todo: Not connected yet.', 'todo: No archive account yet.', 'hidden: '])
+	assert.equal(get('shares').hidden, true)
+	assert.equal(get('shares-summary').textContent, '')
+
+	// The answer to the question before Disconnect comes last, and changes nothing.
+	release(json(WELL))
+	await settled()
+	assert.deepEqual(stateOf(get), ['todo: Not connected yet.', 'todo: No archive account yet.', 'hidden: '])
+
+	await get('clear-diagnostics').click()
+	await settled()
+	assert.deepEqual(stateOf(get), ['ok: Paperless-ngx 3.6.3 answers.', 'ok: Shared read-only: 1 user.', 'ok: No search has failed.'])
+	assert.equal(questions.length, 3)
+})
+
+// What the page marks: the fields with aria-invalid, each with the message below it.
+function marked(get) {
+	return Object.fromEntries(['url', 'allow-local', 'token', 'superuser-token', 'archive-owner']
+		.filter((name) => get(name).getAttribute('aria-invalid') === 'true')
+		.map((name) => [name, get(name + '-error').textContent]))
+}
+
+for (const [code, name] of [
+	['unknown_host', 'url'],
+	['tls', 'url'],
+	['unauthorized', 'token'],
+	['unknown_archive_account', 'archive-owner'],
+	['timeout', undefined],
+]) {
+	test(`a refusal for ${code} marks ${name ?? 'no field'} and leads there`, async function() {
+		const { get, document } = load(page(), { answers: [json({ message: 'What is wrong.', code }, 400), json(CONFIG)] })
+		document.activeElement = get('save')
+
+		await get('form').dispatch('submit')
+
+		assert.deepEqual(marked(get), name === undefined ? {} : { [name]: 'What is wrong.' })
+		assert.equal(document.activeElement, get(name ?? 'save'))
+
+		// The next test begins without the marks.
+		await get('form').dispatch('submit')
+		assert.deepEqual(marked(get), {})
+		assert.equal(get('url-error').textContent, '')
+	})
+}
+
+test('the marked field stays where it is when the administrator has gone on', async function() {
+	const { get, document } = load(page(), { answers: [json({ message: 'Wrong.', code: 'unauthorized' }, 400)] })
+	document.activeElement = get('try-term')
+
+	await get('form').dispatch('submit')
+
+	assert.deepEqual(marked(get), { token: 'Wrong.' })
+	assert.equal(document.activeElement, get('try-term'))
+})
+
+test('a save that keeps the stored connection marks the field as well', async function() {
+	const { get } = load(page({ url: STORED, tokenConfigured: true }), { answers: [json({ ...CONFIG, connectionFailure: { message: 'No such host.', code: 'unknown_host' } })] })
+
+	await get('form').dispatch('submit')
+
+	assert.deepEqual(marked(get), { url: 'No such host.' })
+})
+
+test('one click allows the local network and tests again', async function() {
+	const refusal = () => json({ message: 'Select “Paperless runs in my local network”.', code: 'local_address' }, 400)
+	const { get, requests } = load(page(), { answers: [refusal(), json(CONFIG), refusal(), json({ message: 'Wrong.', code: 'unauthorized' }, 400), refusal()] })
+
+	await get('form').dispatch('submit')
+	const [allow] = get('allow-local-error').children
+	assert.deepEqual([allow.tagName, allow.type, allow.textContent], ['BUTTON', 'button', 'Allow it and test again'])
+	await allow.click()
+	assert.deepEqual(requests.map((request) => [request.url, request.body.allowLocal]), [[SAVE_URL, false], [SAVE_URL, true]])
+	assert.equal(get('status').textContent, 'Connection successful. Settings saved.')
+
+	// The same while the search account is created, whose token the refusal then means.
+	get('allow-local').checked = false
+	get('allow-local-error').children = []
+	await get('create-account').click()
+	await get('allow-local-error').children[0].click()
+	assert.deepEqual(requests.slice(2).map((request) => [request.url, request.body.allowLocal]), [[ACCOUNT_URL, false], [ACCOUNT_URL, true]])
+	assert.deepEqual(marked(get), { 'superuser-token': 'Wrong.' })
+
+	// With the switch on already, there is nothing to allow.
+	get('allow-local-error').children = []
+	await get('form').dispatch('submit')
+	assert.deepEqual(get('allow-local-error').children, [])
+})
+
+// The codes of the fields are those that the server names (lib/Exception).
+test('every code that marks a field is one of the server', function() {
+	const known = ['RequestFailure', 'SettingProblem'].flatMap((name) => [...readFileSync(new URL(`../../lib/Exception/${name}.php`, import.meta.url), 'utf8').matchAll(/case \w+ = '(\w+)';/g)].map(([, code]) => code))
+	const fields = readFileSync(url, 'utf8').match(/const FIELDS = \{([^}]*)\}/)[1]
+	const codes = [...fields.matchAll(/'([a-z_]+)'(?=[,\]])/g)].map(([, code]) => code)
+	assert.ok(codes.length > 15)
+	assert.deepEqual(codes.filter((code) => !known.includes(code)), [])
+})
+
+test('the fields of an account suggest those with the name', async function() {
+	const { get, questions, timers, pause } = load(page(), { users: [json({ users: [{ id: 'paperless', name: 'Paperless archive' }, { id: 'pia', name: 'pia' }] })] })
+	get('archive-owner').value = ' p a&b '
+	get('archive-owner').listeners.get('input')[0]()
+	get('archive-owner').listeners.get('input')[0]()
+	// Only the last key of a word asks, after a pause.
+	assert.deepEqual([...timers.values()].map(({ milliseconds }) => milliseconds), [250])
+
+	await pause()
+
+	assert.deepEqual(questions, [`${USERS_URL}?search=p%20a%26b`])
+	assert.deepEqual(get('archive-owner-users').children.map((option) => [option.tagName, option.value, option.label]), [['OPTION', 'paperless', 'Paperless archive'], ['OPTION', 'pia', 'pia']])
+})
+
+test('an empty field suggests nobody, and neither does a Nextcloud that fails', async function() {
+	const { get, questions, pause } = load(page(), { users: [new TypeError('Failed to fetch')] })
+	get('try-user-users').children = ['someone']
+	get('try-user').value = ' '
+	get('try-user').listeners.get('input')[0]()
+	await pause()
+	assert.deepEqual(questions, [])
+	assert.deepEqual(get('try-user-users').children, [])
+
+	get('try-user-users').children = ['someone']
+	get('try-user').value = 'jamie'
+	get('try-user').listeners.get('input')[0]()
+	await pause()
+	assert.equal(questions.length, 1)
+	assert.deepEqual(get('try-user-users').children, [])
+})
+
+test('suggestions for what the administrator typed before are dropped', async function() {
+	let release
+	const answer = new Promise((resolve) => {
+		release = resolve
+	})
+	const { get, pause } = load(page(), { users: [answer] })
+	get('try-user').value = 'ja'
+	get('try-user').listeners.get('input')[0]()
+	const asked = pause()
+	get('try-user').value = 'jamie'
+	release(json({ users: [{ id: 'jan', name: 'Jan' }] }))
+	await asked
+
+	assert.deepEqual(get('try-user-users').children, [])
+})
+
+test('the reasons below Try a search open with those that its result names', async function() {
+	const { get } = load(page(), { answers: [json({ ...TRIED, documents: TRIED.documents.slice(0, 3) }), json({ ...TRIED, documents: TRIED.documents.slice(0, 1) }), json({ ...TRIED, documents: [], hiddenSource: { id: 389, verdict: 'not_shared' } }), json({ ...TRIED, documents: TRIED.documents.slice(2, 3) })] })
+	const shownReasons = () => get('try-reasons').children.filter((reason) => !reason.hidden).map((reason) => reason.dataset.verdict)
+
+	await get('try-form').dispatch('submit')
+	assert.equal(get('try-reasons').open, true)
+	assert.deepEqual(shownReasons(), ['writable', 'not_shared'])
+
+	// Nothing is hidden: the reasons fold up, all of them, for whoever opens them.
+	await get('try-form').dispatch('submit')
+	assert.equal(get('try-reasons').open, false)
+	assert.equal(shownReasons().length, 7)
+
+	await get('try-form').dispatch('submit')
+	assert.deepEqual([get('try-reasons').open, shownReasons()], [true, ['not_shared']])
+
+	// A search that shows the user nothing is no success.
+	await get('try-form').dispatch('submit')
+	assert.equal(get('try-status').textContent, 'Shown to jamie: 0 of the first 1. Found by Paperless: 12.')
+	assert.equal(get('try-status').classList.toString(), WARNING)
 })
 
 test('creating the search account stops when the password is not confirmed', async function() {

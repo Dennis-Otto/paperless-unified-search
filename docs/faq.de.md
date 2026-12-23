@@ -52,7 +52,7 @@ Weil dort jeder, der das Dokument findet, es öffnen kann: Die Freigaben von Nex
 
 ## Warum schaltet sich der Schalter Verbundene Dienste durchsuchen von selbst aus?
 
-Nextcloud schaltet ihn bei jedem Neuladen der Seite aus, damit ein Suchbegriff nie ohne die Wahl des Benutzers an einen anderen Server geht. Um deine Paperless-Dokumente ohne ihn in jeder Suche zu finden, wähle unter **Persönliche Einstellungen → Paperless** **Meine Paperless-Dokumente immer durchsuchen**. [Warum der Schalter nach dem Neuladen aus ist](usage.de.md#warum-der-schalter-nach-dem-neuladen-aus-ist) hat die Details und sagt, wie ein Administrator Paperless stattdessen in jede Suche jedes Benutzers einbezieht.
+Nextcloud schaltet ihn bei jedem Neuladen der Seite aus, damit ein Suchbegriff nie ohne die Wahl des Benutzers an einen anderen Server geht. Um deine Paperless-Dokumente ohne ihn in jeder Suche zu finden, wähle unter **Persönliche Einstellungen → Paperless** **Meine Paperless-Dokumente immer durchsuchen**; dorthin führt auch das Zahnrad in der Suche von Nextcloud 35. [Warum der Schalter nach dem Neuladen aus ist](usage.de.md#warum-der-schalter-nach-dem-neuladen-aus-ist) hat die Details und sagt, wie ein Administrator Paperless stattdessen in jede Suche jedes Benutzers einbezieht.
 
 ## Kann ich neue Dokumente sehen, ohne zu suchen?
 

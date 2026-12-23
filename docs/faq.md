@@ -52,7 +52,7 @@ Because there, everyone who finds the document can open it: Nextcloud's shares d
 
 ## Why does the switch Search connected services turn itself off?
 
-Nextcloud turns it off at every reload of the page, so that a search term never goes to another server without the choice of the user. To find your Paperless documents in every search without it, select **Always search my Paperless documents** under **Personal settings → Paperless**. [Why the switch is off after a reload](usage.md#why-the-switch-is-off-after-a-reload) has the details, and how an administrator can include Paperless in every search of every user instead.
+Nextcloud turns it off at every reload of the page, so that a search term never goes to another server without the choice of the user. To find your Paperless documents in every search without it, select **Always search my Paperless documents** under **Personal settings → Paperless**, to which the gear in the search of Nextcloud 35 leads as well. [Why the switch is off after a reload](usage.md#why-the-switch-is-off-after-a-reload) has the details, and how an administrator can include Paperless in every search of every user instead.
 
 ## Can I see new documents without searching?
 

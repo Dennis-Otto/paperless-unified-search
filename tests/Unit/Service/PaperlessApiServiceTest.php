@@ -410,6 +410,8 @@ final class PaperlessApiServiceTest extends TestCase {
 			'an error of cURL inside another error' => [new RuntimeException('The request failed.', 0, new RuntimeException('cURL error 60: SSL certificate problem')), RequestFailure::Certificate],
 			'plain HTTP at the port of HTTPS' => [new RuntimeException('cURL error 35: OpenSSL/3.0.13: error:0A00010B:SSL routines::wrong version number'), RequestFailure::Handshake],
 			'a host that does not resolve' => [new RuntimeException('cURL error 6: Could not resolve host: paperless.invalid'), RequestFailure::UnknownHost],
+			// The name server took too long to deny a mistyped name, not Paperless to answer.
+			'no address in time' => [new RuntimeException('cURL error 28: Resolving timed out after 3000 milliseconds'), RequestFailure::UnknownHost],
 			'no answer in time' => [new RuntimeException('cURL error 28: Operation timed out after 10001 milliseconds with 0 bytes received'), RequestFailure::Timeout],
 			'a refused connection' => [new RuntimeException('cURL error 7: Failed to connect to paperless.example.com port 443'), RequestFailure::Unreachable],
 			'an error without a code of cURL' => [new RuntimeException('Network is down'), RequestFailure::Unreachable],

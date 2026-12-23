@@ -11,10 +11,11 @@ namespace OCA\PaperlessUnifiedSearch\Settings;
 
 use OCA\PaperlessUnifiedSearch\AppInfo\AppConstants;
 use OCA\PaperlessUnifiedSearch\Model\SearchEvent;
-use OCA\PaperlessUnifiedSearch\Service\ArchiveShares;
 use OCA\PaperlessUnifiedSearch\Service\ConfigService;
+use OCA\PaperlessUnifiedSearch\Service\ConnectedServices;
 use OCA\PaperlessUnifiedSearch\Service\SearchDiagnostics;
 use OCA\PaperlessUnifiedSearch\Service\SettingsMessages;
+use OCA\PaperlessUnifiedSearch\Service\SettingsState;
 use OCA\PaperlessUnifiedSearch\Service\TrustedMounts;
 use OCA\PaperlessUnifiedSearch\Service\UserTags;
 use OCP\AppFramework\Http\TemplateResponse;
@@ -29,7 +30,8 @@ final class AdminSettings implements ISettings {
 		private IURLGenerator $urlGenerator,
 		private SearchDiagnostics $diagnostics,
 		private IDateTimeFormatter $dateTimeFormatter,
-		private ArchiveShares $archiveShares,
+		private SettingsState $state,
+		private ConnectedServices $connectedServices,
 		private SettingsMessages $messages,
 		private TrustedMounts $trustedMounts,
 	) {
@@ -40,6 +42,12 @@ final class AdminSettings implements ISettings {
 
 		return new TemplateResponse(AppConstants::APP_ID, 'settings', [
 			'config' => $config,
+			// The state at a glance. The page asks Paperless itself once it has loaded.
+			'state' => $this->state->get(false),
+			'stateUrl' => $this->urlGenerator->linkToRoute(AppConstants::APP_ID . '.settings.state'),
+			'usersUrl' => $this->urlGenerator->linkToRoute(AppConstants::APP_ID . '.settings.users'),
+			// What users select in the search of this Nextcloud to find Paperless documents.
+			'connectedServices' => $this->connectedServices->label(),
 			// What the account of the API token may do, as the last test found it.
 			'tokenWarnings' => array_map($this->messages->forTokenWarning(...), $config->tokenWarnings),
 			// The warning about the archives of Paperless Sync for each user, which the page
@@ -55,7 +63,7 @@ final class AdminSettings implements ISettings {
 			'syncUrl' => $config->url === '' ? $this->configService->getSyncUrl() : '',
 			'syncAllowLocal' => $config->url === '' && $this->configService->isSyncLocalNetworkAllowed(),
 			'history' => $this->getHistory(),
-			'shares' => $this->getShares(),
+			'shares' => $this->state->shares(),
 			// The Team folders and external storages whose files stand for documents too,
 			// which occ changes (decision 0019).
 			'trustedMounts' => $this->messages->forTrustedMounts($this->trustedMounts->names()),
@@ -102,27 +110,6 @@ final class AdminSettings implements ISettings {
 				'advice' => $event->reason === null ? '' : $this->messages->forCause($event->reason, $event->status),
 				'durationMs' => $event->durationMs,
 			], $history->events),
-		];
-	}
-
-	/**
-	 * How the archive account shares its files, as the page shows it below the field of the
-	 * account, with a warning for each share that allows changes, or null without an
-	 * archive account.
-	 *
-	 * @return ?array{summary: string, warnings: list<string>}
-	 */
-	private function getShares(): ?array {
-		$archiveOwner = $this->configService->getArchiveOwner();
-		if ($archiveOwner === '') {
-			return null;
-		}
-
-		$overview = $this->archiveShares->of($archiveOwner);
-
-		return [
-			'summary' => $this->archiveShares->summarize($overview),
-			'warnings' => $this->archiveShares->warnings($overview),
 		];
 	}
 

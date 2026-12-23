@@ -21,6 +21,7 @@ use OCA\PaperlessUnifiedSearch\Tests\Unit\AppServices;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Files;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\MemoryCache;
 use OCA\PaperlessUnifiedSearch\Tests\Unit\Owners;
+use OCA\PaperlessUnifiedSearch\Tests\Unit\SettingsStates;
 use OCP\App\IAppManager;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\JSONResponse;
@@ -50,6 +51,7 @@ use Throwable;
  */
 final class TrySearchTest extends TestCase {
 	use Accounts;
+	use SettingsStates;
 	use Owners;
 	use AppServices;
 	use Files;
@@ -536,6 +538,7 @@ final class TrySearchTest extends TestCase {
 			new PaperlessNames($api, $configService, $cacheFactory, $this->createStub(LoggerInterface::class)),
 			new SearchAccountSetup($this->createStub(IClientService::class), $this->createStub(ISecureRandom::class), $this->createStub(IAppManager::class)),
 			$owners,
+			$this->settingsState($configService, $api, $this->diagnostics(), $this->messages(), $l10n),
 		);
 	}
 

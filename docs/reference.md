@@ -23,7 +23,7 @@ The settings are under **Administration settings → Paperless Unified Search**,
 | **Let users include Paperless in all their searches** | Lets each user choose **Always search my Paperless documents** and list the documents of a search on their dashboard, in their personal settings; off hides both, and the search and the dashboard ignore what users chose | On | `personal_always_search` |
 | **Let users ask for notifications about new documents** | Lets each user save searches for notifications in their personal settings; off hides the choice, and the job asks Paperless nothing | On where Nextcloud has a memory cache, until an administrator chooses | `new_document_alerts` |
 
-**Disconnect** deletes the URL, the token, the switches, the archive account, the version of Paperless, the progress of the notifications about new documents and the history of the problems. **Clear history** deletes only the history.
+**Disconnect** deletes the URL, the token, the switches, the archive account, the version of Paperless, the progress of the notifications about new documents and the history of the problems. **Clear history** deletes only the history. *At a glance*, at the top of the page, shows how the search stands and stores nothing.
 
 ### Personal settings
 
@@ -263,7 +263,7 @@ Otherwise it names the Paperless that the app is connected to, with the version 
 
 ## The routes of the settings
 
-The settings page saves through five routes of the app, which only administrators may call, each with Nextcloud's CSRF token, and the personal settings through three more that every user who signed in may call, as well as the one that says whether searches fail. A script calls the five with the login of an administrator, and the others with the login of the user whose choice they store, each with the header `OCS-APIRequest: true`, as the end-to-end tests do; `/index.php` goes before `/apps` where Nextcloud runs without pretty URLs.
+The settings page saves through five routes of the app and reads through two more, which only administrators may call, each with Nextcloud's CSRF token, and the personal settings through three more that every user who signed in may call, as well as the one that says whether searches fail. A script calls the seven with the login of an administrator, and the others with the login of the user whose choice they store, each with the header `OCS-APIRequest: true`, as the end-to-end tests do; `/index.php` goes before `/apps` where Nextcloud runs without pretty URLs.
 
 | Route | Does |
 | --- | --- |
@@ -271,6 +271,8 @@ The settings page saves through five routes of the app, which only administrator
 | `POST /apps/paperless_unified_search/settings/account` | **Create the search account and save**, with the parameters above, and in place of `token` with `superuserToken`, which it neither stores nor logs, and `viewNew` and `viewExisting`, both on unless `false`; asks for the password |
 | `DELETE /apps/paperless_unified_search/settings` | **Disconnect**: deletes the settings, the token and the history; asks for the password |
 | `DELETE /apps/paperless_unified_search/settings/diagnostics` | **Clear history** |
+| `GET /apps/paperless_unified_search/settings/state` | **At a glance**: tests the connection with the stored settings, as `occ paperless_unified_search:test` does, and answers under `state` for `connection`, `archive` and `searches` a `level`, one of `ok`, `warning`, `error` and `todo`, and a `text` in the language of the administrator, and under `shares` how the archive account shares its files |
+| `GET /apps/paperless_unified_search/settings/users` | Up to ten accounts whose ID or name holds the parameter `search`, each with its `id` and `name`, for the fields that take an account |
 | `POST /apps/paperless_unified_search/settings/try` | **Try a search**: searches with the parameter `term` as the account `user` and says for each document whether it shows and why not, with its ID, title and tags alone; for the marker of a document such as `[P412]`, about that one alone; for a term such as `like:412` whose document 412 doesn't show to the account, no document, and that one with its verdict in `hiddenSource`; the log records which administrator tried a search as whom, without the term |
 | `POST /apps/paperless_unified_search/personal` | **Always search my Paperless documents** of the user who signed in, with the parameter `alwaysSearch`; answers `{"alwaysSearch": true}` or `false`, and HTTP 403 with the code `not_allowed` while the administrators don't let users choose |
 | `POST /apps/paperless_unified_search/personal/dashboard` | **My Paperless search on the dashboard** of the user who signed in, with the parameters `term`, empty for none, and `title`; answers both as the server keeps them, and `checked`, which is `false` when Paperless didn't answer whether it can read a new search |
