@@ -231,7 +231,7 @@ jobs:
       - name: Check the issue assistant's set-up
         id: issue-assistant
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
-        uses: Dennis-Otto/issue-assistant@c20f78454068366467a75a31b640474c28e54a10 # v1.22.0
+        uses: Dennis-Otto/issue-assistant@3f843a8d776afccf6284b5841c0cb3c54eabf813 # v1.23.0
         with:
           command: check
       - name: Check the sign-off of every commit
