@@ -97,7 +97,7 @@ docker compose up --detach
 
 Melde dich nach ein paar Minuten als `admin`, mit dem `ADMIN_PASSWORD` aus `.env`, bei Nextcloud unter <http://localhost:8080> und bei Paperless unter <http://localhost:8000> an, und gib Paperless ein erstes Dokument: Zieh ein PDF auf seine Webseite. Für Dokumente in einer anderen Sprache als Englisch nenne sie in `PAPERLESS_OCR_LANGUAGE`, etwa `deu+eng`.
 
-Beide lauschen nur auf diesem Rechner. Um sie von anderen aus zu erreichen, stell einen Reverse Proxy mit HTTPS davor, wie die Dokumentation von [Nextcloud](https://docs.nextcloud.com/server/latest/admin_manual/configuration_server/reverse_proxy_configuration.html) und [Paperless](https://docs.paperless-ngx.com/setup/#using-nginx-as-a-reverse-proxy) es beschreibt, und setz `PAPERLESS_ALLOWED_HOSTS: paperless` zusammen mit `PAPERLESS_URL`: Sonst lehnt Paperless den Namen ab, unter dem Nextcloud es fragt.
+Beide lauschen nur auf diesem Rechner. Um sie von anderen aus zu erreichen, stell einen Reverse Proxy mit HTTPS davor, wie die Dokumentation von [Nextcloud](https://docs.nextcloud.com/server/latest/admin_manual/configuration_server/reverse_proxy_configuration.html) und [Paperless](https://github.com/paperless-ngx/paperless-ngx/wiki/Using-a-Reverse-Proxy-with-Paperless-ngx) es beschreibt, und setz `PAPERLESS_ALLOWED_HOSTS: paperless` zusammen mit `PAPERLESS_URL`: Sonst lehnt Paperless den Namen ab, unter dem Nextcloud es fragt.
 
 ## 2. Das Archiv-Konto anlegen
 
