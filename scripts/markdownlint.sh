@@ -18,7 +18,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 # The image of the check lint, by its tag and digest, which Renovate keeps
 # current; npx takes the version of its tag.
-image="davidanson/markdownlint-cli2:v0.24.2@sha256:c768e94d8bb161c449bde28f60656929ca1f02c3010a405f65c9cac71563a889"
+image="davidanson/markdownlint-cli2:v0.25.0@sha256:b08223e17462fa15145e5ec429cd965cda4f9bc006ead6cd4dacc7de1a4edb06"
 version="${image#*:v}"
 version="${version%%@*}"
 # The version of Node that this version needs, from its package.json.
