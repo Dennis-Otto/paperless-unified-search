@@ -690,7 +690,9 @@ one of `hacs.json`, of the description, the topics or the brand of the repositor
 why = """HACS shows the integration to its users only when it passes; a rule that fails
 here holds up the next release in HACS."""
 fix = """Fix each rule that the log of the check marks as failed; each one links to its
-documentation."""
+documentation. When the error says that HACS couldn't check the integration in three
+tries, it didn't reach GitHub or its image, and nothing needs a fix: run the check
+again."""
 docs = "https://hacs.xyz/docs/publish/include/"
 autofix = """The rules of HACS ask for a description, topics or a brand, which a person
 chooses."""
@@ -702,8 +704,9 @@ such as one of its manifest, its translations, its services or its config flow; 
 annotations name each one."""
 why = """Home Assistant refuses to load an integration that breaks these rules, or
 warns its users about it."""
-fix = """Fix each error that the annotations of the check name. hassfest runs on your
-machine with Docker:"""
+fix = """Fix each error that the annotations of the check name. When the error says that
+hassfest couldn't check the integration in three tries, its image didn't arrive, and
+nothing needs a fix: run the check again. hassfest runs on your machine with Docker:"""
 commands = [
   'docker run --rm -v "$PWD:/github/workspace:ro" ghcr.io/home-assistant/hassfest:latest',
 ]
