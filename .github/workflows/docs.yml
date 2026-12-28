@@ -77,7 +77,7 @@ jobs:
       languages: ${{ steps.promises.outputs.languages }}
     steps:
       - name: Record the network traffic of the job
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -448,7 +448,7 @@ jobs:
         if: steps.site.outputs.publish == 'true'
         continue-on-error: true
         timeout-minutes: 5
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site
           include-hidden-files: true
@@ -460,7 +460,7 @@ jobs:
         id: pages-again
         if: steps.pages.outcome == 'failure'
         timeout-minutes: 5
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site
           include-hidden-files: true
@@ -495,7 +495,7 @@ jobs:
       pages: write # publishes the website
     steps:
       - name: Block every host that the job doesn't need
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: block
           disable-sudo-and-containers: true
@@ -680,7 +680,7 @@ jobs:
     permissions: {}
     steps:
       - name: Record the network traffic of the job
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
       # The published website answers: the home page of every language with a page,

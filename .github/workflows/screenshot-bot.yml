@@ -82,7 +82,7 @@ jobs:
       contents: read
     steps:
       - name: Block every host that the job doesn't need
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: block
           disable-sudo-and-containers: true
@@ -256,7 +256,7 @@ jobs:
       failure_folder: ${{ steps.start.outputs.failure_folder }}
     steps:
       - name: Record the network traffic of the job
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
       # The newest commit of the branch, not that of the event: a run that waited for
@@ -311,7 +311,7 @@ jobs:
       # the hosts of the steps of the job, for the code, uv, the packages of Python
       # and the artifacts.
       - name: Block the hosts that the project doesn't name
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: ${{ needs.start.outputs.policy }}
           allowed-endpoints: >-
@@ -555,7 +555,7 @@ jobs:
       stale: ${{ steps.collect.outputs.stale }}
     steps:
       - name: Record the network traffic of the job
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
       # blueprint.py, which checks what each shard kept, and the settings, which name
@@ -651,7 +651,7 @@ jobs:
       contents: read
     steps:
       - name: Block every host that the job doesn't need
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: block
           disable-sudo-and-containers: true
@@ -833,7 +833,7 @@ jobs:
       - name: Create a token of the release app
         id: app
         if: steps.release-app.outputs.ready == 'true'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.RELEASE_AUTOMATION_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_AUTOMATION_PRIVATE_KEY }}
