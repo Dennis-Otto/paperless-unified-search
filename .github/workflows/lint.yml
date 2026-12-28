@@ -338,7 +338,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 5
         env:
-          VALE: jdkato/vale:v3.31.0@sha256:cfeb2c2df4fab5253273d4e12c6528454d15964f9a5bb1e88be586c212316cc5
+          VALE: jdkato/vale:v3.32.0@sha256:2a88cb876a0713fbf4be3973285ef213360dbc8d8605414a8c83f06b6ce01d1b
         run: |
           mapfile -d '' -t files < "$RUNNER_TEMP/documents"
           # A second try after one that failed or that hung (decision 1440).
