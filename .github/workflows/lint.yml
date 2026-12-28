@@ -48,7 +48,7 @@ jobs:
     env:
       # The image of markdownlint-cli2 of the Markdown and of its fix, by the tag and
       # digest of scripts/markdownlint.sh, which Renovate moves in both at once.
-      MARKDOWNLINT: davidanson/markdownlint-cli2:v0.24.2@sha256:c768e94d8bb161c449bde28f60656929ca1f02c3010a405f65c9cac71563a889
+      MARKDOWNLINT: davidanson/markdownlint-cli2:v0.25.0@sha256:b08223e17462fa15145e5ec429cd965cda4f9bc006ead6cd4dacc7de1a4edb06
     steps:
       - name: Record the network traffic of the job
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
