@@ -16,6 +16,7 @@ use OCA\PaperlessUnifiedSearch\Exception\PaperlessRequestException;
 use OCA\PaperlessUnifiedSearch\Exception\SearchAccountUnfinished;
 use OCA\PaperlessUnifiedSearch\Model\Explanation;
 use OCA\PaperlessUnifiedSearch\Model\PublicConfig;
+use OCA\PaperlessUnifiedSearch\Model\SearchAccount;
 use OCA\PaperlessUnifiedSearch\Service\ConfigService;
 use OCA\PaperlessUnifiedSearch\Service\DocumentOwners;
 use OCA\PaperlessUnifiedSearch\Service\DocumentTabs;
@@ -49,6 +50,8 @@ use Throwable;
  * The routes of the settings page. Every one of them passes Nextcloud's checks of the
  * login, the administrator and the CSRF token, as it opts out of none of them;
  * SettingsControllerRoutesTest makes sure it stays so.
+ *
+ * @psalm-import-type Light from SettingsState
  */
 final class SettingsController extends Controller {
 	/**
@@ -124,6 +127,8 @@ final class SettingsController extends Controller {
 	 * so an administrator can turn off Always include Paperless in global search exactly while
 	 * Paperless is down, slow or being moved. The answer is then the settings as stored, with connectionFailure,
 	 * the message and the code of the failure, as a refusal has them.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, PublicConfig|array{connectionFailure: array{message: string, code: string}, ...<string, mixed>}, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string, code: string}, array{}>
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings')]
 	#[PasswordConfirmationRequired]
@@ -192,6 +197,8 @@ final class SettingsController extends Controller {
 	 * halfway removes the user again. Like save(), it asks for the password of the
 	 * administrator, and its refusals have a message and a code; the log and the audit
 	 * log record which administrator created the account.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, SearchAccount, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string, code: string}, array{}>
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings/account')]
 	#[PasswordConfirmationRequired]
@@ -248,6 +255,9 @@ final class SettingsController extends Controller {
 		return new JSONResponse($account);
 	}
 
+	/**
+	 * @return JSONResponse<Http::STATUS_OK, PublicConfig, array{}>
+	 */
 	#[FrontpageRoute(verb: 'DELETE', url: '/settings')]
 	#[PasswordConfirmationRequired]
 	public function reset(): JSONResponse {
@@ -257,6 +267,9 @@ final class SettingsController extends Controller {
 		return new JSONResponse($config);
 	}
 
+	/**
+	 * @return JSONResponse<Http::STATUS_OK, array{}, array{}>
+	 */
 	#[FrontpageRoute(verb: 'DELETE', url: '/settings/diagnostics')]
 	public function clearDiagnostics(): JSONResponse {
 		$this->diagnostics->clear();
@@ -269,6 +282,8 @@ final class SettingsController extends Controller {
 	 * answers now, which the test of the connection finds out that occ runs as well, how the
 	 * archive account shares its files, and whether searches work. The page asks for it once
 	 * it has loaded and after each change of the settings.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, array{state: array{connection: Light, archive: Light, searches: ?Light}, shares: ?array{summary: string, warnings: list<string>}}, array{}>
 	 */
 	#[FrontpageRoute(verb: 'GET', url: '/settings/state')]
 	public function state(): JSONResponse {
@@ -279,6 +294,8 @@ final class SettingsController extends Controller {
 	 * The accounts of Nextcloud whose ID or name holds the text, for the fields of the settings
 	 * that take the ID of one: administrators know people by their names, and every
 	 * administrator sees every account in the list of accounts of Nextcloud anyway.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, array{users: array<array-key, array{id: string, name: string}>}, array{}>
 	 */
 	#[FrontpageRoute(verb: 'GET', url: '/settings/users')]
 	public function users(string $search = ''): JSONResponse {
@@ -293,6 +310,8 @@ final class SettingsController extends Controller {
 	/**
 	 * The groups of Nextcloud whose ID or name holds the text, for the field of the settings that
 	 * takes the ID of one, as users().
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, array{groups: array<array-key, array{id: string, name: string}>}, array{}>
 	 */
 	#[FrontpageRoute(verb: 'GET', url: '/settings/groups')]
 	public function groups(string $search = ''): JSONResponse {
@@ -317,6 +336,8 @@ final class SettingsController extends Controller {
 	 * alone. For a term such as like:412 whose document 412
 	 * doesn't show to the user, who then finds nothing, the answer has no documents and
 	 * names that one with its verdict in hiddenSource.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, array{user: string, archiveAccount: string, count: int, documents: list<array{id: int, title: string, tags: list<string>, verdict: string}>, fileError: bool, perUserArchives: bool, hiddenSource?: array{id: int, verdict: string}}, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string, code: string}, array{}>
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings/try')]
 	public function trySearch(string $term = '', string $user = ''): JSONResponse {
@@ -402,6 +423,7 @@ final class SettingsController extends Controller {
 
 	/**
 	 * @param Http::STATUS_BAD_REQUEST|Http::STATUS_INTERNAL_SERVER_ERROR $status
+	 * @return JSONResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string, code: string}, array{}>
 	 */
 	private function refusal(string $message, string $code, int $status = Http::STATUS_BAD_REQUEST): JSONResponse {
 		return new JSONResponse(['message' => $message, 'code' => $code], $status);

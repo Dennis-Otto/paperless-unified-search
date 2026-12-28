@@ -20,6 +20,8 @@ use OCP\IL10N;
  * and whether searches work. Each part has a text and a level, by which the page picks its
  * colour and its icon: ok, warning, error, todo for a step of the set-up that is still to
  * be done, and pending while the page asks Paperless.
+ *
+ * @psalm-type Light = array{level: string, text: string}
  */
 final class SettingsState {
 	public const OK = 'ok';
@@ -48,7 +50,7 @@ final class SettingsState {
 	 * whether it answers, in the test of the connection that occ runs as well; without, the
 	 * page has yet to ask, so that it loads as fast while Paperless is down.
 	 *
-	 * @return array{connection: array{level: string, text: string}, archive: array{level: string, text: string}, searches: ?array{level: string, text: string}}
+	 * @return array{connection: Light, archive: Light, searches: ?Light}
 	 */
 	public function get(bool $asking): array {
 		return [
@@ -80,7 +82,7 @@ final class SettingsState {
 	}
 
 	/**
-	 * @return array{level: string, text: string}
+	 * @return Light
 	 */
 	private function connection(bool $asking): array {
 		if ($this->configService->isTokenUnreadable()) {
@@ -110,7 +112,7 @@ final class SettingsState {
 	}
 
 	/**
-	 * @return array{level: string, text: string}
+	 * @return Light
 	 */
 	private function archive(): array {
 		$account = $this->configService->getArchiveOwner();
@@ -137,7 +139,7 @@ final class SettingsState {
 	/**
 	 * Whether searches work, or null before Paperless is connected.
 	 *
-	 * @return ?array{level: string, text: string}
+	 * @return ?Light
 	 */
 	private function searches(): ?array {
 		if (!$this->configService->isConfigured()) {
@@ -165,7 +167,7 @@ final class SettingsState {
 	}
 
 	/**
-	 * @return array{level: string, text: string}
+	 * @return Light
 	 */
 	private static function part(string $level, string $text): array {
 		return ['level' => $level, 'text' => $text];

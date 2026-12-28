@@ -33,6 +33,11 @@ use Throwable;
  * The routes of the personal settings, which every signed-in user reaches: they opt out of
  * Nextcloud's check of the administrator, and of no other check, such as those of the
  * login and the CSRF token; PersonalSettingsControllerRoutesTest makes sure it stays so.
+ *
+ * A refusal has its message, its code and what else the page needs to show it, such as the line
+ * of a search.
+ *
+ * @psalm-type Refusal = array{message: string, code: string, ...<string, int|string>}
  */
 final class PersonalSettingsController extends Controller {
 	public function __construct(
@@ -54,6 +59,8 @@ final class PersonalSettingsController extends Controller {
 	 * switch Search connected services. It is refused while the administrators don't let
 	 * users choose it, and a refusal answers the message to show, in the language of the
 	 * user, and a code that says why.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, array{alwaysSearch: bool}, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN, Refusal, array{}>
 	 */
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'POST', url: '/personal')]
@@ -84,6 +91,7 @@ final class PersonalSettingsController extends Controller {
 	 * sends the searches to Paperless, which the section says above the field.
 	 *
 	 * @param array<array-key, mixed> $terms the searches, each as one line
+	 * @return JSONResponse<Http::STATUS_OK, array{everyDocument: bool, terms: list<string>, checked: bool}, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN, Refusal, array{}>
 	 */
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'POST', url: '/personal/alerts')]
@@ -134,6 +142,7 @@ final class PersonalSettingsController extends Controller {
 	 * the first list, and leaves the others as they are.
 	 *
 	 * @param ?array<array-key, mixed> $searches each with a term and a title
+	 * @return JSONResponse<Http::STATUS_OK, array{term: string, title: string, searches: list<DashboardSearch>, checked: bool}, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN, Refusal, array{}>
 	 */
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'POST', url: '/personal/dashboard')]
@@ -230,6 +239,7 @@ final class PersonalSettingsController extends Controller {
 	 * The refusal of a search that Paperless can't read.
 	 *
 	 * @param array<string, int|string> $details
+	 * @return JSONResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN, Refusal, array{}>
 	 */
 	private function unreadable(array $details): JSONResponse {
 		return $this->refusal(
@@ -242,6 +252,7 @@ final class PersonalSettingsController extends Controller {
 
 	/**
 	 * @param array<string, int|string> $details
+	 * @return JSONResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN, Refusal, array{}>
 	 */
 	private function tooLong(array $details = []): JSONResponse {
 		return $this->refusal($this->l10n->t('A search can be at most %s characters long.', [SavedSearches::LONGEST_TERM]), 'search_too_long', Http::STATUS_BAD_REQUEST, $details);
@@ -268,6 +279,7 @@ final class PersonalSettingsController extends Controller {
 	/**
 	 * @param Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST $status
 	 * @param array<string, int|string> $details what else the page needs to show the refusal
+	 * @return JSONResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN, Refusal, array{}>
 	 */
 	private function refusal(string $message, string $code, int $status, array $details = []): JSONResponse {
 		return new JSONResponse(['message' => $message, 'code' => $code] + $details, $status);
