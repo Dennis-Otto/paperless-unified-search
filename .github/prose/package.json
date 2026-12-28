@@ -3,7 +3,7 @@
   "private": true,
   "description": "The spelling check of the Lint workflow, in English and German; Renovate keeps it current.",
   "devDependencies": {
-    "@cspell/dict-de-de": "4.1.4",
+    "@cspell/dict-de-de": "4.1.5",
     "cspell": "10.7.0"
   }
 }
