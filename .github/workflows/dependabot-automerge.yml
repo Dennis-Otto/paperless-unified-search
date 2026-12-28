@@ -29,6 +29,9 @@ permissions:
 # The GitHub CLI of the jobs sends no telemetry to GitHub.
 env:
   GH_TELEMETRY: "false"
+  # Each call of its API asks for the version of the REST API that the steps are
+  # written for (decision 0125).
+  API_VERSION_HEADER: "X-GitHub-Api-Version: 2022-11-28"
 
 jobs:
   auto-merge:
@@ -216,9 +219,41 @@ jobs:
         env:
           # The app's merge starts the workflows of the push to main.
           GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          # The bots that switch an auto-merge for nobody, as auto_merge.py of the
+          # blueprint has them, the release app among them; any other app acts for a
+          # person. And why GitHub turned it off itself.
+          BOTS: dependabot github-actions renovate ${{ steps.app.outputs.app-slug }}
+          BY_GITHUB: >-
+            closed head_mismatch not_mergeable push_from_non_writer
+            repository_rule_violation stack_auto_merge_disabled superseded
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: gh pr merge --auto --squash --match-head-commit "$PR_HEAD_SHA" "$PR_URL"
+        # A person who turned auto-merge off has the last word until a person turns it
+        # on again: each new commit of Dependabot turned it on once more (decision 1518).
+        run: |
+          events="AUTO_MERGE_DISABLED_EVENT, AUTO_MERGE_ENABLED_EVENT, AUTO_REBASE_ENABLED_EVENT, AUTO_SQUASH_ENABLED_EVENT"
+          held="$(gh api --header "$API_VERSION_HEADER" graphql -F owner='{owner}' -F name='{repo}' -F number="$PR_NUMBER" -f query="
+            query(\$owner: String!, \$name: String!, \$number: Int!) {
+              repository(owner: \$owner, name: \$name) { pullRequest(number: \$number) {
+                timelineItems(last: 100, itemTypes: [$events]) { nodes {
+                  __typename
+                  ... on AutoMergeDisabledEvent { reasonCode actor { __typename login } }
+                  ... on AutoMergeEnabledEvent { actor { __typename login } }
+                  ... on AutoRebaseEnabledEvent { actor { __typename login } }
+                  ... on AutoSquashEnabledEvent { actor { __typename login } }
+                } }
+              } }
+            }" --jq '[.data.repository.pullRequest.timelineItems.nodes[]
+              | select([.reasonCode] - (env.BY_GITHUB | split(" ")) != [])
+              | select(.actor.__typename != "Bot" or [.actor.login] - (env.BOTS | split(" ")) != [])]
+              | last | select(.__typename == "AutoMergeDisabledEvent") | .actor.login // "ghost"')"
+          if [[ -n "$held" ]]; then
+            echo "$held turned auto-merge off, so it stays off until a person turns it on again." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh pr merge --auto --squash --match-head-commit "$PR_HEAD_SHA" "$PR_URL"
       - name: Wait until Harden-Runner has removed Docker
         # Harden-Runner removes Docker with apt-get in the background; a job that ends
         # before it finishes hangs in "Cleaning up orphan processes" until its timeout.

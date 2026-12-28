@@ -188,7 +188,7 @@ jobs:
         timeout-minutes: 5
         with:
           # renovate: datasource=pypi depName=uv
-          version: "0.13.15"
+          version: "0.14.0"
           enable-cache: true
           prune-cache: true
           cache-dependency-glob: |
@@ -246,12 +246,14 @@ jobs:
     # one that failed or was skipped, however far above it.
     if: ${{ !cancelled() && needs.plan.outputs.kind == 'python' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 40 || 350 }}
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 65 || 350 }}
     permissions:
       contents: read
     env:
-      # The suite runs about ten times as long under the trampolines as without them.
-      MUTMUT_LIMIT: ${{ github.event_name == 'pull_request' && '25m' || '320m' }}
+      # The suite runs about ten times as long under the trampolines as without them:
+      # in homedarts-for-autodarts, the largest of the fleet, 7 to 20 minutes in
+      # December 2026, by the speed of the runner, and once more than 25.
+      MUTMUT_LIMIT: ${{ github.event_name == 'pull_request' && '50m' || '320m' }}
     steps:
       - name: Record the network traffic of the job
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
@@ -274,7 +276,7 @@ jobs:
         timeout-minutes: 5
         with:
           # renovate: datasource=pypi depName=uv
-          version: "0.13.15"
+          version: "0.14.0"
           enable-cache: true
           prune-cache: true
           cache-dependency-glob: |
@@ -374,7 +376,7 @@ jobs:
         timeout-minutes: 5
         with:
           # renovate: datasource=pypi depName=uv
-          version: "0.13.15"
+          version: "0.14.0"
           enable-cache: true
           prune-cache: true
           cache-dependency-glob: |

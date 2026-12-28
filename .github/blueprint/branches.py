@@ -73,6 +73,18 @@ is in flight or the release is being rebuilt, and on again when its turn comes. 
 day it takes its place like any other, by the time when it was opened. A person decides
 more than that: one whose auto-merge a person turned on doesn't give way, and one whose
 auto-merge a person turned off stays off (decision 1476).
+
+The release goes first: from the moment when auto-merge is turned on for its pull
+request, also while the release bot still builds it, no other one is brought up to date,
+but for the fix of a vulnerability, and an update of Renovate that could overtake it
+gives way like the pictures, unless a person turned its auto-merge on after that of the
+release. With the first run of the bot after RELEASE_FIRST, or once the release waits for
+a person, such as for a check that failed, the line goes on. A person who turns the auto-merge of an update of
+Renovate off has the last word there as well: the update stays out of the line until a
+person turns it on again. Renovate would turn it on with the next version, and would
+merge a green one itself, so the bot gives an update that waits, for a person or for the
+release, the label at which Renovate leaves it alone, and takes only its own label off
+(decision 1518).
 """
 
 from __future__ import annotations
@@ -82,12 +94,13 @@ import re
 import time
 import urllib.parse
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 from pathlib import Path
 
-from blueprint.auto_merge import switch_of, turn_off
+from blueprint.adopt import LABELS
+from blueprint.auto_merge import STOP_UPDATING, Switch, switch_of, turn_off
 from blueprint.bot_health import code, default_branch
 from blueprint.coach import escape_data
 from blueprint.github import PAGE, Api, GitHubError, Json, run_gh_as
@@ -124,6 +137,10 @@ WORKFLOWS_AFTER = " its checks then run, and auto-merge merges it once they pass
 # other one, which the bot starts when auto-merge is turned on (decision 0175).
 RELEASE_BRANCH = "release-please--"
 RELEASE_WORKFLOW = "release.yml"
+# How long the release goes before every other pull request once auto-merge is on for it:
+# enough for its rebuild and a round of its checks on a busy day. The updates go on
+# then, whatever became of the release, such as one whose rebuild failed.
+RELEASE_FIRST = timedelta(hours=3)
 # How long after a merge the release bot must have a run for it: GitHub makes the run of
 # a push at once, or never.
 MISSED = timedelta(minutes=10)
@@ -343,6 +360,18 @@ class Pull:
     off: bool = False
     # Whether it brings the fix of a vulnerability, which goes before every other one.
     security: bool = False
+    # Whether its auto-merge is on, and whether a person turned it on.
+    on: bool = False
+    by_a_person: bool = False
+    # Whether it is an update of Renovate, which merges it itself unless something holds
+    # it.
+    renovate: bool = False
+    # Whether it has the label at which Renovate leaves it alone, and whether that is the
+    # one of the bot.
+    stopped: bool = False
+    stopped_by_the_bot: bool = False
+    # Whether its auto-merge was turned on so recently that a release goes first.
+    recent: bool = False
 
     @classmethod
     def of(cls, data: Mapping[str, Json], now: datetime) -> Pull:
@@ -350,19 +379,19 @@ class Pull:
         itself = renovate_merges(data)
         pictures = only_pictures(data)
         created = str(data.get("createdAt") or "")
+        enabled = str(auto_merge.get("enabledAt") or "")
+        security = fixes_a_vulnerability(data)
+        labels = labels_of(data)
         return cls(
             number=int(data["number"]),
             branch=str(data["headRefName"]),
             head=str(data["headRefOid"]),
             # One that Renovate merges itself takes its place from when it was opened,
-            # and so does one with pictures, whose auto-merge the bot turns off and on.
-            enabled_at=created
-            if itself or pictures
-            else str(auto_merge.get("enabledAt") or ""),
+            # and so do one with pictures, whose auto-merge the bot turns off and on,
+            # and one whose auto-merge the bot turned off.
+            enabled_at=created if pictures or not enabled else enabled,
             mergeable=str(data.get("mergeable") or "UNKNOWN"),
-            labelled=any(
-                label.get("name") == LABEL for label in data.get("labels") or []
-            ),
+            labelled=LABEL in labels,
             review=str(data.get("reviewDecision") or ""),
             checks=latest_checks(data.get("statusCheckRollup") or []),
             fork=bool(data.get("isCrossRepository")),
@@ -371,7 +400,13 @@ class Pull:
             every_check=itself,
             gives_way=pictures and now - datetime.fromisoformat(created) < GIVES_WAY,
             off=pictures and not auto_merge,
-            security=fixes_a_vulnerability(data),
+            security=security,
+            on=bool(auto_merge),
+            by_a_person=turned_on_by_a_person(data),
+            renovate=of_renovate(data),
+            stopped=STOP_UPDATING in labels,
+            recent=bool(enabled)
+            and now - datetime.fromisoformat(enabled) < RELEASE_FIRST,
         )
 
     def counted(self, required: frozenset[str]) -> dict[str, State]:
@@ -382,6 +417,12 @@ class Pull:
             for name, state in self.checks.items()
             if self.every_check or not required or name in required
         }
+
+    @property
+    def is_release(self) -> bool:
+        """Whether it is the release pull request: the name of a fork's branch says
+        nothing about who made it."""
+        return self.branch.startswith(RELEASE_BRANCH) and not self.fork
 
     def failed(self, required: frozenset[str]) -> list[str]:
         """The names of the checks that decide its merge that failed for its head."""
@@ -418,16 +459,33 @@ def login_of(author: Mapping[str, Json]) -> str:
     return login
 
 
-def fixes_a_vulnerability(data: Mapping[str, Json]) -> bool:
-    """Whether a pull request, as gh lists it, is an update of Renovate that fixes a
-    vulnerability: one of its own branches of this repository, whose title it ends with
-    [security]. A title of anyone else says nothing, as it would move them up the line."""
+def labels_of(data: Mapping[str, Json]) -> set[str]:
+    """The names of the labels of a pull request, as gh lists it."""
+    return {str(label.get("name")) for label in data.get("labels") or []}
+
+
+def of_renovate(data: Mapping[str, Json]) -> bool:
+    """Whether a pull request, as gh lists it, is an update of Renovate: one that a bot
+    opened from one of its branches of this repository."""
     return (
         not data.get("isCrossRepository")
         and login_of(data.get("author") or {}).endswith("[bot]")
         and str(data.get("headRefName") or "").startswith(RENOVATE_BRANCH)
-        and str(data.get("title") or "").endswith(SECURITY)
     )
+
+
+def fixes_a_vulnerability(data: Mapping[str, Json]) -> bool:
+    """Whether a pull request, as gh lists it, is an update of Renovate that fixes a
+    vulnerability, whose title it ends with [security]. A title of anyone else says
+    nothing, as it would move them up the line."""
+    return of_renovate(data) and str(data.get("title") or "").endswith(SECURITY)
+
+
+def turned_on_by_a_person(data: Mapping[str, Json]) -> bool:
+    """Whether the auto-merge of a pull request, as gh lists it, is on by a person."""
+    auto_merge = data.get("autoMergeRequest") or {}
+    by = login_of(auto_merge.get("enabledBy") or {})
+    return bool(auto_merge) and not by.endswith("[bot]")
 
 
 def renovate_merges(data: Mapping[str, Json]) -> bool:
@@ -449,22 +507,21 @@ def only_pictures(data: Mapping[str, Json]) -> bool:
     """Whether a pull request, as gh lists it, only brings new pictures and the bots
     decide when it merges: one that a bot opened from a branch of PICTURES of this
     repository, whose auto-merge no person turned on."""
-    auto_merge = data.get("autoMergeRequest")
-    turned_on_by = login_of((auto_merge or {}).get("enabledBy") or {})
     return (
         not data.get("isCrossRepository")
         and data.get("headRefName") in PICTURES
         and login_of(data.get("author") or {}).endswith("[bot]")
-        and (not auto_merge or turned_on_by.endswith("[bot]"))
+        and not turned_on_by_a_person(data)
     )
 
 
 def waiting(api: Api, repo: str, base: str, now: datetime) -> list[Pull]:
     """The pull requests of the repository into base that wait for auto-merge, those
-    that Renovate merges itself and those with pictures, whose auto-merge the bot may
-    have turned off, in the order in which their auto-merge was turned on or they were
-    opened, the fixes of vulnerabilities at the front and those that give way at the
-    end: the line."""
+    that Renovate merges itself and those whose auto-merge the bot may have turned off,
+    which are those with pictures and the updates of Renovate with STOP_UPDATING,
+    whatever their description says, in the order in which their auto-merge was turned
+    on or they were opened, the fixes of vulnerabilities at the front and those that
+    give way at the end: the line."""
     listed = api.command(
         [
             "pr",
@@ -484,7 +541,10 @@ def waiting(api: Api, repo: str, base: str, now: datetime) -> list[Pull]:
     pulls = [
         Pull.of(data, now)
         for data in json.loads(listed)
-        if data.get("autoMergeRequest") or renovate_merges(data) or only_pictures(data)
+        if data.get("autoMergeRequest")
+        or renovate_merges(data)
+        or only_pictures(data)
+        or (of_renovate(data) and STOP_UPDATING in labels_of(data))
     ]
     return sorted(
         pulls,
@@ -629,6 +689,13 @@ class Line:
     # The release pull request that the release bot builds anew or whose checks it starts:
     # it is about to be the one in flight.
     rebuilt: list[Pull] = field(default_factory=list)
+    # The releases that are about to merge, to which pictures give way, and the one that
+    # goes before every other pull request, whose auto-merge is on for less than
+    # RELEASE_FIRST.
+    coming: list[Pull] = field(default_factory=list)
+    first: Pull | None = None
+    # Whether the repository has the label STOP_UPDATING, once the bot asked.
+    has_the_label: bool = False
     # Whether each pull request that the bot asked about has a conversation to resolve.
     conversations: dict[int, bool] = field(default_factory=dict)
     # Whether this run made new runs of a fork's head likely, for the next run to find.
@@ -684,8 +751,13 @@ class Line:
         """What holds up its merge besides its checks, or nothing: a review that the
         rules want, or a conversation to resolve."""
         reason = REVIEWS.get(pull.review, "")
-        if pull.review == REVIEW_REQUIRED and self.made_by_the_bots(pull):
-            # The bot merges it past the review itself.
+        if (
+            pull.review == REVIEW_REQUIRED
+            and not pull.is_release
+            and self.made_by_the_bots(pull)
+        ):
+            # The bot merges it past the review itself, but never the release, which
+            # waits for a person then (decision 0157).
             reason = ""
         if not reason and self.threads and self.unresolved(pull):
             reason = "it has a conversation to resolve"
@@ -1092,18 +1164,24 @@ class Line:
                 )
                 continue
             try:
-                if pull.off and not self.turned_off(pull):
+                if pull.renovate:
+                    pull = self.decided(pull)
+                    if pull.number in self.notes:
+                        continue
+                if pull.off and not pull.renovate and not self.turned_off(pull):
                     self.note(
                         pull,
                         "its auto-merge is off, so it stays out of the line until it "
                         "is on again.",
                     )
                     continue
-                # The name of a fork's branch says nothing about who made it.
-                if pull.branch.startswith(RELEASE_BRANCH) and not pull.fork:
+                if pull.is_release:
                     self.release(pull)
                     continue
                 if pull.mergeable == "CONFLICTING":
+                    # Renovate builds its branch anew, unless the label keeps it away,
+                    # and turns its auto-merge on then.
+                    self.let_go(pull)
                     self.conflict(pull)
                     continue
                 if pull.labelled and pull.mergeable == "MERGEABLE":
@@ -1124,11 +1202,98 @@ class Line:
 
     def turned_off(self, pull: Pull) -> bool:
         """Whether the bot itself turned the auto-merge of a pull request with pictures
-        off, which it turns on again: the release app did it last. Outside of a job, which names the app, nothing is the bot's."""
+        off, which it turns on again: the release app did it last. Outside of a job,
+        which names the app, nothing is the bot's."""
         return (
             self.job is not None
-            and switch_of(self.api, self.repo, pull.number).off_by == self.job.login
+            and (switch := self.switch(pull, self.job)).off_by == self.job.login
+            and not switch.held_by
         )
+
+    def switch(self, pull: Pull, job: Job) -> Switch:
+        return switch_of(self.api, self.repo, pull.number, job.login)
+
+    def decided(self, pull: Pull) -> Pull:
+        """An update of Renovate with what became of its auto-merge, asked of its events:
+        one that a person turned off stays out of the line, which its note says, and so
+        does one that a person gave the label, unless its auto-merge is on; one that the
+        bot turned off waits for its turn, and is no longer one that Renovate merges
+        itself. Outside of a job, which names the app, nothing is anybody's, so one with
+        the label stays as it is."""
+        label = f"the label {code(STOP_UPDATING)}"
+        if self.job is None:
+            if pull.stopped:
+                self.note(
+                    pull,
+                    f"has {label}, and only a run of the bot's workflow knows whom it "
+                    "waits for: it stays as it is.",
+                )
+            return pull
+        switch = self.switch(pull, self.job)
+        pull = replace(
+            pull,
+            by_a_person=switch.on_by_a_person,
+            stopped_by_the_bot=pull.stopped and switch.stopped_by == self.job.login,
+        )
+        if switch.held_by:
+            if self.hold_back(pull, on=switch.on):
+                self.note(
+                    pull,
+                    f"{code(switch.held_by)} turned its auto-merge off, so it stays out "
+                    f"of the line until a person turns it on again, and {label} keeps "
+                    "Renovate from merging it.",
+                )
+            return pull
+        # Without the label, the app turned it off as Renovate, for a rule of its own.
+        off = pull.stopped and switch.off_by == self.job.login
+        if pull.stopped and not (pull.stopped_by_the_bot or off or switch.on):
+            self.note(
+                pull,
+                f"has {label} from a person, at which Renovate leaves it alone, so it "
+                "stays out of the line until they take it off.",
+            )
+        return replace(pull, off=off, every_check=pull.every_check and not off)
+
+    def hold_back(self, pull: Pull, *, on: bool) -> bool:
+        """Keep GitHub's auto-merge, if it is on, and Renovate from merging a pull
+        request. False for one that merged or closed since the list, which its note
+        says."""
+        try:
+            if pull.renovate and not pull.stopped:
+                self.make_the_label()
+                self.api.post(
+                    f"repos/{self.repo}/issues/{pull.number}/labels",
+                    {"labels": [STOP_UPDATING]},
+                )
+            if on:
+                turn_off(self.api, self.repo, pull.number)
+        except GitHubError:
+            data = self.api.get(f"repos/{self.repo}/pulls/{pull.number}") or {}
+            if data.get("state") != "closed":
+                raise
+            self.note(pull, "merged or closed since the list.")
+            return False
+        return True
+
+    def make_the_label(self) -> None:
+        """The label STOP_UPDATING in the repository, which an existing one may lack:
+        GitHub documents that the permission Pull requests creates a label, and not that
+        one comes to be when a pull request gets it."""
+        labels = f"repos/{self.repo}/labels"
+        if not self.has_the_label and not self.api.exists(f"{labels}/{STOP_UPDATING}"):
+            [label] = [each for each in LABELS if each["name"] == STOP_UPDATING]
+            self.api.post(
+                labels, {key: label[key] for key in ("name", "color", "description")}
+            )
+        self.has_the_label = True
+
+    def let_go(self, pull: Pull) -> None:
+        """Leave a pull request to Renovate again, unless a person gave it the label."""
+        if pull.stopped_by_the_bot:
+            self.api.delete(
+                f"repos/{self.repo}/issues/{pull.number}/labels/{STOP_UPDATING}",
+                missing_ok=True,
+            )
 
     def fork_waits(self, pull: Pull) -> bool:
         """Whether a pull request from a fork waits outside the line: for its commits
@@ -1290,15 +1455,49 @@ class Line:
         # them, and one with nothing to approve starts no further run.
         self.look_again_wanted = True
 
+    def about_to_merge(self) -> list[Pull]:
+        """The releases that merge in a while: the release bot still builds them or starts
+        their checks, they run, or they passed and GitHub merges in a moment. One that
+        waits for a person is none: a required check of it failed, was cancelled or never
+        reported, or it has a review to get or a conversation to resolve."""
+        found = []
+        for pull in (*self.rebuilt, *self.releases):
+            try:
+                merges = pull in self.rebuilt or (
+                    not pull.failed(self.required)
+                    and (pull.passed(self.required) or self.checks_run(pull))
+                )
+                if merges and not self.held(pull):
+                    found.append(pull)
+            except GitHubError as error:
+                self.refused(pull, error)
+        return found
+
+    def ahead_of(self, pull: Pull) -> Pull | None:
+        """The release that an update of Renovate gives way to, if one goes first: not
+        the fix of a vulnerability, nor one whose auto-merge a person turned on after
+        that of the release, which is the later word of the two."""
+        first = self.first
+        if first is None or not pull.renovate or pull.security:
+            return None
+        later = pull.by_a_person and pull.enabled_at > first.enabled_at
+        return None if later else first
+
     def in_flight(self, line: list[Pull]) -> Pull | None:
         """The pull request whose checks run while it is up to date: it merges next,
         and its merge starts the next run of the bot. The release pull request is one as
         well, though it takes no place in the line: a merge before its own would have it
-        built anew, and its merge leaves behind whatever the bot brought up to date. One
-        that gives way is one only when no other is and no release is about to be, and
-        one without auto-merge is none."""
-        for pull in sorted((*line, *self.releases), key=lambda pull: pull.gives_way):
-            if pull.off or (pull.gives_way and self.rebuilt):
+        built anew, and its merge leaves behind whatever the bot brought up to date; one
+        whose time to go first is over holds up only pictures. One that gives way is one
+        only when no other is and no release is about to merge, an update of Renovate only
+        when no release goes before it, and one without auto-merge is none."""
+        releases = [pull for pull in self.releases if pull.recent]
+        for pull in sorted((*line, *releases), key=lambda pull: pull.gives_way):
+            if (
+                pull.off
+                or (pull.gives_way and self.coming)
+                or self.ahead_of(pull) is not None
+            ):
                 continue
             try:
                 if self.merges_next(pull):
@@ -1323,39 +1522,52 @@ class Line:
         )
 
     def give_way(self, pull: Pull, ahead: Pull) -> None:
-        """A pull request with pictures while another one is about to merge: up to date
-        with base, it could merge first, so its auto-merge goes off until its turn.
-        Outside of a job, whose account the next run knows, it stays on."""
+        """A pull request with pictures while another one is about to merge, or an update
+        of Renovate while the release is: up to date with base, it could merge first, so
+        its auto-merge goes off until its turn, and Renovate leaves it alone. Outside of
+        a job, whose account the next run knows, it stays on."""
         said = (
             f"brings only new pictures, so it gives way to #{ahead.number}, whose "
             "merge it would delay by a round of every check, for a day at most"
+            if pull.gives_way
+            else f"waits for the release #{ahead.number}, whose merge it would delay by a "
+            "round of every check, until the first run of the bot that finds it merged, "
+            "closed or held up, or its auto-merge on for "
+            f"{RELEASE_FIRST // timedelta(hours=1)} hours"
         )
-        if pull.off or self.job is None or self.commits_behind(pull):
+        # Without GitHub's auto-merge, only the label holds what Renovate merges itself.
+        off = not pull.on
+        waits = off and (pull.stopped or not pull.renovate)
+        if waits or self.job is None or self.commits_behind(pull):
             self.note(pull, f"{said}.")
             return
-        try:
-            turn_off(self.api, self.repo, pull.number)
-        except GitHubError:
-            data = self.api.get(f"repos/{self.repo}/pulls/{pull.number}") or {}
-            if data.get("state") != "closed":
-                raise
-            self.note(pull, "merged or closed since the list.")
-            return
-        self.note(
-            pull, f"{said}: the bot turned its auto-merge off until its turn comes."
-        )
+        if self.hold_back(pull, on=not off):
+            how = (
+                f"the label {code(STOP_UPDATING)} keeps Renovate from merging it"
+                if off
+                else "the bot turned its auto-merge off"
+            )
+            self.note(pull, f"{said}: {how} until its turn comes.")
 
     def take_its_turn(self, pull: Pull) -> bool:
-        """Turn the auto-merge of a pull request with pictures on again, and whether
-        GitHub did."""
+        """Give a pull request that gave way back what it had, and whether it has a
+        place in the line then. First its auto-merge, and then Renovate: a run that
+        stops in between leaves the label, at which the next one finds it."""
         try:
-            turn_on_auto_merge(self.api, self.repo, pull.number)
+            if pull.off:
+                turn_on_auto_merge(self.api, self.repo, pull.number)
+            self.let_go(pull)
         except GitHubError as error:
             self.refused(pull, error)
             return False
-        self.note(
-            pull, "no longer gives way, so the bot turned its auto-merge on again:"
-        )
+        if not (pull.off or pull.on or pull.every_check):
+            # Such as one whose rule no longer merges it, which had only the label.
+            self.note(pull, "no longer gives way, and waits for a person to merge it.")
+            return False
+        if pull.off:
+            self.note(
+                pull, "no longer gives way, so the bot turned its auto-merge on again:"
+            )
         return True
 
     def update(self, pull: Pull) -> None:
@@ -1379,17 +1591,23 @@ class Line:
     def move_on(self, line: list[Pull]) -> None:
         """Bring the first pull request of the line up to date that can merge, unless
         one is in flight."""
+        self.coming = self.about_to_merge()
+        self.first = next((pull for pull in self.coming if pull.recent), None)
         front = self.in_flight(line)
         base = code(self.base)
         for pull in line:
             if pull.number in self.notes:
                 continue
             if pull is front:
-                self.note(pull, MERGES_NEXT.format(base=base))
+                if self.take_its_turn(pull):
+                    self.note(pull, MERGES_NEXT.format(base=base))
                 continue
-            # What one that only brings pictures gives way to, or nothing.
-            ahead = front or next(iter(self.rebuilt), None) if pull.gives_way else None
-            if pull.off and ahead is None and not self.take_its_turn(pull):
+            # What one that only brings pictures gives way to, or an update of Renovate,
+            # or nothing.
+            ahead = self.ahead_of(pull)
+            if pull.gives_way:
+                ahead = front or next(iter(self.coming), None)
+            if ahead is None and not self.take_its_turn(pull):
                 continue
             failed = pull.failed(self.required)
             if failed:
@@ -1420,7 +1638,7 @@ class Line:
             except GitHubError as error:
                 self.refused(pull, error)
                 continue
-            if front is not None:
+            if front is not None or (self.first is not None and not pull.security):
                 self.note(pull, "waits in line.")
                 continue
             try:
@@ -1639,7 +1857,7 @@ class Line:
 @dataclass(frozen=True)
 class Outcome:
     summary: str
-    # What fails the run, unless it shows as a check of a pull request.
+    # What fails the run.
     warnings: list[str]
     # What only shows as an annotation.
     notices: list[str]

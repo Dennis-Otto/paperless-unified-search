@@ -1792,7 +1792,7 @@ jobs:
     # passed, also those that no rule requires. The branch bot merges it in its place,
     # so a check that passed for the head of a pull request of Renovate starts the job
     # too, and it starts the bot only for one without auto-merge whose description says
-    # that Renovate merges it (decision 1400).
+    # that Renovate merges it (decision 1400) and that nothing holds.
     if: >-
       !github.event.repository.fork &&
       contains(fromJSON('["pull_request", "pull_request_target"]'), github.event.workflow_run.event) &&
@@ -1948,12 +1948,13 @@ jobs:
           # A pull request of Renovate with GitHub's auto-merge on merges by itself:
           # only one whose description says, in its last line about it, that Renovate
           # merges it starts the bot, which merges it once every check of its head
-          # passed.
+          # passed. One with the label stop-updating waits for a person or the release,
+          # and each run would only replace the one before it (decision 1518).
           if [[ "$CONCLUSION" == success && "$REVIEWS" != on ]]; then
             itself="$(tried gh api --header "$API_VERSION_HEADER" "repos/$GH_REPO/pulls/$NUMBER" \
-              --jq 'select(.state == "open" and .auto_merge == null and .head.sha == env.SHA and ([(.body // "") | match("\\*\\*Automerge\\*\\*: ([^\\n]*)"; "g") | .captures[0].string] | last == "Enabled.")) | .number')"
+              --jq 'select(.state == "open" and .auto_merge == null and .head.sha == env.SHA and (any(.labels[]?; .name == "stop-updating") | not) and ([(.body // "") | match("\\*\\*Automerge\\*\\*: ([^\\n]*)"; "g") | .captures[0].string] | last == "Enabled.")) | .number')"
             if [[ -z "$itself" ]]; then
-              echo "$NAME passed for #$NUMBER, which GitHub's auto-merge merges, so the branch bot has nothing to do." >> "$GITHUB_STEP_SUMMARY"
+              echo "$NAME passed for #$NUMBER, which GitHub's auto-merge merges or which has the label stop-updating, so the branch bot has nothing to do." >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             what="passed for #$NUMBER, which Renovate merges itself, so the branch bot merges it once every check of its head passed"
