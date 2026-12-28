@@ -13,6 +13,7 @@ use OCA\PaperlessUnifiedSearch\Service\ConfigService;
 use OCA\PaperlessUnifiedSearch\Service\SearchDiagnostics;
 use OCA\PaperlessUnifiedSearch\Service\SearchRest;
 use OCP\AppFramework\Controller;
+use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\JSONResponse;
@@ -40,6 +41,8 @@ final class SearchStateController extends Controller {
 	 * Whether searches fail now: the last one failed and none has worked since, or they rest
 	 * after one that got no answer, while the history waits to write the failure. It says
 	 * neither what failed nor who searched for what.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, array{fails: bool}, array{}>
 	 */
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'GET', url: '/search/state')]

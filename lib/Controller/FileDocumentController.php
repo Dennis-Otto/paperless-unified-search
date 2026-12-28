@@ -23,6 +23,8 @@ use OCP\IUserSession;
  * (js/sidebar.js). Every user who signed in may ask, about any file: DocumentDetails decides
  * what the answer tells them. PersonalSettingsControllerRoutesTest holds the route to the same
  * checks of Nextcloud as those of the personal settings.
+ *
+ * @psalm-import-type Document from DocumentDetails
  */
 final class FileDocumentController extends Controller {
 	public function __construct(
@@ -39,6 +41,8 @@ final class FileDocumentController extends Controller {
 	 * document itself. The answer is for this user alone, so no cache on its way may keep it:
 	 * Nextcloud says no-store of every answer that names no time to keep it, which the
 	 * end-to-end tests check.
+	 *
+	 * @return JSONResponse<Http::STATUS_OK, array{state: DocumentDetails::NONE|DocumentDetails::AWAY}|array{state: DocumentDetails::DOCUMENT, document: Document}, array{}>|JSONResponse<Http::STATUS_UNAUTHORIZED, array{state: DocumentDetails::NONE}, array{}>
 	 */
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'GET', url: '/files/{fileId}/document', requirements: ['fileId' => '\d+'])]
