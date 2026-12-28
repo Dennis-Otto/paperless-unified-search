@@ -117,7 +117,7 @@ jobs:
               echo "The pull request changes no document; no link to check." >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
-            if ! printf '%s\n' "${changed[@]}" | grep -qv '^[A-Za-z0-9._/@+-]*$'; then
+            if ! grep -qv '^[A-Za-z0-9._/@+-]*$' <<<"$(printf '%s\n' "${changed[@]}")"; then
               echo "files=$(printf "'./%s' " "${changed[@]}")" >> "$GITHUB_OUTPUT"
               echo "The check reads the ${#changed[@]} document(s) that the pull request changes." >> "$GITHUB_STEP_SUMMARY"
               exit 0
