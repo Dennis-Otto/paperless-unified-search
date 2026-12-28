@@ -124,6 +124,8 @@ final class SettingsController extends Controller {
 	 * so an administrator can turn off Always include Paperless in global search exactly while
 	 * Paperless is down, slow or being moved. The answer is then the settings as stored, with connectionFailure,
 	 * the message and the code of the failure, as a refusal has them.
+	 *
+	 * @return JSONResponse<*, *, *>
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings')]
 	#[PasswordConfirmationRequired]
@@ -192,6 +194,8 @@ final class SettingsController extends Controller {
 	 * halfway removes the user again. Like save(), it asks for the password of the
 	 * administrator, and its refusals have a message and a code; the log and the audit
 	 * log record which administrator created the account.
+	 *
+	 * @return JSONResponse<*, *, *>
 	 */
 	#[FrontpageRoute(verb: 'POST', url: '/settings/account')]
 	#[PasswordConfirmationRequired]

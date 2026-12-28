@@ -40,6 +40,8 @@ final class SearchStateController extends Controller {
 	 * Whether searches fail now: the last one failed and none has worked since, or they rest
 	 * after one that got no answer, while the history waits to write the failure. It says
 	 * neither what failed nor who searched for what.
+	 *
+	 * @return JSONResponse<*, *, *>
 	 */
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'GET', url: '/search/state')]

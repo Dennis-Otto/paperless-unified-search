@@ -39,6 +39,8 @@ final class FileDocumentController extends Controller {
 	 * document itself. The answer is for this user alone, so no cache on its way may keep it:
 	 * Nextcloud says no-store of every answer that names no time to keep it, which the
 	 * end-to-end tests check.
+	 *
+	 * @return JSONResponse<*, *, *>
 	 */
 	#[NoAdminRequired]
 	#[FrontpageRoute(verb: 'GET', url: '/files/{fileId}/document', requirements: ['fileId' => '\d+'])]
