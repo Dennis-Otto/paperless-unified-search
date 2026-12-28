@@ -231,7 +231,7 @@ jobs:
       - name: Check the issue assistant's set-up
         id: issue-assistant
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
-        uses: Dennis-Otto/issue-assistant@3f843a8d776afccf6284b5841c0cb3c54eabf813 # v1.23.0
+        uses: Dennis-Otto/issue-assistant@a2570d50ebd534c6e2d452079102f2a197583924 # v1.23.1
         with:
           command: check
       - name: Check the sign-off of every commit
@@ -252,8 +252,8 @@ jobs:
           while IFS= read -r commit; do
             author="$(git show --no-patch --format='%an <%ae>' "$commit")"
             name="$(git show --no-patch --format='%an' "$commit")"
-            if git show --no-patch --format='%B' "$commit" | git interpret-trailers --parse |
-              grep --fixed-strings --line-regexp --quiet "Signed-off-by: $author"; then
+            if grep --fixed-strings --line-regexp --quiet "Signed-off-by: $author" \
+              <<<"$(git show --no-patch --format='%B' "$commit" | git interpret-trailers --parse)"; then
               count=$((count + 1))
               continue
             fi
