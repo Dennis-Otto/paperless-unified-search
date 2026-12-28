@@ -237,3 +237,9 @@ name = "autorelease: tagged"
 color = "ededed"
 description = "Release bot: the release is created"
 group = "release"
+
+[[label]]
+name = "stop-updating"
+color = "fbca04"
+description = "Renovate leaves it alone: it waits for a person or the release; the branch bot sets it"
+group = "release"

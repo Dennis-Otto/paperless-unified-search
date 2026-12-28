@@ -3019,12 +3019,6 @@ def add_update_parsers(
         "at a time, for the branch bot",
     )
     next_branch_parser.add_argument(
-        "--warnings-only",
-        action="store_true",
-        help="pass even when GitHub refused a request, with the warnings alone, as "
-        "in a run that shows as a check of a pull request",
-    )
-    next_branch_parser.add_argument(
         "--after",
         type=int,
         metavar="RUN",
@@ -4456,7 +4450,7 @@ def main(
             for warning in (*outcome.warnings, *outcome.notices):
                 print(warning, file=sys.stderr)
             print(outcome.summary, end="")
-            return 1 if outcome.warnings and not arguments.warnings_only else 0
+            return 1 if outcome.warnings else 0
         if arguments.command == "stale-runs":
             stale = cancel_stale_runs(
                 api,

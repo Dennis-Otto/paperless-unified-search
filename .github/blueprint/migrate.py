@@ -68,14 +68,17 @@ NO_BOT_FIXES_LABEL = (
     'suggestion"\n'
     'group = "decision"'
 )
-# The label no-bot-fixes as a label of the file, or named in a comment, which declines
-# it; a label such as no-bot-fixes-docs, or a description that names it, doesn't count.
-HAS_NO_BOT_FIXES = re.compile(
-    rf"""^(?:name\s*=\s*["']{NO_BOT_FIXES}["']|#.*(?<![\w-]){NO_BOT_FIXES}(?![\w-]))""",
-    re.MULTILINE,
+# The label with which the branch bot keeps Renovate away from a pull request that waits
+# (auto_merge.STOP_UPDATING), as a new repository has it since decision 1518; a test
+# keeps it equal to that of adopt.LABELS.
+STOP_UPDATING_LABEL = (
+    "[[label]]\n"
+    'name = "stop-updating"\n'
+    'color = "fbca04"\n'
+    'description = "Renovate leaves it alone: it waits for a person or the release; '
+    'the branch bot sets it"\n'
+    'group = "release"'
 )
-# A label of the group decision, with a comment behind the group or without one.
-IN_DECISION = re.compile(r'^group = "decision"(?:[ \t#].*)?$', re.MULTILINE)
 # The hosts of config.toml by the kind of project, as
 # template/.github/issue-assistant/config.toml.jinja sets them; a test keeps both equal.
 LINK_HOSTS: Mapping[str, tuple[str, ...]] = {
@@ -195,20 +198,37 @@ def contribution_labels(text: str) -> str:
     )
 
 
+def with_label(text: str, label: str) -> str:
+    """text with a label, after the last one of its group, or at the end of the file
+    without one. A file that names it as a label of its own or in a comment such as
+    `# no-bot-fixes: not here`, has it or declines it, and stays as it is; a label such
+    as no-bot-fixes-docs, or a description that names it, doesn't count."""
+    [entry] = tomllib.loads(label)["label"]
+    name, group = re.escape(entry["name"]), re.escape(entry["group"])
+    if re.search(
+        rf"""^(?:name\s*=\s*["']{name}["']|#.*(?<![\w-]){name}(?![\w-]))""",
+        text,
+        re.MULTILINE,
+    ):
+        return text
+    # With a comment behind the group or without one.
+    of_the_group = re.compile(rf'^group = "{group}"(?:[ \t#].*)?$', re.MULTILINE)
+    others = [each for each in BLOCK.finditer(text) if of_the_group.search(each[0])]
+    place = others[-1].end() if others else len(text)
+    parts = (text[:place].rstrip("\n"), label, text[place:].rstrip("\n"))
+    return "\n\n".join(part for part in parts if part) + "\n"
+
+
 def no_bot_fixes_label(text: str) -> str:
     """The label no-bot-fixes, which the documents of the blueprint name as the way to
-    keep the fix bot away from a pull request, after the last label of the group
-    decision, or at the end of the file without one. A file that names the label
-    as a label of its own or in a comment such as `# no-bot-fixes: not here`, has it or
-    declines it, and stays as it is."""
-    if HAS_NO_BOT_FIXES.search(text):
-        return text
-    decisions = [
-        block for block in BLOCK.finditer(text) if IN_DECISION.search(block[0])
-    ]
-    place = decisions[-1].end() if decisions else len(text)
-    parts = (text[:place].rstrip("\n"), NO_BOT_FIXES_LABEL, text[place:].rstrip("\n"))
-    return "\n\n".join(part for part in parts if part) + "\n"
+    keep the fix bot away from a pull request."""
+    return with_label(text, NO_BOT_FIXES_LABEL)
+
+
+def stop_updating_label(text: str) -> str:
+    """The label stop-updating, which the branch bot gives an update of Renovate that
+    waits for a person or the release."""
+    return with_label(text, STOP_UPDATING_LABEL)
 
 
 def answer(root: Path, name: str) -> str:
@@ -330,6 +350,12 @@ MIGRATIONS: tuple[Migration | Move, ...] = (
         f"the label {NO_BOT_FIXES} comes to the group decision: the documents of the "
         "blueprint name it as the way to keep the fix bot away from a pull request",
         no_bot_fixes_label,
+    ),
+    Migration(
+        LABELS,
+        "the label stop-updating comes to the group release: the branch bot gives it to "
+        "an update of Renovate that waits for a person or the release",
+        stop_updating_label,
     ),
     # In NEXT for release 1.19.0, which brought both paths to MOVABLE and to the writes
     # of the step Files of the project in every repository.

@@ -141,6 +141,13 @@ LABELS: tuple[dict[str, str], ...] = (
         "group": "release",
     },
     {
+        "name": "stop-updating",
+        "color": "fbca04",
+        "description": "Renovate leaves it alone: it waits for a person or the release; "
+        "the branch bot sets it",
+        "group": "release",
+    },
+    {
         "name": "bot-failure",
         "color": "d93f0b",
         "description": "A bot or a scheduled workflow fails on the default branch; "

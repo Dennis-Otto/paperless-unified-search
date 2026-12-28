@@ -1312,22 +1312,20 @@ docs = "CONTRIBUTING.md#workflow"
 autofix = """An outage of GitHub passes by itself; nothing in the pull request can change
 it."""
 
-[check."update branches"]
-title = "The branch bot"
-problem = """The branch bot, which brings the next pull request that waits for auto-merge up
-to date with `main`, stopped: the release app isn't set up, GitHub refused its token, or
-GitHub failed. When the step *Make sure that Harden-Runner blocks* stopped the job,
+[check."start the branch bot"]
+title = "The start of the branch bot"
+problem = """Auto-merge was turned on or off, and GitHub didn't start the branch bot, which
+brings the next pull request that waits for auto-merge up to date with `main`. When the step *Make sure that Harden-Runner blocks* stopped the job,
 Harden-Runner had no agent that blocks, mostly in an outage of GitHub. None of it is a
 problem of your change, and no rule of `main` asks for this check."""
 why = """`main` takes only a pull request that is up to date with it. While the bot stands
 still, a pull request with auto-merge waits behind `main` although its checks pass."""
 fix = """The bot-health bot runs a job that an outage stopped once more, and the next merge
-starts the bot again. A maintainer whose release app is at fault finds the setting to
-change in the annotation of the check, and starts the bot by hand then:"""
+or the schedule starts the bot as well. To go on at once, a maintainer starts it by hand:"""
 commands = ["gh workflow run update-branches.yml"]
 docs = "https://github.com/Dennis-Otto/repo-blueprint/blob/main/docs/features/bots.md"
-autofix = """The token of the release app is a setting of the owner, not a file of the pull
-request."""
+autofix = """An outage of GitHub passes by itself; nothing in the pull request can change
+it."""
 
 # ---------------------------------------------------------------- the steps of scripts/check.sh
 
